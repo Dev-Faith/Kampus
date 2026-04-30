@@ -2,6 +2,25 @@
  * Mock API Interceptor
  * Intercepts RTK Query requests and returns mock data
  * Toggle ENABLE_MOCK_API to switch between mock and real API
+ *
+ * BOOKING STATE MACHINE:
+ * ┌─────────────┐
+ * │   PENDING   │  ← Created, awaiting payment
+ * └──────┬──────┘
+ *        │ Payment verified
+ * ┌──────▼──────┐
+ * │   ACTIVE    │  ← Payment confirmed, occupying property
+ * └──────┬──────┘
+ *        │ Inspection submitted
+ * ┌──────▼──────┐
+ * │  COMPLETED  │  ← Inspection done, property handed over
+ * └─────────────┘
+ *
+ * CANCELLED: Can happen from PENDING or ACTIVE state
+ *
+ * TAB FILTERING:
+ * - Active Tab: "pending" OR "active" (ongoing bookings)
+ * - Past Tab: "completed" OR "cancelled" (historical)
  */
 
 import {
@@ -183,14 +202,18 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
   }
 
   // ==================== BOOKING ENDPOINTS ====================
-  if (url.includes("/bookings") && !url.includes("/") && method === "GET") {
+  if (
+    url.includes("/bookings") &&
+    !url.includes("/bookings/") &&
+    method === "GET"
+  ) {
     // Get bookings with optional status filter
     let bookings = mockBookings;
 
     // Filter by status if provided in query params
     if (url.includes("status=active")) {
       bookings = bookings.filter(
-        (b) => b.status === "confirmed" || b.status === "active",
+        (b) => b.status === "pending" || b.status === "active",
       );
     } else if (url.includes("status=past")) {
       bookings = bookings.filter(
@@ -252,7 +275,7 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
             title: "Selected lodge",
             rent,
           },
-      status: "confirmed",
+      status: "pending",
       moveInDate: body?.moveInDate,
       specialRequests: body?.specialRequests,
       rent,
@@ -354,12 +377,25 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
   }
 
   if (url.includes("/verify-payment") && method === "POST") {
+    // Payment verified: transition booking "pending" → "active"
+    const bookingId = body?.bookingId;
+    if (bookingId) {
+      const bookingIndex = mockBookings.findIndex((b) => b.id === bookingId);
+      if (
+        bookingIndex !== -1 &&
+        mockBookings[bookingIndex].status === "pending"
+      ) {
+        mockBookings[bookingIndex].status = "active";
+        mockBookings[bookingIndex].updatedAt = new Date().toISOString();
+      }
+    }
+
     return {
       status: 200,
       ok: true,
       body: {
         success: true,
-        message: "Payment verified successfully",
+        message: "Payment verified successfully. Booking is now active.",
         data: {
           status: "successful",
           amount: 5750000,
@@ -371,12 +407,25 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
 
   // ==================== INSPECTION ENDPOINTS ====================
   if (url.includes("/submit-inspection") && method === "POST") {
+    // Inspection submitted: transition booking "active" → "completed", escrow "held" → "released"
+    const bookingId = url.split("/").slice(-2, -1)[0];
+    if (bookingId) {
+      const bookingIndex = mockBookings.findIndex((b) => b.id === bookingId);
+      if (bookingIndex !== -1) {
+        mockBookings[bookingIndex].status = "completed";
+        mockBookings[bookingIndex].escrow.status = "released";
+        mockBookings[bookingIndex].escrow.isInspected = true;
+        mockBookings[bookingIndex].updatedAt = new Date().toISOString();
+      }
+    }
+
     return {
       status: 200,
       ok: true,
       body: {
         success: true,
-        message: "Inspection submitted successfully",
+        message:
+          "Inspection submitted successfully. Booking completed & funds released.",
         data: {
           status: "completed",
           submittedAt: new Date().toISOString(),

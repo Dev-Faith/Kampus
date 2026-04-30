@@ -1,8 +1,16 @@
+import { useGetBookingsQuery } from "@/api/bookings.api";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import { StyleSheet } from "react-native";
 
 export default function TabsLayout() {
+  const { data: bookingsData } = useGetBookingsQuery({
+    status: "active",
+    page: 1,
+    pageSize: 1,
+  });
+  const bookingsCount = bookingsData?.total ?? bookingsData?.items?.length ?? 0;
+
   return (
     <Tabs
       screenOptions={{
@@ -29,6 +37,11 @@ export default function TabsLayout() {
           tabBarIcon: ({ color }) => (
             <MaterialIcons name="bookmark" size={24} color={color} />
           ),
+          tabBarBadge: bookingsCount > 0 ? bookingsCount : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: "#1D1D1D",
+            color: "#fff",
+          },
         }}
       />
       <Tabs.Screen

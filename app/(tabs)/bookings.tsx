@@ -1,3 +1,17 @@
+/**
+ * Bookings Screen
+ *
+ * BOOKING STATE MACHINE:
+ * - "pending" (🟠 Orange): Booking created, awaiting payment confirmation
+ * - "active" (🟢 Green): Payment confirmed, currently occupying property
+ * - "completed" (🔵 Blue): Inspection submitted, property handed over
+ * - "cancelled" (🔴 Red): Booking cancelled by student
+ *
+ * TAB FILTERING:
+ * - Active: Shows "pending" + "active" bookings (ongoing)
+ * - History: Shows "completed" + "cancelled" bookings (historical)
+ */
+
 import {
   useCancelBookingMutation,
   useGetBookingsQuery,
@@ -107,112 +121,38 @@ export default function Channels() {
   };
 
   const renderBookingCard = ({ item: booking }: { item: Booking }) => (
-    <View style={styles.bookingCard}>
-      <View style={styles.cardHeader}>
-        <View style={styles.headerLeft}>
-          <MaterialIcons name="event-note" size={24} color="#1D1D1D" />
-          <View style={styles.headerInfo}>
-            <Text style={styles.lodgeTitle} numberOfLines={1}>
-              {booking.lodge.title}
-            </Text>
-            <Text style={styles.bookingId}>ID: {booking.id.slice(0, 10)}</Text>
-          </View>
-        </View>
-        <View
-          style={[
-            styles.statusBadge,
-            { backgroundColor: getStatusColor(booking.status) },
-          ]}
-        >
-          <Text style={styles.statusText}>
-            {getStatusLabel(booking.status)}
+    <TouchableOpacity
+      style={styles.bookingCard}
+      activeOpacity={0.85}
+      onPress={() =>
+        router.push({ pathname: "/booking/[id]", params: { id: booking.id } })
+      }
+    >
+      <View style={styles.cardRow}>
+        <View style={styles.cardLeft}>
+          <Text style={styles.lodgeTitle} numberOfLines={1}>
+            {booking.lodge.title}
+          </Text>
+          <Text style={styles.subText} numberOfLines={1}>
+            {formatDate(booking.moveInDate)} • ₦{booking.rent.toLocaleString()}
           </Text>
         </View>
-      </View>
 
-      <View style={styles.divider} />
-
-      <View style={styles.cardDetails}>
-        <View style={styles.detailRow}>
-          <View style={styles.detailItem}>
-            <MaterialIcons name="calendar-today" size={16} color="#666" />
-            <Text style={styles.detailLabel}>Check-in</Text>
-            <Text style={styles.detailValue}>
-              {formatDate(booking.moveInDate)}
-            </Text>
-          </View>
-          <View style={styles.detailItem}>
-            <MaterialIcons name="monetization-on" size={16} color="#666" />
-            <Text style={styles.detailLabel}>Total</Text>
-            <Text style={styles.detailValue}>
-              ₦{booking.rent.toLocaleString()}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.detailRow}>
-          <View style={styles.detailItem}>
-            <MaterialIcons name="payment" size={16} color="#666" />
-            <Text style={styles.detailLabel}>Payment</Text>
-            <Text
-              style={[
-                styles.detailValue,
-                {
-                  color:
-                    booking.escrow.status === "released"
-                      ? "#4CAF50"
-                      : "#FF9800",
-                },
-              ]}
-            >
-              {booking.escrow.status === "released" ? "Released" : "In Escrow"}
-            </Text>
-          </View>
-          <View style={styles.detailItem}>
-            <MaterialIcons name="verified-user" size={16} color="#666" />
-            <Text style={styles.detailLabel}>Inspection</Text>
-            <Text style={styles.detailValue}>
-              {booking.escrow.isInspected ? "Done" : "Pending"}
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      <View style={styles.cardFooter}>
-        <TouchableOpacity
-          style={styles.actionButton}
-          activeOpacity={0.7}
-          onPress={() =>
-            router.push({
-              pathname: "/booking/[id]",
-              params: { id: booking.id },
-            })
-          }
-        >
-          <MaterialIcons name="info" size={18} color="#1D1D1D" />
-          <Text style={styles.actionText}>View Details</Text>
-        </TouchableOpacity>
-        {booking.status === "confirmed" ||
-        booking.status === "active" ||
-        booking.status === "pending" ? (
-          <TouchableOpacity
-            style={styles.actionButton}
-            activeOpacity={0.7}
-            onPress={() => handleCancelBooking(booking)}
-            disabled={cancellingBookingId === booking.id}
+        <View style={styles.cardRight}>
+          {/* <View
+            style={[
+              styles.statusBadge,
+              { backgroundColor: getStatusColor(booking.status) },
+            ]}
           >
-            {cancellingBookingId === booking.id ? (
-              <ActivityIndicator size="small" color="#F44336" />
-            ) : (
-              <MaterialIcons name="cancel" size={18} color="#F44336" />
-            )}
-            <Text style={[styles.actionText, { color: "#F44336" }]}>
-              Cancel
+            <Text style={styles.statusText}>
+              {getStatusLabel(booking.status)}
             </Text>
-          </TouchableOpacity>
-        ) : null}
+          </View> */}
+          <MaterialIcons name="chevron-right" size={20} color="#999" />
+        </View>
       </View>
-    </View>
+    </TouchableOpacity>
   );
 
   const renderEmptyState = () => {
@@ -376,27 +316,31 @@ const styles = StyleSheet.create({
     borderColor: "#E0E0E0",
     overflow: "hidden",
   },
-  cardHeader: {
+  cardRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 16,
-    paddingVertical: 16,
+    paddingVertical: 14,
   },
-  headerLeft: {
+  cardLeft: {
     flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
+    marginRight: 12,
   },
-  headerInfo: {
-    flex: 1,
+  cardRight: {
+    alignItems: "flex-end",
+    justifyContent: "center",
   },
   lodgeTitle: {
     fontSize: 15,
     fontFamily: "Atkinson-Bold",
     color: "#1D1D1D",
-    marginBottom: 2,
+    marginBottom: 4,
+  },
+  subText: {
+    fontSize: 13,
+    fontFamily: "Atkinson-Regular",
+    color: "#666",
   },
   bookingId: {
     fontSize: 12,
