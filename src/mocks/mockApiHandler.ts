@@ -1,0 +1,421 @@
+/**
+ * Mock API Interceptor
+ * Intercepts RTK Query requests and returns mock data
+ * Toggle ENABLE_MOCK_API to switch between mock and real API
+ */
+
+import {
+  MOCK_BOOKINGS_PAGINATED,
+  MOCK_LODGES_PAGINATED,
+  MOCK_OTP_RESPONSE,
+  MOCK_STUDENT,
+} from "./mockData";
+
+const mockBookings = [...MOCK_BOOKINGS_PAGINATED.data];
+
+/**
+ * Toggle this to enable/disable mock API
+ * Set to true for frontend development without backend
+ * Set to false when backend is ready
+ */
+export const ENABLE_MOCK_API = true;
+
+interface MockRequest {
+  url: string;
+  method: "GET" | "POST" | "PUT" | "DELETE" | "PATCH";
+  body?: any;
+}
+
+interface MockResponse {
+  status: number;
+  body: any;
+  ok: boolean;
+}
+
+/**
+ * Mock API handler - returns mock data based on endpoint
+ */
+export const mockApiHandler = (request: MockRequest): MockResponse | null => {
+  if (!ENABLE_MOCK_API) {
+    return null; // Let real API handle it
+  }
+
+  const { url, method, body } = request;
+
+  // ==================== AUTH ENDPOINTS ====================
+  if (url.includes("/auth/send-otp") && method === "POST") {
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        requestId: "request_" + Date.now(),
+        expiresIn: 300,
+      },
+    };
+  }
+
+  if (url.includes("/auth/verify-otp") && method === "POST") {
+    return {
+      status: 200,
+      ok: true,
+      body: MOCK_OTP_RESPONSE,
+    };
+  }
+
+  if (url.includes("/auth/complete-profile") && method === "POST") {
+    const updatedStudent = { ...MOCK_STUDENT, ...body };
+    return {
+      status: 200,
+      ok: true,
+      body: updatedStudent,
+    };
+  }
+
+  if (url.includes("/auth/me") && method === "GET") {
+    return {
+      status: 200,
+      ok: true,
+      body: MOCK_STUDENT,
+    };
+  }
+
+  if (url.includes("/auth/logout") && method === "POST") {
+    return {
+      status: 200,
+      ok: true,
+      body: {},
+    };
+  }
+
+  // ==================== LODGE ENDPOINTS ====================
+  // Check single lodge first (more specific pattern)
+  if (url.includes("/lodges/") && !url.includes("/save") && method === "GET") {
+    // Get single lodge
+    const lodgeId = url.split("/").pop()?.split("?")[0]; // Remove query params
+    const lodge = MOCK_LODGES_PAGINATED.data.find((l) => l.id === lodgeId);
+    if (!lodge) {
+      return {
+        status: 404,
+        ok: false,
+        body: { error: "Lodge not found" },
+      };
+    }
+    return {
+      status: 200,
+      ok: true,
+      body: lodge,
+    };
+  }
+
+  // Then check list of lodges (less specific pattern)
+  if (url.includes("/lodges") && !url.includes("/save") && method === "GET") {
+    // Handle search, filter, pagination query params
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        items: MOCK_LODGES_PAGINATED.data,
+        total: MOCK_LODGES_PAGINATED.pagination.total,
+        page: MOCK_LODGES_PAGINATED.pagination.page,
+        pageSize: MOCK_LODGES_PAGINATED.pagination.pageSize,
+        hasMore: false,
+      },
+    };
+  }
+
+  if (url.includes("/amenities") && method === "GET") {
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        success: true,
+        message: "Amenities fetched successfully",
+        data: [
+          { id: "prepaid_meter", name: "Prepaid Meter" },
+          { id: "borehole", name: "Borehole" },
+          { id: "starlink", name: "Starlink Internet" },
+          { id: "ac", name: "Air Conditioning" },
+          { id: "kitchen", name: "Kitchen" },
+          { id: "parking", name: "Parking Space" },
+          { id: "security", name: "24/7 Security" },
+          { id: "generator", name: "Generator" },
+          { id: "pool", name: "Swimming Pool" },
+          { id: "gym", name: "Gym" },
+        ],
+      },
+    };
+  }
+
+  if (url.includes("/save") && method === "POST") {
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        success: true,
+        message: "Lodge saved successfully",
+        data: { saved: true },
+      },
+    };
+  }
+
+  if (url.includes("/unsave") && method === "POST") {
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        success: true,
+        message: "Lodge removed from saved",
+        data: { saved: false },
+      },
+    };
+  }
+
+  if (url.includes("/rate") && method === "POST") {
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        success: true,
+        message: "Rating submitted successfully",
+        data: { rating: body.rating },
+      },
+    };
+  }
+
+  // ==================== BOOKING ENDPOINTS ====================
+  if (url.includes("/bookings") && !url.includes("/") && method === "GET") {
+    // Get bookings with optional status filter
+    let bookings = mockBookings;
+
+    // Filter by status if provided in query params
+    if (url.includes("status=active")) {
+      bookings = bookings.filter(
+        (b) => b.status === "confirmed" || b.status === "active",
+      );
+    } else if (url.includes("status=past")) {
+      bookings = bookings.filter(
+        (b) => b.status === "completed" || b.status === "cancelled",
+      );
+    }
+
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        items: bookings,
+        total: bookings.length,
+      },
+    };
+  }
+
+  if (url.includes("/bookings/") && method === "GET") {
+    // Get single booking
+    const bookingId = url.split("/").pop()?.split("?")[0]; // Remove query params
+    const booking = mockBookings.find((b) => b.id === bookingId);
+    if (!booking) {
+      return {
+        status: 404,
+        ok: false,
+        body: { error: "Booking not found" },
+      };
+    }
+    return {
+      status: 200,
+      ok: true,
+      body: booking,
+    };
+  }
+
+  if (url.includes("/bookings") && method === "POST") {
+    const lodge = MOCK_LODGES_PAGINATED.data.find(
+      (item) => item.id === body?.lodgeId,
+    );
+    const rent = lodge?.rent ?? 0;
+    const serviceFee =
+      lodge?.serviceFee ?? Math.max(15000, Math.round(rent * 0.05));
+    const bookingId = "booking_" + Date.now();
+    const escrowId = "escrow_" + Date.now();
+
+    // Create booking
+    const newBooking = {
+      id: bookingId,
+      studentId: MOCK_STUDENT.id,
+      lodgeId: body?.lodgeId,
+      lodge: lodge
+        ? {
+            id: lodge.id,
+            title: lodge.title,
+            rent: lodge.rent,
+          }
+        : {
+            id: body?.lodgeId,
+            title: "Selected lodge",
+            rent,
+          },
+      status: "confirmed",
+      moveInDate: body?.moveInDate,
+      specialRequests: body?.specialRequests,
+      rent,
+      serviceFee,
+      totalAmount: rent + serviceFee,
+      escrow: {
+        id: escrowId,
+        bookingId,
+        amount: rent + serviceFee,
+        status: "held",
+        studentId: MOCK_STUDENT.id,
+        landlordId: lodge?.landlordId ?? "landlord_unknown",
+        createdAt: new Date().toISOString(),
+        inspectionCode: "INSP-" + Date.now(),
+        inspectionDeadline: new Date(
+          Date.now() + 30 * 24 * 60 * 60 * 1000,
+        ).toISOString(),
+        isInspected: false,
+      },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    // Add the new booking to the mock bookings array so it persists for GET requests
+    mockBookings.push(newBooking);
+
+    return {
+      status: 201,
+      ok: true,
+      body: {
+        success: true,
+        message: "Booking created successfully",
+        booking: newBooking,
+        escrow: newBooking.escrow,
+      },
+    };
+  }
+
+  if (url.includes("/cancel") && method === "POST") {
+    const bookingId = url.split("/").slice(-2, -1)[0];
+    const bookingIndex = mockBookings.findIndex(
+      (booking) => booking.id === bookingId,
+    );
+
+    if (bookingIndex !== -1) {
+      mockBookings[bookingIndex] = {
+        ...mockBookings[bookingIndex],
+        status: "cancelled",
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        success: true,
+        message: "Booking cancelled successfully",
+        data: { status: "cancelled" },
+      },
+    };
+  }
+
+  if (url.includes("/escrow") && method === "GET") {
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        success: true,
+        message: "Escrow transaction fetched successfully",
+        data: {
+          id: "escrow_001",
+          bookingId: body?.bookingId,
+          amount: 5750000,
+          currency: "NGN",
+          status: "held",
+          releaseDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        },
+      },
+    };
+  }
+
+  // ==================== PAYMENT ENDPOINTS ====================
+  if (url.includes("/initialize-payment") && method === "POST") {
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        success: true,
+        message: "Payment initialized successfully",
+        data: {
+          paymentId: "payment_" + Date.now(),
+          paymentUrl: "https://paystack.com/pay/mock_payment_" + Date.now(),
+          accessCode: "mock_access_code",
+          reference: "mock_ref_" + Date.now(),
+        },
+      },
+    };
+  }
+
+  if (url.includes("/verify-payment") && method === "POST") {
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        success: true,
+        message: "Payment verified successfully",
+        data: {
+          status: "successful",
+          amount: 5750000,
+          currency: "NGN",
+        },
+      },
+    };
+  }
+
+  // ==================== INSPECTION ENDPOINTS ====================
+  if (url.includes("/submit-inspection") && method === "POST") {
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        success: true,
+        message: "Inspection submitted successfully",
+        data: {
+          status: "completed",
+          submittedAt: new Date().toISOString(),
+          notes: body.notes,
+        },
+      },
+    };
+  }
+
+  // ==================== DISPUTE ENDPOINTS ====================
+  if (url.includes("/disputes") && method === "POST") {
+    return {
+      status: 201,
+      ok: true,
+      body: {
+        success: true,
+        message: "Dispute initiated successfully",
+        data: {
+          id: "dispute_" + Date.now(),
+          status: "open",
+          createdAt: new Date().toISOString(),
+        },
+      },
+    };
+  }
+
+  if (url.includes("/disputes") && method === "GET") {
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        success: true,
+        message: "Disputes fetched successfully",
+        data: [],
+        pagination: { total: 0, page: 1, pageSize: 20, totalPages: 0 },
+      },
+    };
+  }
+
+  // No mock found for this endpoint
+  return null;
+};

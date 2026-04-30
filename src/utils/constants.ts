@@ -1,0 +1,58 @@
+/**
+ * App-wide constants
+ */
+
+export const AMENITIES = [
+  { id: "prepaid_meter", name: "Prepaid Meter", icon: "flash" },
+  { id: "borehole", name: "Borehole", icon: "water" },
+  { id: "starlink", name: "Starlink Internet", icon: "wifi" },
+  { id: "ac", name: "Air Conditioning", icon: "thermometer" },
+  { id: "kitchen", name: "Kitchen", icon: "utensils" },
+  { id: "parking", name: "Parking Space", icon: "car" },
+  { id: "security", name: "24/7 Security", icon: "shield" },
+  { id: "generator", name: "Generator", icon: "bolt" },
+  { id: "pool", name: "Swimming Pool", icon: "water-pool" },
+  { id: "gym", name: "Gym", icon: "dumbbell" },
+];
+
+export const LODGE_CATEGORIES = [
+  { id: "all", name: "All", icon: "apps" },
+  { id: "lodge", name: "Lodges", icon: "home" },
+  { id: "room", name: "Rooms", icon: "door" },
+  { id: "apartment", name: "Apartments", icon: "building" },
+  { id: "hostel", name: "Hostels", icon: "bed" },
+  { id: "premium", name: "Premium", icon: "star" },
+  { id: "flat", name: "Flats", icon: "layers" },
+];
+
+export const OTP_EXPIRY_SECONDS = 300; // 5 minutes
+export const OTP_RESEND_COOLDOWN_SECONDS = 30;
+export const INSPECTION_WINDOW_DAYS = 14;
+export const TOKEN_REFRESH_BUFFER_SECONDS = 60; // Refresh 1 minute before expiry
+
+export const API_BASE_URL =
+  process.env.EXPO_PUBLIC_API_BASE_URL || "http://localhost:3000/api";
+
+export const STATUS_CODES = {
+  SUCCESS: 200,
+  CREATED: 201,
+  BAD_REQUEST: 400,
+  UNAUTHORIZED: 401,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  CONFLICT: 409,
+  SERVER_ERROR: 500,
+};
+
+export const PAYMENT_GATEWAYS = {
+  PAYSTACK: "paystack",
+  FLUTTERWAVE: "flutterwave",
+};
+
+export const STORAGE_KEYS = {
+  ACCESS_TOKEN: "@kampus_access_token",
+  REFRESH_TOKEN: "@kampus_refresh_token",
+  USER: "@kampus_user",
+  FILTERS: "@kampus_filters",
+  SAVED_LODGES: "@kampus_saved_lodges",
+};

@@ -1,0 +1,558 @@
+import { useCreateBookingMutation } from "@/api/bookings.api";
+import { useGetLodgeByIdQuery } from "@/api/lodges.api";
+import { useAppDispatch } from "@/store/hooks";
+import { addBooking, setCurrentBooking } from "@/store/slices/bookingsSlice";
+import { formatCurrency } from "@/utils/formatters";
+import { MaterialIcons } from "@expo/vector-icons";
+import DateTimePicker from "@react-native-community/datetimepicker";
+import { Image } from "expo-image";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Linking,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+const formatDateLabel = (date: Date) =>
+  date.toLocaleDateString("en-NG", {
+    weekday: "short",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+
+export default function CheckoutScreen() {
+  const {
+    lodgeId,
+    moveInDate: moveInDateParam,
+    specialRequests: specialRequestsParam,
+  } = useLocalSearchParams<{
+    lodgeId: string;
+    moveInDate?: string;
+    specialRequests?: string;
+  }>();
+  const router = useRouter();
+  const dispatch = useAppDispatch();
+  const [createBooking, { isLoading }] = useCreateBookingMutation();
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<Date>(() => {
+    if (moveInDateParam) {
+      const parsed = new Date(moveInDateParam);
+      if (!Number.isNaN(parsed.getTime())) {
+        return parsed;
+      }
+    }
+    return new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  });
+  const [specialRequests, setSpecialRequests] = useState(
+    specialRequestsParam ?? "",
+  );
+
+  const {
+    data: lodge,
+    isLoading: lodgeLoading,
+    error,
+  } = useGetLodgeByIdQuery(lodgeId || "", {
+    skip: !lodgeId,
+  });
+
+  const serviceFee = useMemo(() => {
+    if (!lodge) {
+      return 0;
+    }
+    return lodge.serviceFee ?? Math.max(15000, Math.round(lodge.rent * 0.05));
+  }, [lodge]);
+
+  const totalAmount = lodge ? lodge.rent + serviceFee : 0;
+
+  const handleDateChange = (_event: unknown, date?: Date) => {
+    if (Platform.OS === "android") {
+      setShowDatePicker(false);
+    }
+
+    if (date) {
+      setSelectedDate(date);
+    }
+  };
+
+  const handleConfirmBooking = async () => {
+    if (!lodge) {
+      return;
+    }
+
+    if (selectedDate.getTime() < Date.now()) {
+      Alert.alert("Invalid date", "Move-in date must be in the future.");
+      return;
+    }
+
+    try {
+      const response = await createBooking({
+        lodgeId: lodge.id,
+        moveInDate: selectedDate.toISOString(),
+        specialRequests: specialRequests.trim() || undefined,
+      }).unwrap();
+
+      dispatch(addBooking(response.booking));
+      dispatch(setCurrentBooking(response.booking));
+
+      if (response.paymentUrl) {
+        Alert.alert(
+          "Booking created",
+          "Your booking is ready. You can complete payment now or review the booking first.",
+          [
+            {
+              text: "Pay now",
+              onPress: async () => {
+                try {
+                  await Linking.openURL(response.paymentUrl as string);
+                } catch {
+                  Alert.alert(
+                    "Payment link",
+                    "Unable to open payment link right now.",
+                  );
+                }
+              },
+            },
+            {
+              text: "View booking",
+              onPress: () => router.replace(`/booking/${response.booking.id}`),
+            },
+          ],
+        );
+        return;
+      }
+
+      router.replace(`/booking/${response.booking.id}`);
+    } catch {
+      Alert.alert(
+        "Booking failed",
+        "We couldn't complete the booking right now.",
+      );
+    }
+  };
+
+  if (!lodgeId) {
+    return (
+      <SafeAreaView style={styles.container} edges={["top"]}>
+        <View style={styles.centerState}>
+          <MaterialIcons name="error-outline" size={48} color="#F44336" />
+          <Text style={styles.stateTitle}>Missing lodge</Text>
+          <Text style={styles.stateSubtitle}>
+            No lodge was selected for checkout.
+          </Text>
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={() => router.back()}
+          >
+            <Text style={styles.primaryButtonText}>Go back</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (lodgeLoading) {
+    return (
+      <SafeAreaView style={styles.container} edges={["top"]}>
+        <View style={styles.centerState}>
+          <ActivityIndicator size="large" color="#1D1D1D" />
+          <Text style={styles.stateTitle}>Loading checkout</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (error || !lodge) {
+    return (
+      <SafeAreaView style={styles.container} edges={["top"]}>
+        <View style={styles.centerState}>
+          <MaterialIcons name="error-outline" size={48} color="#F44336" />
+          <Text style={styles.stateTitle}>Unable to load lodge</Text>
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={() => router.back()}
+          >
+            <Text style={styles.primaryButtonText}>Go back</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const primaryImage =
+    lodge.images?.find((image) => image.isPrimary) || lodge.images?.[0];
+
+  return (
+    <SafeAreaView style={styles.container} edges={["top"]}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.topBar}>
+          <TouchableOpacity
+            style={styles.iconButton}
+            onPress={() => router.back()}
+          >
+            <MaterialIcons name="chevron-left" size={26} color="#1D1D1D" />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Checkout</Text>
+          <View style={styles.iconButtonSpacer} />
+        </View>
+
+        <View style={styles.heroCard}>
+          {primaryImage ? (
+            <Image
+              source={primaryImage.url}
+              style={styles.heroImage}
+              contentFit="cover"
+            />
+          ) : (
+            <View style={[styles.heroImage, styles.heroPlaceholder]}>
+              <MaterialIcons
+                name="image-not-supported"
+                size={40}
+                color="#bbb"
+              />
+            </View>
+          )}
+          <View style={styles.heroMeta}>
+            <Text style={styles.lodgeTitle}>{lodge.title}</Text>
+            <Text style={styles.locationText}>
+              {lodge.city}, {lodge.state}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>Booking summary</Text>
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>Rent</Text>
+            <Text style={styles.summaryValue}>
+              {formatCurrency(lodge.rent)}
+            </Text>
+          </View>
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>Service fee</Text>
+            <Text style={styles.summaryValue}>
+              {formatCurrency(serviceFee)}
+            </Text>
+          </View>
+          <View style={styles.divider} />
+          <View style={styles.summaryRow}>
+            <Text style={styles.totalLabel}>Total</Text>
+            <Text style={styles.totalValue}>{formatCurrency(totalAmount)}</Text>
+          </View>
+        </View>
+
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>Move-in date</Text>
+          <TouchableOpacity
+            style={styles.datePickerButton}
+            onPress={() => setShowDatePicker(true)}
+            activeOpacity={0.8}
+          >
+            <MaterialIcons name="event" size={20} color="#1D1D1D" />
+            <View style={styles.dateTextGroup}>
+              <Text style={styles.dateLabel}>Select a date</Text>
+              <Text style={styles.dateValue}>
+                {formatDateLabel(selectedDate)}
+              </Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={20} color="#999" />
+          </TouchableOpacity>
+          {showDatePicker && (
+            <View style={styles.pickerWrapper}>
+              <DateTimePicker
+                value={selectedDate}
+                mode="date"
+                display={Platform.OS === "ios" ? "inline" : "default"}
+                minimumDate={new Date()}
+                onChange={handleDateChange}
+              />
+              {Platform.OS === "ios" && (
+                <TouchableOpacity
+                  style={styles.pickerDoneButton}
+                  onPress={() => setShowDatePicker(false)}
+                >
+                  <Text style={styles.pickerDoneText}>Done</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+        </View>
+
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>Special requests</Text>
+          <TextInput
+            value={specialRequests}
+            onChangeText={setSpecialRequests}
+            placeholder="Anything the landlord should know?"
+            placeholderTextColor="#999"
+            style={styles.textArea}
+            multiline
+            numberOfLines={5}
+            textAlignVertical="top"
+          />
+        </View>
+
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>What happens next</Text>
+          <View style={styles.nextStepRow}>
+            <MaterialIcons name="shield" size={18} color="#1D1D1D" />
+            <Text style={styles.nextStepText}>
+              Your booking is created with escrow protection.
+            </Text>
+          </View>
+          <View style={styles.nextStepRow}>
+            <MaterialIcons name="verified-user" size={18} color="#1D1D1D" />
+            <Text style={styles.nextStepText}>
+              You can review it in the booking details screen.
+            </Text>
+          </View>
+        </View>
+      </ScrollView>
+
+      <View style={styles.footer}>
+        <TouchableOpacity
+          style={[
+            styles.primaryButton,
+            isLoading && styles.primaryButtonDisabled,
+          ]}
+          onPress={handleConfirmBooking}
+          disabled={isLoading}
+          activeOpacity={0.8}
+        >
+          {isLoading ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.primaryButtonText}>Confirm booking</Text>
+          )}
+        </TouchableOpacity>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: "#F8F8F6",
+  },
+  content: {
+    padding: 16,
+    paddingBottom: 120,
+    gap: 16,
+  },
+  topBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  iconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#E8E8E0",
+  },
+  iconButtonSpacer: {
+    width: 40,
+    height: 40,
+  },
+  headerTitle: {
+    fontSize: 22,
+    fontFamily: "Atkinson-Bold",
+    color: "#1D1D1D",
+  },
+  heroCard: {
+    borderRadius: 24,
+    overflow: "hidden",
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#ECE8DE",
+  },
+  heroImage: {
+    width: "100%",
+    height: 200,
+  },
+  heroPlaceholder: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#F1F1EC",
+  },
+  heroMeta: {
+    padding: 16,
+  },
+  lodgeTitle: {
+    fontSize: 20,
+    fontFamily: "Atkinson-Bold",
+    color: "#1D1D1D",
+    marginBottom: 6,
+  },
+  locationText: {
+    fontSize: 14,
+    color: "#666",
+    fontFamily: "Atkinson-Regular",
+  },
+  sectionCard: {
+    backgroundColor: "#fff",
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#ECE8DE",
+    padding: 16,
+    gap: 12,
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontFamily: "Atkinson-Bold",
+    color: "#1D1D1D",
+  },
+  summaryRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  summaryLabel: {
+    fontSize: 14,
+    color: "#666",
+    fontFamily: "Atkinson-Regular",
+  },
+  summaryValue: {
+    fontSize: 14,
+    color: "#1D1D1D",
+    fontFamily: "Atkinson-Bold",
+  },
+  divider: {
+    height: 1,
+    backgroundColor: "#E8E8E0",
+  },
+  totalLabel: {
+    fontSize: 15,
+    color: "#1D1D1D",
+    fontFamily: "Atkinson-Bold",
+  },
+  totalValue: {
+    fontSize: 18,
+    color: "#1D1D1D",
+    fontFamily: "Atkinson-Bold",
+  },
+  datePickerButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E8E8E0",
+    padding: 14,
+    backgroundColor: "#FAFAF8",
+  },
+  dateTextGroup: {
+    flex: 1,
+  },
+  dateLabel: {
+    fontSize: 12,
+    color: "#777",
+    fontFamily: "Atkinson-Regular",
+    marginBottom: 4,
+  },
+  dateValue: {
+    fontSize: 15,
+    color: "#1D1D1D",
+    fontFamily: "Atkinson-Bold",
+  },
+  pickerWrapper: {
+    marginTop: 8,
+  },
+  pickerDoneButton: {
+    marginTop: 12,
+    alignSelf: "flex-end",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: "#1D1D1D",
+  },
+  pickerDoneText: {
+    color: "#fff",
+    fontFamily: "Atkinson-Bold",
+  },
+  textArea: {
+    minHeight: 120,
+    borderWidth: 1,
+    borderColor: "#E8E8E0",
+    borderRadius: 16,
+    padding: 14,
+    color: "#1D1D1D",
+    fontSize: 14,
+    fontFamily: "Atkinson-Regular",
+    backgroundColor: "#FAFAF8",
+  },
+  nextStepRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+  },
+  nextStepText: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
+    color: "#444",
+    fontFamily: "Atkinson-Regular",
+  },
+  footer: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    padding: 16,
+    paddingBottom: 24,
+    backgroundColor: "rgba(248, 248, 246, 0.96)",
+    borderTopWidth: 1,
+    borderTopColor: "#E8E8E0",
+  },
+  primaryButton: {
+    backgroundColor: "#1D1D1D",
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 15,
+  },
+  primaryButtonDisabled: {
+    opacity: 0.7,
+  },
+  primaryButtonText: {
+    color: "#fff",
+    fontSize: 16,
+    fontFamily: "Atkinson-Bold",
+  },
+  centerState: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+    gap: 12,
+  },
+  stateTitle: {
+    fontSize: 18,
+    fontFamily: "Atkinson-Bold",
+    color: "#1D1D1D",
+    textAlign: "center",
+  },
+  stateSubtitle: {
+    fontSize: 14,
+    color: "#666",
+    fontFamily: "Atkinson-Regular",
+    textAlign: "center",
+  },
+});
