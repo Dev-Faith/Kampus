@@ -3,7 +3,7 @@
  */
 
 import type { Amenity, Lodge, LodgesResponse } from "@/types";
-import { createApi, FetchArgs } from "@reduxjs/toolkit/query/react";
+import { createApi } from "@reduxjs/toolkit/query/react";
 import { baseQueryWithReauth } from "./baseQuery";
 
 export const lodgesApi = createApi({
@@ -72,6 +72,10 @@ export const lodgesApi = createApi({
         url: `/lodges/${lodgeId}/save`,
         method: "POST",
       }),
+      invalidatesTags: (result, error, lodgeId) => [
+        "Lodges",
+        { type: "Lodge", id: lodgeId },
+      ],
     }),
 
     unsaveLodge: builder.mutation<void, string>({
@@ -79,13 +83,17 @@ export const lodgesApi = createApi({
         url: `/lodges/${lodgeId}/unsave`,
         method: "POST",
       }),
+      invalidatesTags: (result, error, lodgeId) => [
+        "Lodges",
+        { type: "Lodge", id: lodgeId },
+      ],
     }),
 
     getSavedLodges: builder.query<
       LodgesResponse,
       { page?: number; pageSize?: number }
     >({
-      query: ({ page = 1, pageSize = 20 })=> {
+      query: ({ page = 1, pageSize = 20 }) => {
         const params = new URLSearchParams({
           page: String(page),
           pageSize: String(pageSize),

@@ -1,3 +1,4 @@
+import { useGetSavedLodgesQuery } from "@/api/lodges.api";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { logout } from "@/store/slices/authSlice";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -21,6 +22,12 @@ export default function Profile() {
 
   // Get user from auth state
   const user = useAppSelector((state) => state.auth.user);
+  const { data: savedLodgesData } = useGetSavedLodgesQuery({
+    page: 1,
+    pageSize: 1,
+  });
+  const savedLodgesCount =
+    savedLodgesData?.total ?? savedLodgesData?.items?.length ?? 0;
 
   const handleEditProfile = () => {
     // TODO: Navigate to edit profile screen
@@ -28,8 +35,7 @@ export default function Profile() {
   };
 
   const handleViewSavedLodges = () => {
-    // TODO: Navigate to saved lodges screen
-    console.log("View saved lodges");
+    router.push("/saved-lodges/index");
   };
 
   const handleNotificationSettings = () => {
@@ -84,7 +90,11 @@ export default function Profile() {
           <View style={styles.avatarContainer}>
             {user?.profilePicture ? (
               <Image
-                source={user.profilePicture!="" ? { uri: user.profilePicture } : require("../../assets/img/passport.png")}
+                source={
+                  user.profilePicture != ""
+                    ? { uri: user.profilePicture }
+                    : require("../../assets/img/passport.png")
+                }
                 style={styles.avatar}
                 contentFit="cover"
               />
@@ -131,7 +141,9 @@ export default function Profile() {
           >
             <View style={styles.sectionItemContent}>
               <Text style={styles.sectionItemText}>View Your Saved Lodges</Text>
-              <Text style={styles.sectionItemSubtext}>5 properties saved</Text>
+              <Text style={styles.sectionItemSubtext}>
+                {savedLodgesCount} properties saved
+              </Text>
             </View>
             <MaterialIcons name="chevron-right" size={24} color="#999" />
           </TouchableOpacity>

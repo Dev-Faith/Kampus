@@ -30,7 +30,15 @@ import {
   MOCK_STUDENT,
 } from "./mockData";
 
-const mockBookings = [...MOCK_BOOKINGS_PAGINATED.data];
+const lodgesSeed = ((MOCK_LODGES_PAGINATED as any).data ??
+  (MOCK_LODGES_PAGINATED as any).items ??
+  []) as any[];
+const bookingsSeed = ((MOCK_BOOKINGS_PAGINATED as any).data ??
+  (MOCK_BOOKINGS_PAGINATED as any).items ??
+  []) as any[];
+
+const mockBookings = [...bookingsSeed];
+const mockSavedLodgeIds = new Set<string>();
 
 /**
  * Toggle this to enable/disable mock API
@@ -60,6 +68,11 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
   }
 
   const { url, method, body } = request;
+
+  const getLodgeIdFromUrl = () => {
+    const match = url.match(/\/lodges\/([^/?]+)/);
+    return match?.[1];
+  };
 
   // ==================== AUTH ENDPOINTS ====================
   if (url.includes("/auth/send-otp") && method === "POST") {
@@ -111,7 +124,7 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
   if (url.includes("/lodges/") && !url.includes("/save") && method === "GET") {
     // Get single lodge
     const lodgeId = url.split("/").pop()?.split("?")[0]; // Remove query params
-    const lodge = MOCK_LODGES_PAGINATED.data.find((l) => l.id === lodgeId);
+    const lodge = lodgesSeed.find((l) => l.id === lodgeId);
     if (!lodge) {
       return {
         status: 404,
@@ -122,21 +135,48 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
     return {
       status: 200,
       ok: true,
-      body: lodge,
+      body: {
+        ...lodge,
+        saved: mockSavedLodgeIds.has(lodge.id),
+      },
+    };
+  }
+
+  // Get saved lodges
+  if (url.includes("/lodges/saved") && method === "GET") {
+    const savedLodges = lodgesSeed
+      .filter((lodge) => mockSavedLodgeIds.has(lodge.id))
+      .map((lodge) => ({ ...lodge, saved: true }));
+
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        items: savedLodges,
+        total: savedLodges.length,
+        page: 1,
+        pageSize: 20,
+        hasMore: false,
+      },
     };
   }
 
   // Then check list of lodges (less specific pattern)
   if (url.includes("/lodges") && !url.includes("/save") && method === "GET") {
     // Handle search, filter, pagination query params
+    const lodgesWithSavedState = lodgesSeed.map((lodge) => ({
+      ...lodge,
+      saved: mockSavedLodgeIds.has(lodge.id),
+    }));
+
     return {
       status: 200,
       ok: true,
       body: {
-        items: MOCK_LODGES_PAGINATED.data,
-        total: MOCK_LODGES_PAGINATED.pagination.total,
-        page: MOCK_LODGES_PAGINATED.pagination.page,
-        pageSize: MOCK_LODGES_PAGINATED.pagination.pageSize,
+        items: lodgesWithSavedState,
+        total: lodgesWithSavedState.length,
+        page: 1,
+        pageSize: 20,
         hasMore: false,
       },
     };
@@ -166,25 +206,35 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
   }
 
   if (url.includes("/save") && method === "POST") {
+    const lodgeId = getLodgeIdFromUrl();
+    if (lodgeId) {
+      mockSavedLodgeIds.add(lodgeId);
+    }
+
     return {
       status: 200,
       ok: true,
       body: {
         success: true,
         message: "Lodge saved successfully",
-        data: { saved: true },
+        data: { saved: true, savedCount: mockSavedLodgeIds.size },
       },
     };
   }
 
   if (url.includes("/unsave") && method === "POST") {
+    const lodgeId = getLodgeIdFromUrl();
+    if (lodgeId) {
+      mockSavedLodgeIds.delete(lodgeId);
+    }
+
     return {
       status: 200,
       ok: true,
       body: {
         success: true,
         message: "Lodge removed from saved",
-        data: { saved: false },
+        data: { saved: false, savedCount: mockSavedLodgeIds.size },
       },
     };
   }
@@ -250,9 +300,7 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
   }
 
   if (url.includes("/bookings") && method === "POST") {
-    const lodge = MOCK_LODGES_PAGINATED.data.find(
-      (item) => item.id === body?.lodgeId,
-    );
+    const lodge = lodgesSeed.find((item) => item.id === body?.lodgeId);
     const rent = lodge?.rent ?? 0;
     const serviceFee =
       lodge?.serviceFee ?? Math.max(15000, Math.round(rent * 0.05));

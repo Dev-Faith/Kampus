@@ -1,19 +1,30 @@
+import { useGetSavedLodgesQuery } from "@/api/lodges.api";
 import { useAppSelector } from "@/store/hooks";
 import { Image } from "expo-image";
+import { useRouter } from "expo-router";
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import {useRouter} from "expo-router";
 
 const TopBar = () => {
   const { user } = useAppSelector((state) => state.auth);
   const firstName = user?.fullName ? user.fullName.split(" ")[0] : "Guest";
-  const savedLodgesCount = 0; // TODO: Track saved lodges in Redux
+
+  // Query saved lodges to get count
+  const { data: savedLodgesData } = useGetSavedLodgesQuery({
+    page: 1,
+    pageSize: 1,
+  });
+  const savedLodgesCount =
+    savedLodgesData?.total ?? savedLodgesData?.items?.length ?? 0;
 
   const router = useRouter();
 
   return (
     <View style={styles.container}>
-      <Pressable style={styles.leftItems} onPress={()=> router.push("/profile")}>
+      <Pressable
+        style={styles.leftItems}
+        onPress={() => router.push("/profile")}
+      >
         <Image
           source={
             user?.profilePicture
@@ -42,7 +53,10 @@ const TopBar = () => {
           </Text>
         </View>
       </Pressable>
-      <View style={styles.rightItems}>
+      <Pressable
+        style={styles.rightItems}
+        onPress={() => router.push("/saved-lodges/index")}
+      >
         <View
           style={{
             display: "flex",
@@ -58,7 +72,7 @@ const TopBar = () => {
           source={require("../../assets/img/redeem.svg")}
           style={{ width: 24, height: 24 }}
         />
-      </View>
+      </Pressable>
     </View>
   );
 };
@@ -112,8 +126,8 @@ const styles = StyleSheet.create({
   cartItemsNumberText: {
     color: "white",
     fontSize: 16,
-    fontFamily: "Atkinson-Bold",  
+    fontFamily: "Atkinson-Bold",
     textAlign: "center",
     lineHeight: 26,
-  }
+  },
 });
