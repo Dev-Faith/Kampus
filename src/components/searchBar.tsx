@@ -1,13 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
 
 const SearchBar = ({
   onSearch,
   searchQuery,
+  onOpenFilters,
 }: {
   searchQuery: string;
   onSearch: (text: string) => void;
+  onOpenFilters?: () => void;
 }) => {
   return (
     <View style={styles.container}>
@@ -21,7 +23,9 @@ const SearchBar = ({
           value={searchQuery}
         />
       </View>
-      <Ionicons name="options" size={18} color="gray" />
+      <Pressable onPress={onOpenFilters} hitSlop={8}>
+        <Ionicons name="options" size={18} color="gray" />
+      </Pressable>
     </View>
   );
 };

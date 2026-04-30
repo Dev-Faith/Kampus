@@ -5,16 +5,28 @@ import SearchBar from "@/components/searchBar";
 import TopBar from "@/components/topBar";
 import useDebounce from "@/hooks/useDebounce";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { setCategory } from "@/store/slices/filtersSlice";
+import {
+  resetFilters,
+  setCategory,
+  setPriceRange,
+} from "@/store/slices/filtersSlice";
 import { Lodge } from "@/types/lodge.types";
+import { MaterialIcons } from "@expo/vector-icons";
+import {
+  BottomSheetBackdrop,
+  BottomSheetModal,
+  BottomSheetScrollView,
+  BottomSheetTextInput,
+} from "@gorhom/bottom-sheet";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
   RefreshControl,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -25,6 +37,10 @@ export default function Index() {
   const [searchQuery, setSearchQuery] = useState("");
   const debouncedSearchQuery = useDebounce(searchQuery, 500);
   const [refreshing, setRefreshing] = useState(false);
+  const [draftPriceMin, setDraftPriceMin] = useState("");
+  const [draftPriceMax, setDraftPriceMax] = useState("");
+  const filterSheetRef = useRef<BottomSheetModal>(null);
+  const snapPoints = useMemo(() => ["55%", "88%"], []);
 
   // Get filters from Redux
   const { category, priceMin, priceMax } = useAppSelector(
@@ -66,7 +82,7 @@ export default function Index() {
       }
 
       // Filter by category (if not "All")
-      if (category && category !== "All") {
+      if (category && category.toLowerCase() !== "all") {
         filtered = filtered.filter(
           (lodge) => lodge.category.toLowerCase() === category.toLowerCase(),
         );
@@ -107,9 +123,44 @@ export default function Index() {
   };
 
   const handleOpenFilters = () => {
-    // TODO: Open filter modal
-    console.log("Open filters");
+    setDraftPriceMin(String(priceMin ?? 0));
+    setDraftPriceMax(String(priceMax ?? 1000000));
+    filterSheetRef.current?.present();
   };
+
+  const handleApplyFilters = () => {
+    const min = Number(draftPriceMin);
+    const max = Number(draftPriceMax);
+
+    dispatch(
+      setPriceRange({
+        min: Number.isFinite(min) && min >= 0 ? min : 0,
+        max: Number.isFinite(max) && max > 0 ? max : 1000000,
+      }),
+    );
+
+    filterSheetRef.current?.dismiss();
+  };
+
+  const handleResetFilters = () => {
+    dispatch(resetFilters());
+    setSearchQuery("");
+    setDraftPriceMin("0");
+    setDraftPriceMax("1000000");
+    filterSheetRef.current?.dismiss();
+  };
+
+  const renderBackdrop = useCallback(
+    (props: any) => (
+      <BottomSheetBackdrop
+        {...props}
+        appearsOnIndex={0}
+        disappearsOnIndex={-1}
+        pressBehavior="close"
+      />
+    ),
+    [],
+  );
 
   const handleOpenMap = () => {
     // TODO: Navigate to map view
@@ -206,7 +257,11 @@ export default function Index() {
       </View> */}
 
       {/* Search Bar */}
-      <SearchBar onSearch={handleSearch} searchQuery={searchQuery} />
+      <SearchBar
+        onSearch={handleSearch}
+        searchQuery={searchQuery}
+        onOpenFilters={handleOpenFilters}
+      />
 
       {/* Category Tab */}
       <CategoryTab onCategoryChange={handleCategoryChange} />
@@ -250,6 +305,73 @@ export default function Index() {
             : styles.listContent,
         ]}
       />
+
+      <BottomSheetModal
+        ref={filterSheetRef}
+        index={0}
+        snapPoints={snapPoints}
+        enablePanDownToClose
+        keyboardBehavior="extend"
+        keyboardBlurBehavior="restore"
+        android_keyboardInputMode="adjustResize"
+        backdropComponent={renderBackdrop}
+        handleIndicatorStyle={styles.sheetHandle}
+        backgroundStyle={styles.sheetBackground}
+      >
+        <BottomSheetScrollView
+          style={styles.sheetContent}
+          contentContainerStyle={styles.sheetScrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Filters</Text>
+            <TouchableOpacity
+              onPress={() => filterSheetRef.current?.dismiss()}
+              activeOpacity={0.7}
+            >
+              <MaterialIcons name="close" size={22} color="#1D1D1D" />
+            </TouchableOpacity>
+          </View>
+
+          <Text style={styles.modalLabel}>Min Price (NGN)</Text>
+          <BottomSheetTextInput
+            value={draftPriceMin}
+            onChangeText={setDraftPriceMin}
+            keyboardType="numeric"
+            placeholder="0"
+            placeholderTextColor="#999"
+            style={styles.modalInput}
+          />
+
+          <Text style={styles.modalLabel}>Max Price (NGN)</Text>
+          <BottomSheetTextInput
+            value={draftPriceMax}
+            onChangeText={setDraftPriceMax}
+            keyboardType="numeric"
+            placeholder="1000000"
+            placeholderTextColor="#999"
+            style={styles.modalInput}
+          />
+
+          <View style={styles.modalActions}>
+            <TouchableOpacity
+              style={styles.resetButton}
+              onPress={handleResetFilters}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.resetButtonText}>Reset</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.applyButton}
+              onPress={handleApplyFilters}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.applyButtonText}>Apply</Text>
+            </TouchableOpacity>
+          </View>
+        </BottomSheetScrollView>
+      </BottomSheetModal>
     </SafeAreaView>
   );
 }
@@ -376,5 +498,83 @@ const styles = StyleSheet.create({
   listContent: {
     // paddingBottom: 80,
     gap: 20,
+  },
+  sheetBackground: {
+    backgroundColor: "#fff",
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+  },
+  sheetContent: {
+    paddingHorizontal: 20,
+    paddingTop: 6,
+  },
+  sheetScrollContent: {
+    paddingBottom: 28,
+  },
+  sheetHandle: {
+    width: 44,
+    height: 5,
+    borderRadius: 999,
+    backgroundColor: "#D6D6D6",
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontFamily: "Atkinson-Bold",
+    color: "#1D1D1D",
+  },
+  modalLabel: {
+    fontSize: 13,
+    fontFamily: "Atkinson-Regular",
+    color: "#666",
+    marginBottom: 6,
+  },
+  modalInput: {
+    borderWidth: 1,
+    borderColor: "#E0E0E0",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    fontFamily: "Atkinson-Regular",
+    color: "#1D1D1D",
+    marginBottom: 12,
+  },
+  modalActions: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 6,
+  },
+  resetButton: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: "#1D1D1D",
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  resetButtonText: {
+    fontSize: 14,
+    fontFamily: "Atkinson-Bold",
+    color: "#1D1D1D",
+  },
+  applyButton: {
+    flex: 1,
+    backgroundColor: "#1D1D1D",
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  applyButtonText: {
+    fontSize: 14,
+    fontFamily: "Atkinson-Bold",
+    color: "#fff",
   },
 });

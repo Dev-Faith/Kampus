@@ -5,8 +5,10 @@
 import StorageService from "@/services/storage.service";
 import { restoreSession } from "@/store/slices/authSlice";
 import { store } from "@/store/store";
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import React, { useEffect } from "react";
 import { Text, TextInput } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import Toast from "react-native-toast-message";
 import { Provider } from "react-redux";
 
@@ -57,10 +59,14 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
   }, []);
 
   return (
-    <Provider store={store}>
-      {children}
-      <Toast />
-    </Provider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <Provider store={store}>
+        <BottomSheetModalProvider>
+          {children}
+          <Toast />
+        </BottomSheetModalProvider>
+      </Provider>
+    </GestureHandlerRootView>
   );
 };
 
