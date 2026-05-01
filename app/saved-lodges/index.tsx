@@ -1,9 +1,10 @@
 import { useGetSavedLodgesQuery } from "@/api/lodges.api";
+import { useTheme } from "@/contexts/ThemeContext";
 import { formatCurrency } from "@/utils/formatters";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -17,6 +18,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function SavedLodgesScreen() {
   const router = useRouter();
+  const { theme } = useTheme();
+  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
   const [refreshing, setRefreshing] = useState(false);
 
   const {
@@ -43,7 +46,7 @@ export default function SavedLodgesScreen() {
 
     return (
       <TouchableOpacity
-        style={styles.lodgeCard}
+        style={[styles.lodgeCard, dynamicStyles.lodgeCard]}
         activeOpacity={0.85}
         onPress={() =>
           router.push({
@@ -60,42 +63,54 @@ export default function SavedLodgesScreen() {
               contentFit="cover"
             />
           ) : (
-            <View style={[styles.lodgeImage, styles.imagePlaceholder]}>
+            <View style={[styles.lodgeImage, dynamicStyles.imagePlaceholder]}>
               <MaterialIcons
                 name="image-not-supported"
                 size={32}
-                color="#bbb"
+                color={theme.border}
               />
             </View>
           )}
-          <View style={styles.priceTag}>
+          <View style={[styles.priceTag, dynamicStyles.priceTag]}>
             <Text style={styles.priceText}>{formatCurrency(lodge.rent)}</Text>
           </View>
         </View>
 
         <View style={styles.cardContent}>
-          <Text style={styles.lodgeTitle} numberOfLines={2}>
+          <Text
+            style={[styles.lodgeTitle, dynamicStyles.lodgeTitle]}
+            numberOfLines={2}
+          >
             {lodge.title}
           </Text>
-          <Text style={styles.location} numberOfLines={1}>
+          <Text
+            style={[styles.location, dynamicStyles.location]}
+            numberOfLines={1}
+          >
             {lodge.city}, {lodge.state}
           </Text>
 
-          <View style={styles.amenitiesRow}>
+          <View style={[styles.amenitiesRow, dynamicStyles.amenitiesRow]}>
             <View style={styles.amenityItem}>
-              <MaterialIcons name="bed" size={16} color="#666" />
-              <Text style={styles.amenityText}>
+              <MaterialIcons name="bed" size={16} color={theme.textSecondary} />
+              <Text style={[styles.amenityText, dynamicStyles.amenityText]}>
                 {lodge.numberOfRooms} room{lodge.numberOfRooms > 1 ? "s" : ""}
               </Text>
             </View>
             <View style={styles.amenityItem}>
-              <MaterialIcons name="people" size={16} color="#666" />
-              <Text style={styles.amenityText}>{lodge.capacity} person</Text>
+              <MaterialIcons
+                name="people"
+                size={16}
+                color={theme.textSecondary}
+              />
+              <Text style={[styles.amenityText, dynamicStyles.amenityText]}>
+                {lodge.capacity} person
+              </Text>
             </View>
           </View>
 
           <View style={styles.landlordRow}>
-            <View style={styles.landlordAvatar}>
+            <View style={[styles.landlordAvatar, dynamicStyles.landlordAvatar]}>
               {lodge.landlord?.avatar ? (
                 <Image
                   source={lodge.landlord.avatar}
@@ -103,13 +118,15 @@ export default function SavedLodgesScreen() {
                   contentFit="cover"
                 />
               ) : (
-                <Text style={styles.avatarInitial}>
+                <Text
+                  style={[styles.avatarInitial, dynamicStyles.avatarInitial]}
+                >
                   {lodge.landlord?.fullName?.charAt(0).toUpperCase() || "L"}
                 </Text>
               )}
             </View>
             <View style={styles.landlordInfo}>
-              <Text style={styles.landlordName}>
+              <Text style={[styles.landlordName, dynamicStyles.landlordName]}>
                 {lodge.landlord?.fullName || "Unknown"}
               </Text>
               {lodge.landlord?.verified && (
@@ -119,7 +136,11 @@ export default function SavedLodgesScreen() {
                 </View>
               )}
             </View>
-            <MaterialIcons name="chevron-right" size={20} color="#999" />
+            <MaterialIcons
+              name="chevron-right"
+              size={20}
+              color={theme.border}
+            />
           </View>
         </View>
       </TouchableOpacity>
@@ -130,21 +151,25 @@ export default function SavedLodgesScreen() {
     if (isLoading) {
       return (
         <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#1D1D1D" />
-          <Text style={styles.loadingText}>Loading saved lodges...</Text>
+          <ActivityIndicator size="large" color={theme.primary} />
+          <Text style={[styles.loadingText, dynamicStyles.loadingText]}>
+            Loading saved lodges...
+          </Text>
         </View>
       );
     }
 
     return (
       <View style={styles.centerContainer}>
-        <MaterialIcons name="favorite-border" size={48} color="#ccc" />
-        <Text style={styles.emptyText}>No saved lodges yet</Text>
-        <Text style={styles.emptySubtext}>
+        <MaterialIcons name="favorite-border" size={48} color={theme.border} />
+        <Text style={[styles.emptyText, dynamicStyles.emptyText]}>
+          No saved lodges yet
+        </Text>
+        <Text style={[styles.emptySubtext, dynamicStyles.emptySubtext]}>
           Save your favorite properties to view them here
         </Text>
         <TouchableOpacity
-          style={styles.primaryButton}
+          style={[styles.primaryButton, dynamicStyles.primaryButton]}
           activeOpacity={0.8}
           onPress={() => router.push("/(tabs)")}
         >
@@ -156,16 +181,21 @@ export default function SavedLodgesScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
-      <View style={styles.header}>
+    <SafeAreaView
+      style={[styles.container, dynamicStyles.container]}
+      edges={["top"]}
+    >
+      <View style={[styles.header, dynamicStyles.header]}>
         <TouchableOpacity
-          style={styles.backButton}
+          style={[styles.backButton, dynamicStyles.backButton]}
           onPress={() => router.back()}
           activeOpacity={0.7}
         >
-          <MaterialIcons name="chevron-left" size={24} color="#1D1D1D" />
+          <MaterialIcons name="chevron-left" size={24} color={theme.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Saved Lodges</Text>
+        <Text style={[styles.headerTitle, dynamicStyles.headerTitle]}>
+          Saved Lodges
+        </Text>
         <View style={styles.backButtonSpacer} />
       </View>
 
@@ -176,7 +206,11 @@ export default function SavedLodgesScreen() {
         contentContainerStyle={styles.listContent}
         scrollEnabled={!isLoading}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={theme.primary}
+          />
         }
         ListEmptyComponent={renderEmptyState()}
       />
@@ -374,3 +408,63 @@ const styles = StyleSheet.create({
     color: "#4CAF50",
   },
 });
+
+const createDynamicStyles = (theme: any) =>
+  StyleSheet.create({
+    container: {
+      backgroundColor: theme.background,
+    },
+    header: {
+      backgroundColor: theme.surface,
+      borderBottomColor: theme.border,
+    },
+    backButton: {
+      backgroundColor: theme.surfaceSecondary,
+    },
+    headerTitle: {
+      color: theme.text,
+    },
+    loadingText: {
+      color: theme.textSecondary,
+    },
+    emptyText: {
+      color: theme.text,
+    },
+    emptySubtext: {
+      color: theme.textSecondary,
+    },
+    primaryButton: {
+      backgroundColor: theme.primary,
+    },
+    lodgeCard: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+    imagePlaceholder: {
+      backgroundColor: theme.surfaceSecondary,
+    },
+    priceTag: {
+      backgroundColor: theme.primary,
+    },
+    lodgeTitle: {
+      color: theme.text,
+    },
+    location: {
+      color: theme.textSecondary,
+    },
+    amenitiesRow: {
+      borderBottomColor: theme.border,
+    },
+    amenityText: {
+      color: theme.textSecondary,
+    },
+    landlordAvatar: {
+      backgroundColor: theme.surfaceSecondary,
+    },
+    avatarInitial: {
+      color: theme.text,
+    },
+    landlordName: {
+      color: theme.text,
+    },
+  });

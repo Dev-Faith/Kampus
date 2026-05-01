@@ -40,6 +40,34 @@ const bookingsSeed = ((MOCK_BOOKINGS_PAGINATED as any).data ??
 const mockBookings = [...bookingsSeed];
 const mockSavedLodgeIds = new Set<string>();
 
+// Mock notifications data
+const mockNotifications = [
+  {
+    id: "n_001",
+    title: "Booking Confirmed",
+    message: "Your booking for A-Z Lodge has been confirmed.",
+    type: "booking" as const,
+    timestamp: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+    isRead: false,
+  },
+  {
+    id: "n_002",
+    title: "Inspection Reminder",
+    message: "Inspection deadline is in 3 days.",
+    type: "inspection" as const,
+    timestamp: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+    isRead: false,
+  },
+  {
+    id: "n_003",
+    title: "Payment Received",
+    message: "Your escrow payment was received successfully.",
+    type: "payment" as const,
+    timestamp: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString(),
+    isRead: true,
+  },
+];
+
 /**
  * Toggle this to enable/disable mock API
  * Set to true for frontend development without backend
@@ -509,6 +537,102 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
         message: "Disputes fetched successfully",
         data: [],
         pagination: { total: 0, page: 1, pageSize: 20, totalPages: 0 },
+      },
+    };
+  }
+
+  // ==================== NOTIFICATIONS ENDPOINTS ====================
+  if (
+    url.includes("/notifications") &&
+    !url.includes("/read") &&
+    !url.includes("/clear") &&
+    method === "GET"
+  ) {
+    const unreadCount = mockNotifications.filter((n) => !n.isRead).length;
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        items: mockNotifications,
+        unreadCount,
+        total: mockNotifications.length,
+      },
+    };
+  }
+
+  if (
+    url.includes("/notifications") &&
+    url.includes("/read") &&
+    method === "POST"
+  ) {
+    // Extract notificationId from URL like /notifications/n_001/read
+    const urlPath = url.split("?")[0]; // Remove query params
+    const pathParts = urlPath.split("/").filter((p) => p); // Remove empty parts
+    const notificationId = pathParts[pathParts.length - 2]; // Get second-to-last part (before "read")
+
+    const notificationIndex = mockNotifications.findIndex(
+      (n) => n.id === notificationId,
+    );
+    if (notificationIndex === -1) {
+      return {
+        status: 404,
+        ok: false,
+        body: { error: "Notification not found" },
+      };
+    }
+
+    // Get the current notification
+    const currentNotification = mockNotifications[notificationIndex] as any;
+
+    // Create updated notification object with explicit properties
+    const updatedNotification: any = {
+      id: currentNotification.id,
+      title: currentNotification.title,
+      message: currentNotification.message,
+      type: currentNotification.type,
+      timestamp: currentNotification.timestamp,
+      isRead: true,
+    };
+
+    // Only include data if it exists
+    if (currentNotification.data) {
+      updatedNotification.data = currentNotification.data;
+    }
+
+    // Update the array with the new object
+    mockNotifications[notificationIndex] = updatedNotification as any;
+
+    return {
+      status: 200,
+      ok: true,
+      body: updatedNotification,
+    };
+  }
+
+  if (url.includes("/notifications/clear") && method === "POST") {
+    mockNotifications.forEach((_, index) => {
+      const currentNotification = mockNotifications[index] as any;
+      const updatedNotification: any = {
+        id: currentNotification.id,
+        title: currentNotification.title,
+        message: currentNotification.message,
+        type: currentNotification.type,
+        timestamp: currentNotification.timestamp,
+        isRead: true,
+      };
+
+      if (currentNotification.data) {
+        updatedNotification.data = currentNotification.data;
+      }
+
+      mockNotifications[index] = updatedNotification as any;
+    });
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        success: true,
+        message: "All notifications cleared",
       },
     };
   }

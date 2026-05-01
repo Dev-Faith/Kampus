@@ -3,10 +3,11 @@
  */
 
 import { useSendOTPMutation } from "@/api/auth.api";
+import { useTheme } from "@/contexts/ThemeContext";
 import { useAppDispatch } from "@/store/hooks";
 import { validateEmail, validatePhone } from "@/utils/validators";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
   ActivityIndicator,
@@ -29,6 +30,9 @@ interface LoginFormData {
 const LoginScreen: React.FC = () => {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const { theme } = useTheme();
+  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
+
   const {
     control,
     handleSubmit,
@@ -36,6 +40,7 @@ const LoginScreen: React.FC = () => {
   } = useForm<LoginFormData>({
     defaultValues: { emailOrPhone: "", password: "" },
   });
+
   const [usePasswordless, setUsePasswordless] = useState(true);
   const [sendOTP, { isLoading }] = useSendOTPMutation();
 
@@ -70,8 +75,7 @@ const LoginScreen: React.FC = () => {
           params: { phone: data.emailOrPhone },
         });
       } else {
-        // Password-based login (standard)
-        // Implementation would call login mutation here
+        // Password-based login (standard) - placeholder
         router.push("/(auth)/profile-setup");
       }
     } catch (error: any) {
@@ -86,43 +90,47 @@ const LoginScreen: React.FC = () => {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={styles.container}
+      style={[styles.container, dynamicStyles.container]}
     >
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.headerContainer}>
-          <Text style={styles.title}>Welcome Back</Text>
-          <Text style={styles.subtitle}>Sign in to continue to Kampus</Text>
+          <Text style={[styles.title, dynamicStyles.title]}>Welcome Back</Text>
+          <Text style={[styles.subtitle, dynamicStyles.subtitle]}>
+            Sign in to continue to Kampus
+          </Text>
         </View>
 
-        <View style={styles.formContainer}>
+        <View style={[styles.formContainer, dynamicStyles.formContainer]}>
           <Controller
             control={control}
             name="emailOrPhone"
             rules={{
               required: "Phone or email is required",
-              validate: (value) => {
-                if (validatePhone(value) || validateEmail(value)) {
-                  return true;
-                }
-                return "Invalid phone or email format";
-              },
+              validate: (value) =>
+                validatePhone(value) ||
+                validateEmail(value) ||
+                "Invalid phone or email format",
             }}
             render={({ field: { onChange, value } }) => (
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>Phone or Email</Text>
+                <Text style={[styles.label, dynamicStyles.label]}>
+                  Phone or Email
+                </Text>
                 <TextInput
                   style={[
                     styles.input,
+                    dynamicStyles.input,
                     errors.emailOrPhone && styles.inputError,
                   ]}
                   placeholder="Enter your phone or email"
+                  placeholderTextColor={theme.inputPlaceholder}
                   value={value}
                   onChangeText={onChange}
                   keyboardType={
-                    value.includes("@") ? "email-address" : "phone-pad"
+                    value?.includes("@") ? "email-address" : "phone-pad"
                   }
                   editable={!isLoading}
                 />
@@ -142,10 +150,17 @@ const LoginScreen: React.FC = () => {
               rules={{ required: "Password is required" }}
               render={({ field: { onChange, value } }) => (
                 <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Password</Text>
+                  <Text style={[styles.label, dynamicStyles.label]}>
+                    Password
+                  </Text>
                   <TextInput
-                    style={[styles.input, errors.password && styles.inputError]}
+                    style={[
+                      styles.input,
+                      dynamicStyles.input,
+                      errors.password && styles.inputError,
+                    ]}
                     placeholder="Enter your password"
+                    placeholderTextColor={theme.inputPlaceholder}
                     value={value}
                     onChangeText={onChange}
                     secureTextEntry
@@ -162,21 +177,23 @@ const LoginScreen: React.FC = () => {
           )}
 
           <TouchableOpacity
-            style={styles.loginButton}
+            style={[styles.loginButton, dynamicStyles.loginButton]}
             onPress={handleSubmit(onSubmit)}
             disabled={isLoading}
           >
             {isLoading ? (
               <ActivityIndicator color="#FFF" />
             ) : (
-              <Text style={styles.loginButtonText}>
+              <Text
+                style={[styles.loginButtonText, dynamicStyles.loginButtonText]}
+              >
                 {usePasswordless ? "Send OTP" : "Login"}
               </Text>
             )}
           </TouchableOpacity>
 
           <View style={styles.toggleContainer}>
-            <Text style={styles.toggleLabel}>
+            <Text style={[styles.toggleLabel, dynamicStyles.toggleLabel]}>
               {usePasswordless
                 ? "Have a password? "
                 : "Use passwordless login? "}
@@ -184,7 +201,7 @@ const LoginScreen: React.FC = () => {
             <TouchableOpacity
               onPress={() => setUsePasswordless(!usePasswordless)}
             >
-              <Text style={styles.toggleLink}>
+              <Text style={[styles.toggleLink, dynamicStyles.toggleLink]}>
                 {usePasswordless ? "Sign in with Password" : "Use OTP instead"}
               </Text>
             </TouchableOpacity>
@@ -192,14 +209,21 @@ const LoginScreen: React.FC = () => {
         </View>
 
         <View style={styles.socialContainer}>
-          <Text style={styles.socialLabel}>Or continue with</Text>
-          {/* Social login buttons would go here */}
+          <Text style={[styles.socialLabel, dynamicStyles.socialLabel]}>
+            Or continue with
+          </Text>
         </View>
 
         <View style={styles.signupContainer}>
-          <Text style={styles.signupText}>Don't have an account? </Text>
-          <TouchableOpacity onPress={() => router.push("/(auth)/signup")}>
-            <Text style={styles.signupLink}>Create one</Text>
+          <Text style={[styles.signupText, dynamicStyles.signupText]}>
+            Don't have an account?
+          </Text>
+          <TouchableOpacity
+            onPress={() => router.push("/(auth)/signup" as any)}
+          >
+            <Text style={[styles.signupLink, dynamicStyles.signupLink]}>
+              Create one
+            </Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -210,110 +234,149 @@ const LoginScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
   },
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: 20,
-    paddingTop: 40,
-    paddingBottom: 20,
+    paddingTop: 80,
+    paddingBottom: 0,
   },
   headerContainer: {
     marginBottom: 32,
   },
   title: {
-    fontSize: 28,
     fontFamily: "Atkinson-Bold",
+    fontSize: 24,
     marginBottom: 8,
   },
   subtitle: {
-    fontSize: 16,
-    color: "#666",
     fontFamily: "Atkinson-Regular",
+    fontSize: 14,
   },
   formContainer: {
     marginBottom: 24,
+    borderRadius: 8,
+    padding: 12,
   },
   inputGroup: {
-    marginBottom: 20,
+    marginBottom: 12,
   },
   label: {
     fontSize: 14,
     fontFamily: "Atkinson-Bold",
-    marginBottom: 8,
-    color: "#000",
+    marginBottom: 6,
   },
   input: {
-    borderWidth: 1,
-    borderColor: "#E0E0E0",
+    height: 48,
     borderRadius: 8,
     paddingHorizontal: 12,
-    paddingVertical: 12,
-    fontSize: 16,
+    fontSize: 14,
     fontFamily: "Atkinson-Regular",
   },
   inputError: {
-    borderColor: "#FF3B30",
+    borderWidth: 1,
+    borderColor: "#E53935",
   },
   errorText: {
-    color: "#FF3B30",
+    color: "#E53935",
+    marginTop: 6,
     fontSize: 12,
-    marginTop: 4,
-    fontFamily: "Atkinson-Regular",
   },
   loginButton: {
-    backgroundColor: "#1D1D1D",
-    paddingVertical: 14,
+    height: 48,
     borderRadius: 8,
-    justifyContent: "center",
     alignItems: "center",
-    marginTop: 20,
+    justifyContent: "center",
+    marginTop: 6,
   },
   loginButtonText: {
-    color: "#FFF",
-    fontSize: 16,
+    color: "#FFFFFF",
     fontFamily: "Atkinson-Bold",
+    fontSize: 16,
   },
   toggleContainer: {
+    marginTop: 12,
     flexDirection: "row",
-    justifyContent: "center",
-    marginTop: 16,
+    alignItems: "center",
   },
   toggleLabel: {
-    color: "#666",
     fontSize: 14,
     fontFamily: "Atkinson-Regular",
   },
   toggleLink: {
-    color: "#1D1D1D",
     fontSize: 14,
+    marginLeft: 6,
     fontFamily: "Atkinson-Bold",
   },
   socialContainer: {
+    marginTop: 24,
     alignItems: "center",
-    marginVertical: 24,
   },
   socialLabel: {
-    color: "#999",
     fontSize: 14,
-    marginBottom: 12,
-    fontFamily: "Atkinson-Regular",
+    color: "#666",
   },
   signupContainer: {
+    marginTop: 32,
     flexDirection: "row",
+    alignItems: "center",
     justifyContent: "center",
-    marginTop: "auto",
   },
   signupText: {
-    color: "#666",
     fontSize: 14,
     fontFamily: "Atkinson-Regular",
+    marginRight: 8,
   },
   signupLink: {
-    color: "#1D1D1D",
     fontSize: 14,
     fontFamily: "Atkinson-Bold",
   },
 });
+
+const createDynamicStyles = (theme: any) =>
+  StyleSheet.create({
+    container: {
+      backgroundColor: theme.background,
+    },
+    title: {
+      color: theme.text,
+    },
+    subtitle: {
+      color: theme.textSecondary,
+    },
+    formContainer: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+    label: {
+      color: theme.text,
+    },
+    input: {
+      backgroundColor: theme.input,
+      borderColor: theme.inputBorder,
+      color: theme.text,
+    },
+    loginButton: {
+      backgroundColor: theme.primary,
+    },
+    loginButtonText: {
+      color: theme.primaryOn,
+    },
+    toggleLabel: {
+      color: theme.textSecondary,
+    },
+    toggleLink: {
+      color: theme.primary,
+    },
+    socialLabel: {
+      color: theme.textSecondary,
+    },
+    signupText: {
+      color: theme.textSecondary,
+    },
+    signupLink: {
+      color: theme.primary,
+    },
+  });
 
 export default LoginScreen;

@@ -11,6 +11,7 @@ interface UIState {
   toasts: ToastNotification[];
   globalLoading: boolean;
   selectedLodgeId: string | null;
+  isDarkTheme: boolean;
   navigationState: {
     currentTab: "home" | "bookings" | "profile";
   };
@@ -22,6 +23,7 @@ const initialState: UIState = {
   toasts: [],
   globalLoading: false,
   selectedLodgeId: null,
+  isDarkTheme: false,
   navigationState: {
     currentTab: "home",
   },
@@ -64,6 +66,12 @@ export const uiSlice = createSlice({
     ) => {
       state.navigationState.currentTab = action.payload;
     },
+    toggleDarkTheme: (state) => {
+      state.isDarkTheme = !state.isDarkTheme;
+    },
+    setDarkTheme: (state, action: PayloadAction<boolean>) => {
+      state.isDarkTheme = action.payload;
+    },
   },
 });
 
@@ -78,6 +86,8 @@ export const {
   setGlobalLoading,
   setSelectedLodgeId,
   setCurrentTab,
+  toggleDarkTheme,
+  setDarkTheme,
 } = uiSlice.actions;
 
 export default uiSlice.reducer;

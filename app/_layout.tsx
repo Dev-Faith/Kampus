@@ -1,3 +1,4 @@
+import { getTheme } from "@/constants/colors";
 import RootProvider from "@/RootProvider";
 import { useAppSelector } from "@/store/hooks";
 import {
@@ -18,6 +19,8 @@ function RootLayoutContent() {
   });
 
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
+  const isDarkTheme = useAppSelector((state) => state.ui.isDarkTheme);
+  const theme = getTheme(isDarkTheme);
   const router = useRouter();
 
   useEffect(() => {
@@ -38,6 +41,7 @@ function RootLayoutContent() {
       <Stack
         screenOptions={{
           headerShown: false,
+          contentStyle: { backgroundColor: theme.background },
         }}
       >
         <Stack.Screen name="(auth)" />
@@ -50,6 +54,7 @@ function RootLayoutContent() {
     <Stack
       screenOptions={{
         headerShown: false,
+        contentStyle: { backgroundColor: theme.background },
       }}
     >
       <Stack.Screen name="(tabs)" />
@@ -67,6 +72,18 @@ function RootLayoutContent() {
       />
       <Stack.Screen
         name="booking/[id]"
+        options={{
+          animation: "slide_from_right",
+        }}
+      />
+      <Stack.Screen
+        name="saved-lodges/index"
+        options={{
+          animation: "slide_from_right",
+        }}
+      />
+      <Stack.Screen
+        name="notifications/index"
         options={{
           animation: "slide_from_right",
         }}

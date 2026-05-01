@@ -1,5 +1,6 @@
+import { useTheme } from "@/contexts/ThemeContext";
 import { Ionicons } from "@expo/vector-icons";
-import React from "react";
+import React, { useMemo } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 
 const SearchBar = ({
@@ -11,26 +12,39 @@ const SearchBar = ({
   onSearch: (text: string) => void;
   onOpenFilters?: () => void;
 }) => {
+  const { theme } = useTheme();
+  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, dynamicStyles.container]}>
       <View style={styles.leftItems}>
-        <Ionicons name="search" size={18} color="gray" />
+        <Ionicons name="search" size={18} color={theme.textSecondary} />
         <TextInput
-          style={styles.input}
+          style={[styles.input, dynamicStyles.input]}
           onChangeText={(text) => onSearch(text)}
           placeholder="Search lodges..."
-          placeholderTextColor="#999"
+          placeholderTextColor={theme.inputPlaceholder}
           value={searchQuery}
         />
       </View>
       <Pressable onPress={onOpenFilters} hitSlop={8}>
-        <Ionicons name="options" size={18} color="gray" />
+        <Ionicons name="options" size={18} color={theme.textSecondary} />
       </Pressable>
     </View>
   );
 };
 
 export default SearchBar;
+
+const createDynamicStyles = (theme: any) =>
+  StyleSheet.create({
+    container: {
+      backgroundColor: theme.surfaceVariant,
+    },
+    input: {
+      color: theme.text,
+    },
+  });
 
 const styles = StyleSheet.create({
   container: {

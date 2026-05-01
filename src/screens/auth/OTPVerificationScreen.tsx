@@ -3,12 +3,13 @@
  */
 
 import { useSendOTPMutation, useVerifyOTPMutation } from "@/api/auth.api";
+import { useTheme } from "@/contexts/ThemeContext";
 import StorageService from "@/services/storage.service";
 import { useAppDispatch } from "@/store/hooks";
 import { loginSuccess } from "@/store/slices/authSlice";
 import { validateOTP } from "@/utils/validators";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
   ActivityIndicator,
@@ -29,6 +30,8 @@ interface OTPFormData {
 const OTPVerificationScreen: React.FC = () => {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const { theme } = useTheme();
+  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
   const { phone } = useLocalSearchParams<{ phone: string }>();
   const {
     control,
@@ -68,7 +71,6 @@ const OTPVerificationScreen: React.FC = () => {
         code: data.code,
       }).unwrap();
 
-      // Update Redux state (this is all we need for the app to work)
       dispatch(
         loginSuccess({
           user: result.user,
@@ -77,8 +79,6 @@ const OTPVerificationScreen: React.FC = () => {
         }),
       );
 
-      // Try to persist to AsyncStorage in background (no blocking, no error handling)
-      // This is for session restoration on app reload, not critical for current flow
       setTimeout(() => {
         Promise.all([
           StorageService.setAccessToken(result.accessToken).catch(() => {}),
@@ -87,8 +87,6 @@ const OTPVerificationScreen: React.FC = () => {
         ]).catch(() => {});
       }, 2000);
 
-      // Wait a tick for layout to re-evaluate before navigating
-      // This allows the layout to switch from auth stack to tabs
       setTimeout(() => {
         if (result.user.fullName && result.user.matricNumber) {
           router.replace("/");
@@ -130,12 +128,16 @@ const OTPVerificationScreen: React.FC = () => {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={styles.container}
+      style={[styles.container, dynamicStyles.container]}
     >
       <View style={styles.content}>
         <View style={styles.headerContainer}>
-          <Text style={styles.title}>Verify Your Number</Text>
-          <Text style={styles.subtitle}>Enter the code we sent to {phone}</Text>
+          <Text style={[styles.title, dynamicStyles.title]}>
+            Verify Your Number
+          </Text>
+          <Text style={[styles.subtitle, dynamicStyles.subtitle]}>
+            Enter the code we sent to {phone}
+          </Text>
         </View>
 
         <View style={styles.formContainer}>
@@ -148,10 +150,17 @@ const OTPVerificationScreen: React.FC = () => {
             }}
             render={({ field: { onChange, value } }) => (
               <View style={styles.inputGroup}>
-                <Text style={styles.label}>OTP Code</Text>
+                <Text style={[styles.label, dynamicStyles.label]}>
+                  OTP Code
+                </Text>
                 <TextInput
-                  style={[styles.otpInput, errors.code && styles.inputError]}
+                  style={[
+                    styles.otpInput,
+                    dynamicStyles.otpInput,
+                    errors.code && styles.inputError,
+                  ]}
                   placeholder="000000"
+                  placeholderTextColor={theme.inputPlaceholder}
                   value={value}
                   onChangeText={onChange}
                   keyboardType="number-pad"
@@ -167,28 +176,39 @@ const OTPVerificationScreen: React.FC = () => {
           />
 
           <TouchableOpacity
-            style={styles.verifyButton}
+            style={[styles.verifyButton, dynamicStyles.verifyButton]}
             onPress={handleSubmit(onSubmit)}
             disabled={isVerifying}
           >
             {isVerifying ? (
-              <ActivityIndicator color="#FFF" />
+              <ActivityIndicator color={theme.buttonText} />
             ) : (
-              <Text style={styles.verifyButtonText}>Verify</Text>
+              <Text
+                style={[
+                  styles.verifyButtonText,
+                  dynamicStyles.verifyButtonText,
+                ]}
+              >
+                Verify
+              </Text>
             )}
           </TouchableOpacity>
         </View>
 
         <View style={styles.resendContainer}>
-          <Text style={styles.resendLabel}>Didn't receive a code?</Text>
+          <Text style={[styles.resendLabel, dynamicStyles.resendLabel]}>
+            Didn't receive a code?
+          </Text>
           {canResend ? (
             <TouchableOpacity onPress={handleResend} disabled={isSending}>
-              <Text style={styles.resendLink}>
+              <Text style={[styles.resendLink, dynamicStyles.resendLink]}>
                 {isSending ? "Sending..." : "Resend OTP"}
               </Text>
             </TouchableOpacity>
           ) : (
-            <Text style={styles.countdownText}>Resend in {countdown}s</Text>
+            <Text style={[styles.countdownText, dynamicStyles.countdownText]}>
+              Resend in {countdown}s
+            </Text>
           )}
         </View>
       </View>
@@ -199,7 +219,6 @@ const OTPVerificationScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
   },
   content: {
     flex: 1,
@@ -218,7 +237,6 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 16,
-    color: "#666",
     fontFamily: "Atkinson-Regular",
   },
   formContainer: {
@@ -231,11 +249,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: "Atkinson-Bold",
     marginBottom: 12,
-    color: "#000",
   },
   otpInput: {
     borderWidth: 2,
-    borderColor: "#E0E0E0",
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 16,
@@ -253,7 +269,6 @@ const styles = StyleSheet.create({
     fontFamily: "Atkinson-Regular",
   },
   verifyButton: {
-    backgroundColor: "#1D1D1D",
     paddingVertical: 14,
     borderRadius: 8,
     justifyContent: "center",
@@ -270,21 +285,54 @@ const styles = StyleSheet.create({
     marginTop: "auto",
   },
   resendLabel: {
-    color: "#666",
     fontSize: 14,
     marginBottom: 8,
     fontFamily: "Atkinson-Regular",
   },
   resendLink: {
-    color: "#1D1D1D",
     fontSize: 14,
     fontFamily: "Atkinson-Bold",
   },
   countdownText: {
-    color: "#999",
     fontSize: 14,
     fontFamily: "Atkinson-Regular",
   },
 });
+
+const createDynamicStyles = (theme: any) =>
+  StyleSheet.create({
+    container: {
+      backgroundColor: theme.background,
+    },
+    title: {
+      color: theme.text,
+    },
+    subtitle: {
+      color: theme.textSecondary,
+    },
+    label: {
+      color: theme.text,
+    },
+    otpInput: {
+      borderColor: theme.inputBorder,
+      backgroundColor: theme.input,
+      color: theme.text,
+    },
+    verifyButton: {
+      backgroundColor: theme.button,
+    },
+    verifyButtonText: {
+      color: theme.buttonText,
+    },
+    resendLabel: {
+      color: theme.textSecondary,
+    },
+    resendLink: {
+      color: theme.button,
+    },
+    countdownText: {
+      color: theme.textTertiary,
+    },
+  });
 
 export default OTPVerificationScreen;

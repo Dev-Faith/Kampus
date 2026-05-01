@@ -3,6 +3,7 @@ import CategoryTab from "@/components/categoryTab";
 import LodgeListing from "@/components/lodgeListing";
 import SearchBar from "@/components/searchBar";
 import TopBar from "@/components/topBar";
+import { useTheme } from "@/contexts/ThemeContext";
 import useDebounce from "@/hooks/useDebounce";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
@@ -34,13 +35,20 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function Index() {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const { theme } = useTheme();
   const [searchQuery, setSearchQuery] = useState("");
   const debouncedSearchQuery = useDebounce(searchQuery, 500);
   const [refreshing, setRefreshing] = useState(false);
   const [draftPriceMin, setDraftPriceMin] = useState("");
   const [draftPriceMax, setDraftPriceMax] = useState("");
+  const [sortBy, setSortBy] = useState<
+    "price-asc" | "price-desc" | "newest" | "popularity"
+  >("popularity");
   const filterSheetRef = useRef<BottomSheetModal>(null);
+  const sortSheetRef = useRef<BottomSheetModal>(null);
   const snapPoints = useMemo(() => ["55%", "88%"], []);
+  const sortSnapPoints = useMemo(() => ["35%"], []);
+  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
 
   // Get filters from Redux
   const { category, priceMin, priceMax } = useAppSelector(
@@ -96,9 +104,33 @@ export default function Index() {
         filtered = filtered.filter((lodge) => lodge.rent <= priceMax);
       }
 
+      // Apply sorting
+      switch (sortBy) {
+        case "price-asc":
+          filtered.sort((a, b) => a.rent - b.rent);
+          break;
+        case "price-desc":
+          filtered.sort((a, b) => b.rent - a.rent);
+          break;
+        case "newest":
+          filtered.sort(
+            (a, b) =>
+              new Date(b.createdAt ?? 0).getTime() -
+              new Date(a.createdAt ?? 0).getTime(),
+          );
+          break;
+        case "popularity":
+        default:
+          // Sort by landlord rating, highest first
+          filtered.sort(
+            (a, b) => (b.landlord?.rating ?? 0) - (a.landlord?.rating ?? 0),
+          );
+          break;
+      }
+
       setFilteredLodges(filtered);
     }
-  }, [lodgesData, debouncedSearchQuery, category, priceMin, priceMax]);
+  }, [lodgesData, debouncedSearchQuery, category, priceMin, priceMax, sortBy]);
 
   const handleSearch = (text: string) => {
     setSearchQuery(text);
@@ -148,6 +180,17 @@ export default function Index() {
     setDraftPriceMin("0");
     setDraftPriceMax("1000000");
     filterSheetRef.current?.dismiss();
+  };
+
+  const handleOpenSort = () => {
+    sortSheetRef.current?.present();
+  };
+
+  const handleSortChange = (
+    sortOption: "price-asc" | "price-desc" | "newest" | "popularity",
+  ) => {
+    setSortBy(sortOption);
+    sortSheetRef.current?.dismiss();
   };
 
   const renderBackdrop = useCallback(
@@ -266,18 +309,33 @@ export default function Index() {
       {/* Category Tab */}
       <CategoryTab onCategoryChange={handleCategoryChange} />
 
-      {/* Browse Section Label */}
-      <View style={styles.browseSection}>
-        <Text style={styles.browseTitle}>Browse Lodges</Text>
-        <Text style={styles.browseSubtitle}>
-          {filteredLodges.length} result{filteredLodges.length !== 1 ? "s" : ""}
-        </Text>
+      {/* Browse Section with Sort */}
+      <View style={styles.browseSectionHeader}>
+        <View style={styles.browseSection}>
+          <Text style={[styles.browseTitle, dynamicStyles.textColor]}>
+            Browse Lodges
+          </Text>
+          <Text style={styles.browseSubtitle}>
+            {filteredLodges.length} result
+            {filteredLodges.length !== 1 ? "s" : ""}
+          </Text>
+        </View>
+        <TouchableOpacity
+          style={styles.sortButton}
+          onPress={handleOpenSort}
+          activeOpacity={0.7}
+        >
+          <MaterialIcons name="sort" size={20} color="#1D1D1D" />
+        </TouchableOpacity>
       </View>
     </View>
   );
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
+    <SafeAreaView
+      style={[styles.container, dynamicStyles.container]}
+      edges={["top"]}
+    >
       <FlatList
         data={[filteredLodges]} // Wrap in array to have one section
         keyExtractor={() => "lodges"}
@@ -315,66 +373,262 @@ export default function Index() {
         keyboardBlurBehavior="restore"
         android_keyboardInputMode="adjustResize"
         backdropComponent={renderBackdrop}
-        handleIndicatorStyle={styles.sheetHandle}
-        backgroundStyle={styles.sheetBackground}
+        handleIndicatorStyle={dynamicStyles.sheetHandle}
+        backgroundStyle={dynamicStyles.sheetBackground}
       >
         <BottomSheetScrollView
-          style={styles.sheetContent}
+          style={[styles.sheetContent, dynamicStyles.sheetContent]}
           contentContainerStyle={styles.sheetScrollContent}
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Filters</Text>
+            <Text style={[styles.modalTitle, dynamicStyles.modalTitle]}>
+              Filters
+            </Text>
             <TouchableOpacity
               onPress={() => filterSheetRef.current?.dismiss()}
               activeOpacity={0.7}
             >
-              <MaterialIcons name="close" size={22} color="#1D1D1D" />
+              <MaterialIcons name="close" size={22} color={theme.text} />
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.modalLabel}>Min Price (NGN)</Text>
+          <Text style={[styles.modalLabel, dynamicStyles.modalLabel]}>
+            Min Price (NGN)
+          </Text>
           <BottomSheetTextInput
             value={draftPriceMin}
             onChangeText={setDraftPriceMin}
             keyboardType="numeric"
             placeholder="0"
-            placeholderTextColor="#999"
-            style={styles.modalInput}
+            placeholderTextColor={theme.inputPlaceholder}
+            style={[styles.modalInput, dynamicStyles.modalInput]}
           />
 
-          <Text style={styles.modalLabel}>Max Price (NGN)</Text>
+          <Text style={[styles.modalLabel, dynamicStyles.modalLabel]}>
+            Max Price (NGN)
+          </Text>
           <BottomSheetTextInput
             value={draftPriceMax}
             onChangeText={setDraftPriceMax}
             keyboardType="numeric"
             placeholder="1000000"
-            placeholderTextColor="#999"
-            style={styles.modalInput}
+            placeholderTextColor={theme.inputPlaceholder}
+            style={[styles.modalInput, dynamicStyles.modalInput]}
           />
 
           <View style={styles.modalActions}>
             <TouchableOpacity
-              style={styles.resetButton}
+              style={[styles.resetButton, dynamicStyles.resetButton]}
               onPress={handleResetFilters}
               activeOpacity={0.8}
             >
-              <Text style={styles.resetButtonText}>Reset</Text>
+              <Text
+                style={[styles.resetButtonText, dynamicStyles.resetButtonText]}
+              >
+                Reset
+              </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.applyButton}
+              style={[styles.applyButton, dynamicStyles.applyButton]}
               onPress={handleApplyFilters}
               activeOpacity={0.8}
             >
-              <Text style={styles.applyButtonText}>Apply</Text>
+              <Text
+                style={[styles.applyButtonText, dynamicStyles.applyButtonText]}
+              >
+                Apply
+              </Text>
             </TouchableOpacity>
           </View>
+        </BottomSheetScrollView>
+      </BottomSheetModal>
+
+      <BottomSheetModal
+        ref={sortSheetRef}
+        index={0}
+        snapPoints={sortSnapPoints}
+        enablePanDownToClose
+        backdropComponent={renderBackdrop}
+        handleIndicatorStyle={dynamicStyles.sheetHandle}
+        backgroundStyle={dynamicStyles.sheetBackground}
+      >
+        <BottomSheetScrollView
+          style={[styles.sheetContent, dynamicStyles.sheetContent]}
+          contentContainerStyle={styles.sortSheetContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.sortModalHeader}>
+            <Text style={[styles.sortModalTitle, dynamicStyles.sortModalTitle]}>
+              Sort By
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            style={[
+              styles.sortOption,
+              dynamicStyles.sortOption,
+              sortBy === "popularity" && styles.sortOptionSelected,
+              sortBy === "popularity" && dynamicStyles.sortOptionSelected,
+            ]}
+            onPress={() => handleSortChange("popularity")}
+            activeOpacity={0.7}
+          >
+            <Text
+              style={[
+                styles.sortOptionText,
+                dynamicStyles.sortOptionText,
+                sortBy === "popularity" && styles.sortOptionTextSelected,
+                sortBy === "popularity" && dynamicStyles.sortOptionTextSelected,
+              ]}
+            >
+              Most Popular
+            </Text>
+            {sortBy === "popularity" && (
+              <MaterialIcons name="check" size={20} color={theme.text} />
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.sortOption,
+              dynamicStyles.sortOption,
+              sortBy === "newest" && styles.sortOptionSelected,
+              sortBy === "newest" && dynamicStyles.sortOptionSelected,
+            ]}
+            onPress={() => handleSortChange("newest")}
+            activeOpacity={0.7}
+          >
+            <Text
+              style={[
+                styles.sortOptionText,
+                dynamicStyles.sortOptionText,
+                sortBy === "newest" && styles.sortOptionTextSelected,
+                sortBy === "newest" && dynamicStyles.sortOptionTextSelected,
+              ]}
+            >
+              Newest
+            </Text>
+            {sortBy === "newest" && (
+              <MaterialIcons name="check" size={20} color={theme.text} />
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.sortOption,
+              dynamicStyles.sortOption,
+              sortBy === "price-asc" && styles.sortOptionSelected,
+              sortBy === "price-asc" && dynamicStyles.sortOptionSelected,
+            ]}
+            onPress={() => handleSortChange("price-asc")}
+            activeOpacity={0.7}
+          >
+            <Text
+              style={[
+                styles.sortOptionText,
+                dynamicStyles.sortOptionText,
+                sortBy === "price-asc" && styles.sortOptionTextSelected,
+                sortBy === "price-asc" && dynamicStyles.sortOptionTextSelected,
+              ]}
+            >
+              Price: Low to High
+            </Text>
+            {sortBy === "price-asc" && (
+              <MaterialIcons name="check" size={20} color={theme.text} />
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.sortOption,
+              dynamicStyles.sortOption,
+              sortBy === "price-desc" && styles.sortOptionSelected,
+              sortBy === "price-desc" && dynamicStyles.sortOptionSelected,
+            ]}
+            onPress={() => handleSortChange("price-desc")}
+            activeOpacity={0.7}
+          >
+            <Text
+              style={[
+                styles.sortOptionText,
+                dynamicStyles.sortOptionText,
+                sortBy === "price-desc" && styles.sortOptionTextSelected,
+                sortBy === "price-desc" && dynamicStyles.sortOptionTextSelected,
+              ]}
+            >
+              Price: High to Low
+            </Text>
+            {sortBy === "price-desc" && (
+              <MaterialIcons name="check" size={20} color={theme.text} />
+            )}
+          </TouchableOpacity>
         </BottomSheetScrollView>
       </BottomSheetModal>
     </SafeAreaView>
   );
 }
+
+const createDynamicStyles = (theme: any) =>
+  StyleSheet.create({
+    container: {
+      backgroundColor: theme.background,
+    },
+    sheetHandle: {
+      backgroundColor: theme.sheetHandle,
+    },
+    sheetBackground: {
+      backgroundColor: theme.sheetBackground,
+    },
+    sheetContent: {
+      backgroundColor: theme.sheetBackground,
+    },
+    modalTitle: {
+      color: theme.text,
+    },
+    modalLabel: {
+      color: theme.text,
+    },
+    modalInput: {
+      backgroundColor: theme.input,
+      borderColor: theme.inputBorder,
+      color: theme.text,
+    },
+    resetButton: {
+      borderColor: theme.button,
+      backgroundColor: theme.surface,
+    },
+    resetButtonText: {
+      color: theme.button,
+    },
+    applyButton: {
+      backgroundColor: theme.button,
+    },
+    applyButtonText: {
+      color: theme.buttonText,
+    },
+    sortModalTitle: {
+      color: theme.text,
+    },
+    sortOption: {
+      backgroundColor: theme.listItem,
+      borderColor: theme.border,
+    },
+    sortOptionSelected: {
+      borderColor: theme.button,
+      backgroundColor: theme.surfaceVariant,
+    },
+    sortOptionText: {
+      color: theme.textSecondary,
+    },
+    sortOptionTextSelected: {
+      color: theme.button,
+    },
+    textColor: {
+      color: theme.text,
+    }
+  });
 
 const styles = StyleSheet.create({
   container: {
@@ -445,6 +699,14 @@ const styles = StyleSheet.create({
   browseSection: {
     marginTop: 16,
     marginBottom: 8,
+    flex: 1,
+  },
+  browseSectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 16,
+    marginBottom: 8,
   },
   browseTitle: {
     fontSize: 18,
@@ -456,6 +718,16 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: "Atkinson-Regular",
     color: "#888",
+  },
+  sortButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 8,
+    backgroundColor: "#F3F3F3",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#E0E0E0",
   },
   centeredContainer: {
     justifyContent: "center",
@@ -576,5 +848,42 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: "Atkinson-Bold",
     color: "#fff",
+  },
+  sortSheetContent: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  sortModalHeader: {
+    marginBottom: 16,
+  },
+  sortModalTitle: {
+    fontSize: 18,
+    fontFamily: "Atkinson-Bold",
+    color: "#1D1D1D",
+  },
+  sortOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: "#F9F9F9",
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: "#E0E0E0",
+  },
+  sortOptionSelected: {
+    backgroundColor: "#F0F0F0",
+    borderColor: "#1D1D1D",
+  },
+  sortOptionText: {
+    fontSize: 14,
+    fontFamily: "Atkinson-Regular",
+    color: "#555",
+  },
+  sortOptionTextSelected: {
+    fontFamily: "Atkinson-Bold",
+    color: "#1D1D1D",
   },
 });

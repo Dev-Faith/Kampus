@@ -1,7 +1,8 @@
+import { useTheme } from "@/contexts/ThemeContext";
 import { Lodge } from "@/types/lodge.types";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import React from "react";
+import React, { useMemo } from "react";
 import {
   FlatList,
   StyleSheet,
@@ -16,12 +17,17 @@ interface LodgeListingProps {
 }
 
 const LodgeListing = ({ lodges = [], onLodgePress }: LodgeListingProps) => {
+  const { theme } = useTheme();
+  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
+
   if (lodges.length === 0) {
     return (
-      <View style={styles.emptyContainer}>
-        <MaterialIcons name="home" size={48} color="#ccc" />
-        <Text style={styles.emptyText}>No lodges found</Text>
-        <Text style={styles.emptySubtext}>
+      <View style={[styles.emptyContainer, dynamicStyles.emptyContainer]}>
+        <MaterialIcons name="home" size={48} color={theme.textTertiary} />
+        <Text style={[styles.emptyText, dynamicStyles.emptyText]}>
+          No lodges found
+        </Text>
+        <Text style={[styles.emptySubtext, dynamicStyles.emptySubtext]}>
           Try adjusting your search or filters
         </Text>
       </View>
@@ -39,11 +45,10 @@ const LodgeListing = ({ lodges = [], onLodgePress }: LodgeListingProps) => {
 
     return (
       <TouchableOpacity
-        style={styles.card}
+        style={[styles.card, dynamicStyles.card]}
         onPress={() => onLodgePress?.(lodge)}
         activeOpacity={0.8}
       >
-        {/* Image Section */}
         <View style={styles.imageContainer}>
           {primaryImage ? (
             <Image
@@ -52,85 +57,112 @@ const LodgeListing = ({ lodges = [], onLodgePress }: LodgeListingProps) => {
               contentFit="cover"
             />
           ) : (
-            <View style={[styles.lodgeImage, styles.placeholderImage]}>
+            <View style={[styles.lodgeImage, dynamicStyles.placeholderImage]}>
               <MaterialIcons
                 name="image-not-supported"
                 size={40}
-                color="#ccc"
+                color={theme.textTertiary}
               />
             </View>
           )}
-          {/* Category Badge */}
-          <View style={styles.categoryBadge}>
-            <Text style={styles.categoryText}>{lodge.category}</Text>
+
+          <View style={[styles.categoryBadge, dynamicStyles.categoryBadge]}>
+            <Text style={[styles.categoryText, dynamicStyles.categoryText]}>
+              {lodge.category}
+            </Text>
           </View>
-          {/* Verified Badge */}
+
           {lodge.landlord?.isVerified && (
-            <View style={styles.verifiedBadge}>
-              <MaterialIcons name="verified" size={16} color="#333" />
-              <Text style={styles.verifiedText}>Verified</Text>
+            <View style={[styles.verifiedBadge, dynamicStyles.verifiedBadge]}>
+              <MaterialIcons name="verified" size={16} color={theme.text} />
+              <Text style={[styles.verifiedText, dynamicStyles.verifiedText]}>
+                Verified
+              </Text>
             </View>
           )}
         </View>
 
-        {/* Content Section */}
         <View style={styles.content}>
-          {/* Lodge ID Badge */}
-          <View style={styles.idBadge}>
-            <Text style={styles.idText}>ID: {lodge.id}</Text>
+          <View style={[styles.idBadge, dynamicStyles.idBadge]}>
+            <Text style={[styles.idText, dynamicStyles.idText]}>
+              ID: {lodge.id}
+            </Text>
           </View>
 
-          {/* Title and Price */}
           <View style={styles.headerRow}>
             <View style={styles.titleColumn}>
-              <Text style={styles.title} numberOfLines={2}>
+              <Text
+                style={[styles.title, dynamicStyles.title]}
+                numberOfLines={2}
+              >
                 {lodge.title}
               </Text>
-              <Text style={styles.location}>
-                <MaterialIcons name="location-on" size={14} color="#666" />{" "}
+              <Text style={[styles.location, dynamicStyles.location]}>
+                <MaterialIcons
+                  name="location-on"
+                  size={14}
+                  color={theme.textSecondary}
+                />{" "}
                 {lodge.city}, {lodge.state}
               </Text>
             </View>
-            <Text style={styles.price}>{displayPrice}</Text>
+            <Text style={[styles.price, dynamicStyles.price]}>
+              {displayPrice}
+            </Text>
           </View>
 
-          {/* Key Info Row */}
           <View style={styles.infoRow}>
-            <View style={styles.infoBadge}>
-              <MaterialIcons name="door-front" size={14} color="#666" />
-              <Text style={styles.infoBadgeText}>
+            <View style={[styles.infoBadge, dynamicStyles.infoBadge]}>
+              <MaterialIcons
+                name="door-front"
+                size={14}
+                color={theme.textSecondary}
+              />
+              <Text style={[styles.infoBadgeText, dynamicStyles.infoBadgeText]}>
                 {lodge.numberOfRooms} room{lodge.numberOfRooms !== 1 ? "s" : ""}
               </Text>
             </View>
             {lodge.distanceToCampus !== undefined && (
-              <View style={styles.infoBadge}>
-                <MaterialIcons name="directions" size={14} color="#666" />
-                <Text style={styles.infoBadgeText}>
+              <View style={[styles.infoBadge, dynamicStyles.infoBadge]}>
+                <MaterialIcons
+                  name="directions"
+                  size={14}
+                  color={theme.textSecondary}
+                />
+                <Text
+                  style={[styles.infoBadgeText, dynamicStyles.infoBadgeText]}
+                >
                   {lodge.distanceToCampus.toFixed(1)} km
                 </Text>
               </View>
             )}
             {lodge.landlord?.rating !== undefined && (
-              <View style={styles.infoBadge}>
+              <View style={[styles.infoBadge, dynamicStyles.infoBadge]}>
                 <MaterialIcons name="star" size={14} color="#FFC107" />
-                <Text style={styles.infoBadgeText}>
+                <Text
+                  style={[styles.infoBadgeText, dynamicStyles.infoBadgeText]}
+                >
                   {lodge.landlord.rating.toFixed(1)}
                 </Text>
               </View>
             )}
           </View>
 
-          {/* Amenities */}
           {lodge.amenities && lodge.amenities.length > 0 && (
             <View style={styles.amenitiesContainer}>
-              {lodge.amenities.slice(0, 3).map((amenity, idx) => (
-                <View key={amenity.id} style={styles.amenityTag}>
-                  <Text style={styles.amenityText}>{amenity.name}</Text>
+              {lodge.amenities.slice(0, 3).map((amenity) => (
+                <View
+                  key={amenity.id}
+                  style={[styles.amenityTag, dynamicStyles.amenityTag]}
+                >
+                  <Text style={[styles.amenityText, dynamicStyles.amenityText]}>
+                    {amenity.name}
+                  </Text>
                 </View>
               ))}
               {lodge.amenities.length > 3 && (
-                <View style={styles.amenityTag}>
-                  <Text style={styles.amenityText}>
+                <View style={[styles.amenityTag, dynamicStyles.amenityTag]}>
+                  <Text style={[styles.amenityText, dynamicStyles.amenityText]}>
                     +{lodge.amenities.length - 3}
                   </Text>
                 </View>
@@ -138,10 +170,13 @@ const LodgeListing = ({ lodges = [], onLodgePress }: LodgeListingProps) => {
             </View>
           )}
 
-          {/* Landlord Info */}
-          <View style={styles.landlordRow}>
-            <Text style={styles.landlordLabel}>By</Text>
-            <Text style={styles.landlordName}>{lodge.landlord?.fullName}</Text>
+          <View style={[styles.landlordRow, dynamicStyles.landlordRow]}>
+            <Text style={[styles.landlordLabel, dynamicStyles.landlordLabel]}>
+              By
+            </Text>
+            <Text style={[styles.landlordName, dynamicStyles.landlordName]}>
+              {lodge.landlord?.fullName}
+            </Text>
           </View>
         </View>
       </TouchableOpacity>
@@ -159,6 +194,78 @@ const LodgeListing = ({ lodges = [], onLodgePress }: LodgeListingProps) => {
   );
 };
 
+const createDynamicStyles = (theme: any) =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: theme.surface,
+    },
+    placeholderImage: {
+      backgroundColor: theme.avatarPlaceholder,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    categoryBadge: {
+      backgroundColor: theme.button,
+    },
+    categoryText: {
+      color: theme.buttonText,
+    },
+    verifiedBadge: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+    verifiedText: {
+      color: theme.text,
+    },
+    idBadge: {
+      backgroundColor: theme.surfaceVariant,
+      borderColor: theme.border,
+    },
+    idText: {
+      color: theme.textTertiary,
+    },
+    title: {
+      color: theme.text,
+    },
+    location: {
+      color: theme.textSecondary,
+    },
+    price: {
+      color: theme.text,
+    },
+    infoBadge: {
+      backgroundColor: theme.surfaceVariant,
+    },
+    infoBadgeText: {
+      color: theme.textSecondary,
+    },
+    amenityTag: {
+      backgroundColor: theme.surfaceVariant,
+      borderColor: theme.border,
+    },
+    amenityText: {
+      color: theme.text,
+    },
+    landlordRow: {
+      borderTopColor: theme.border,
+    },
+    landlordLabel: {
+      color: theme.textTertiary,
+    },
+    landlordName: {
+      color: theme.text,
+    },
+    emptyContainer: {
+      backgroundColor: theme.background,
+    },
+    emptyText: {
+      color: theme.text,
+    },
+    emptySubtext: {
+      color: theme.textSecondary,
+    },
+  });
+
 const styles = StyleSheet.create({
   listContainer: {
     gap: 24,
@@ -166,7 +273,7 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
   },
   card: {
-    backgroundColor: "#FFF",
+    // backgroundColor: "#FFF",
     borderRadius: 12,
     overflow: "hidden",
     elevation: 2,

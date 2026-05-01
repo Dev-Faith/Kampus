@@ -1,9 +1,11 @@
 import { useGetBookingsQuery } from "@/api/bookings.api";
+import { useTheme } from "@/contexts/ThemeContext";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import { StyleSheet } from "react-native";
 
 export default function TabsLayout() {
+  const { theme } = useTheme();
   const { data: bookingsData } = useGetBookingsQuery({
     status: "active",
     page: 1,
@@ -15,10 +17,13 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarStyle: styles.tabBar,
+        tabBarStyle: [
+          styles.tabBar,
+          { backgroundColor: theme.surface, borderTopColor: theme.border },
+        ],
         tabBarLabelStyle: styles.tabBarLabel,
-        tabBarActiveTintColor: "#1D1D1D",
-        tabBarInactiveTintColor: "#999",
+        tabBarActiveTintColor: theme.text,
+        tabBarInactiveTintColor: theme.textSecondary,
       }}
     >
       <Tabs.Screen
@@ -39,8 +44,8 @@ export default function TabsLayout() {
           ),
           tabBarBadge: bookingsCount > 0 ? bookingsCount : undefined,
           tabBarBadgeStyle: {
-            backgroundColor: "#1D1D1D",
-            color: "#fff",
+            backgroundColor: theme.button,
+            color: theme.buttonText,
           },
         }}
       />
@@ -59,8 +64,6 @@ export default function TabsLayout() {
 
 const styles = StyleSheet.create({
   tabBar: {
-    backgroundColor: "#fff",
-    borderTopColor: "#e0e0e0",
     borderTopWidth: 1,
     paddingBottom: 32,
     paddingTop: 8,

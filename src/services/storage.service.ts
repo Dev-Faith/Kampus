@@ -75,6 +75,14 @@ export class StorageService {
     const filters = await AsyncStorage.getItem(STORAGE_KEYS.FILTERS);
     return filters ? JSON.parse(filters) : null;
   }
+
+  static async setItem(key: string, value: string): Promise<void> {
+    await AsyncStorage.setItem(key, value);
+  }
+
+  static async getItem(key: string): Promise<string | null> {
+    return AsyncStorage.getItem(key);
+  }
 }
 
 export default StorageService;

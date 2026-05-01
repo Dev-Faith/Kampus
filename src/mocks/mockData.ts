@@ -21,22 +21,15 @@ export const MOCK_STUDENT: Student = {
   fullName: "Adebayo Okafor",
   matricNumber: "21/0001",
   department: "Computer Science",
-  school: "University of Lagos",
   profilePicture: "",
-  savedLodges: [],
   createdAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
 };
 
 export const MOCK_LOGIN_RESPONSE: LoginResponse = {
-  success: true,
-  message: "OTP sent successfully",
-  data: {
-    accessToken: "mock_access_token_" + Date.now(),
-    refreshToken: "mock_refresh_token_" + Date.now(),
-    user: MOCK_STUDENT,
-    expiresIn: 3600,
-  },
+  accessToken: "mock_access_token_" + Date.now(),
+  refreshToken: "mock_refresh_token_" + Date.now(),
+  user: MOCK_STUDENT,
 };
 
 export const MOCK_OTP_RESPONSE: OTPResponse = {
@@ -296,15 +289,11 @@ export const MOCK_LODGES: Lodge[] = [
 ];
 
 export const MOCK_LODGES_PAGINATED: PaginatedResponse<Lodge> = {
-  success: true,
-  message: "Lodges fetched successfully",
-  data: MOCK_LODGES,
-  pagination: {
-    total: MOCK_LODGES.length,
-    page: 1,
-    pageSize: 20,
-    totalPages: 1,
-  },
+  items: MOCK_LODGES,
+  total: MOCK_LODGES.length,
+  page: 1,
+  pageSize: 20,
+  hasMore: false,
 };
 
 // ==================== BOOKING MOCKS ====================
@@ -379,13 +368,9 @@ export const MOCK_BOOKINGS: Booking[] = [
 ];
 
 export const MOCK_BOOKINGS_PAGINATED: PaginatedResponse<Booking> = {
-  success: true,
-  message: "Bookings fetched successfully",
-  data: MOCK_BOOKINGS,
-  pagination: {
-    total: MOCK_BOOKINGS.length,
-    page: 1,
-    pageSize: 20,
-    totalPages: 1,
-  },
+  items: MOCK_BOOKINGS,
+  total: MOCK_BOOKINGS.length,
+  page: 1,
+  pageSize: 20,
+  hasMore: false,
 };

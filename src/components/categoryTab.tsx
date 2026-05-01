@@ -1,5 +1,6 @@
+import { useTheme } from "@/contexts/ThemeContext";
 import { Ionicons } from "@expo/vector-icons";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -15,6 +16,8 @@ interface CategoryTabProps {
 
 const CategoryTab = ({ onCategoryChange }: CategoryTabProps) => {
   const [activeCategory, setActiveCategory] = useState("All");
+  const { theme } = useTheme();
+  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
 
   const categories = [
     { id: "1", name: "All" },
@@ -42,13 +45,20 @@ const CategoryTab = ({ onCategoryChange }: CategoryTabProps) => {
     <View style={styles.categoryContainer}>
       {/* Sort Button */}
       <TouchableOpacity
-        style={styles.sortButton}
+        style={[styles.sortButton, dynamicStyles.sortButton]}
         onPress={handleSort}
         activeOpacity={0.7}
       >
-        <Ionicons name="swap-vertical" size={16} color="black" />
-        <Text style={styles.sortText}>Sort</Text>
-        <View style={{height: 16, width: 1, backgroundColor: "black", marginLeft: 4}}></View>
+        <Ionicons name="swap-vertical" size={16} color={theme.text} />
+        <Text style={[styles.sortText, dynamicStyles.sortText]}>Sort</Text>
+        <View
+          style={{
+            height: 16,
+            width: 1,
+            backgroundColor: theme.text,
+            marginLeft: 4,
+          }}
+        ></View>
       </TouchableOpacity>
 
       {/* Categories */}
@@ -61,7 +71,9 @@ const CategoryTab = ({ onCategoryChange }: CategoryTabProps) => {
           <Pressable
             style={[
               styles.pill,
+              dynamicStyles.pill,
               activeCategory === cat.name && styles.activePill,
+              activeCategory === cat.name && dynamicStyles.activePill,
             ]}
             key={cat.id}
             onPress={() => handleCategoryPress(cat.name)}
@@ -69,7 +81,9 @@ const CategoryTab = ({ onCategoryChange }: CategoryTabProps) => {
             <Text
               style={[
                 styles.pillText,
+                dynamicStyles.pillText,
                 activeCategory === cat.name && styles.activePillText,
+                activeCategory === cat.name && dynamicStyles.activePillText,
               ]}
             >
               {cat.name}
@@ -82,6 +96,31 @@ const CategoryTab = ({ onCategoryChange }: CategoryTabProps) => {
 };
 
 export default CategoryTab;
+
+const createDynamicStyles = (theme: any) =>
+  StyleSheet.create({
+    sortButton: {
+      backgroundColor: theme.background,
+      borderColor: theme.sortButtonBorder,
+    },
+    sortText: {
+      color: theme.text,
+    },
+    pill: {
+      // backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+    pillText: {
+      color: theme.textSecondary,
+    },
+    activePill: {
+      // backgroundColor: theme.button,
+      borderColor: theme.button,
+    },
+    activePillText: {
+      color: theme.text,
+    },
+  });
 
 const styles = StyleSheet.create({
   categoryContainer: {
@@ -116,7 +155,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 12,
     // borderRadius: 20,
-    backgroundColor: "transparent",
+    // backgroundColor: "transparent",
   },
   pillText: {
     fontSize: 14,

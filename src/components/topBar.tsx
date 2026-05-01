@@ -1,28 +1,28 @@
-import { useGetSavedLodgesQuery } from "@/api/lodges.api";
+import { useGetNotificationsQuery } from "@/api/notifications.api";
+import { useTheme } from "@/contexts/ThemeContext";
 import { useAppSelector } from "@/store/hooks";
+import { MaterialIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import React from "react";
+import React, { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 const TopBar = () => {
-  const { user } = useAppSelector((state) => state.auth);
+  const { user } = useAppSelector((state: any) => state.auth);
+  const { theme } = useTheme();
   const firstName = user?.fullName ? user.fullName.split(" ")[0] : "Guest";
+  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
 
-  // Query saved lodges to get count
-  const { data: savedLodgesData } = useGetSavedLodgesQuery({
-    page: 1,
-    pageSize: 1,
-  });
-  const savedLodgesCount =
-    savedLodgesData?.total ?? savedLodgesData?.items?.length ?? 0;
+  // Fetch notifications from API
+  const { data: notificationsData } = useGetNotificationsQuery();
+  const notificationCount = notificationsData?.unreadCount ?? 0;
 
   const router = useRouter();
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, dynamicStyles.container]}>
       <Pressable
-        style={styles.leftItems}
+        style={[styles.leftItems, dynamicStyles.leftItems]}
         onPress={() => router.push("/profile")}
       >
         <Image
@@ -35,27 +35,32 @@ const TopBar = () => {
         />
         <View style={styles.textContainer}>
           <Text
-            style={{
-              fontSize: 16,
-              fontFamily: "Atkinson-Bold",
-            }}
+            style={[
+              {
+                fontSize: 16,
+                fontFamily: "Atkinson-Bold",
+              },
+              dynamicStyles.greeting,
+            ]}
           >
             Hi, {firstName}
           </Text>
           <Text
-            style={{
-              fontSize: 14,
-              color: "gray",
-              fontFamily: "Atkinson-Regular",
-            }}
+            style={[
+              {
+                fontSize: 14,
+                fontFamily: "Atkinson-Regular",
+              },
+              dynamicStyles.tagline,
+            ]}
           >
             Let's rent a Lodge today!
           </Text>
         </View>
       </Pressable>
       <Pressable
-        style={styles.rightItems}
-        onPress={() => router.push("/saved-lodges/index")}
+        style={[styles.rightItems, dynamicStyles.rightItems]}
+        onPress={() => router.push("/notifications")}
       >
         <View
           style={{
@@ -64,20 +69,45 @@ const TopBar = () => {
             justifyContent: "center",
           }}
         >
-          <View style={styles.cartItemsNumber}>
-            <Text style={styles.cartItemsNumberText}>{savedLodgesCount}</Text>
-          </View>
+          {notificationCount > 0 ? (
+            <View
+              style={[styles.cartItemsNumber, dynamicStyles.cartItemsNumber]}
+            >
+              <Text style={styles.cartItemsNumberText}>
+                {notificationCount}
+              </Text>
+            </View>
+          ) : null}
         </View>
-        <Image
-          source={require("../../assets/img/redeem.svg")}
-          style={{ width: 24, height: 24 }}
-        />
+        <MaterialIcons name="notifications-none" size={24} color={theme.text} />
       </Pressable>
     </View>
   );
 };
 
 export default TopBar;
+
+const createDynamicStyles = (theme: any) =>
+  StyleSheet.create({
+    container: {
+      backgroundColor: theme.background,
+    },
+    leftItems: {
+      // backgroundColor: theme.surface,
+    },
+    rightItems: {
+      backgroundColor: theme.surfaceBackground,
+    },
+    greeting: {
+      color: theme.text,
+    },
+    tagline: {
+      color: theme.textSecondary,
+    },
+    cartItemsNumber: {
+      backgroundColor: theme.badge,
+    },
+  });
 
 const styles = StyleSheet.create({
   container: {

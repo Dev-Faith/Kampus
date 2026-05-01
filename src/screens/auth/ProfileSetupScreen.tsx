@@ -3,12 +3,13 @@
  */
 
 import { useCompleteProfileMutation } from "@/api/auth.api";
+import { useTheme } from "@/contexts/ThemeContext";
 import StorageService from "@/services/storage.service";
 import { useAppDispatch } from "@/store/hooks";
 import { setUser } from "@/store/slices/authSlice";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React from "react";
+import React, { useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
   ActivityIndicator,
@@ -34,6 +35,8 @@ interface ProfileFormData {
 const ProfileSetupScreen: React.FC = () => {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const { theme } = useTheme();
+  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
   const {
     control,
     handleSubmit,
@@ -91,21 +94,28 @@ const ProfileSetupScreen: React.FC = () => {
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={styles.container}
+      style={[styles.container, dynamicStyles.container]}
     >
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.headerContainer}>
-          <Text style={styles.title}>Complete Your Profile</Text>
-          <Text style={styles.subtitle}>Help us verify your identity</Text>
+          <Text style={[styles.title, dynamicStyles.title]}>
+            Complete Your Profile
+          </Text>
+          <Text style={[styles.subtitle, dynamicStyles.subtitle]}>
+            Help us verify your identity
+          </Text>
         </View>
 
         <View style={styles.formContainer}>
           {/* Profile Picture */}
           <TouchableOpacity
-            style={styles.imageUploadContainer}
+            style={[
+              styles.imageUploadContainer,
+              dynamicStyles.imageUploadContainer,
+            ]}
             onPress={handleImagePick}
           >
             {selectedImage ? (
@@ -114,9 +124,20 @@ const ProfileSetupScreen: React.FC = () => {
                 style={styles.profileImage}
               />
             ) : (
-              <View style={styles.imagePlaceholder}>
-                <MaterialIcons name="add-a-photo" size={40} color="#1D1D1D" />
-                <Text style={styles.imageText}>Add Photo</Text>
+              <View
+                style={[
+                  styles.imagePlaceholder,
+                  dynamicStyles.imagePlaceholder,
+                ]}
+              >
+                <MaterialIcons
+                  name="add-a-photo"
+                  size={40}
+                  color={theme.text}
+                />
+                <Text style={[styles.imageText, dynamicStyles.imageText]}>
+                  Add Photo
+                </Text>
               </View>
             )}
           </TouchableOpacity>
@@ -136,8 +157,13 @@ const ProfileSetupScreen: React.FC = () => {
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Full Name</Text>
                 <TextInput
-                  style={[styles.input, errors.fullName && styles.inputError]}
+                  style={[
+                    styles.input,
+                    dynamicStyles.input,
+                    errors.fullName && styles.inputError,
+                  ]}
                   placeholder="Enter your full name"
+                  placeholderTextColor={theme.inputPlaceholder}
                   value={value}
                   onChangeText={onChange}
                   editable={!isLoading}
@@ -165,9 +191,11 @@ const ProfileSetupScreen: React.FC = () => {
                 <TextInput
                   style={[
                     styles.input,
+                    dynamicStyles.input,
                     errors.matricNumber && styles.inputError,
                   ]}
                   placeholder="e.g., 21/0001"
+                  placeholderTextColor={theme.inputPlaceholder}
                   value={value}
                   onChangeText={onChange}
                   editable={!isLoading}
@@ -196,8 +224,13 @@ const ProfileSetupScreen: React.FC = () => {
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Department</Text>
                 <TextInput
-                  style={[styles.input, errors.department && styles.inputError]}
+                  style={[
+                    styles.input,
+                    dynamicStyles.input,
+                    errors.department && styles.inputError,
+                  ]}
                   placeholder="e.g., Computer Science"
+                  placeholderTextColor={theme.inputPlaceholder}
                   value={value}
                   onChangeText={onChange}
                   editable={!isLoading}
@@ -212,7 +245,7 @@ const ProfileSetupScreen: React.FC = () => {
           />
 
           <TouchableOpacity
-            style={styles.submitButton}
+            style={[styles.submitButton, dynamicStyles.submitButton]}
             onPress={handleSubmit(onSubmit)}
             disabled={isLoading}
           >
@@ -231,7 +264,6 @@ const ProfileSetupScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
   },
   scrollContent: {
     flexGrow: 1,
@@ -249,7 +281,6 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 16,
-    color: "#666",
     fontFamily: "Atkinson-Regular",
   },
   formContainer: {
@@ -264,12 +295,10 @@ const styles = StyleSheet.create({
     width: 120,
     height: 120,
     borderRadius: 60,
-    backgroundColor: "#F5F5F5",
     justifyContent: "center",
     alignItems: "center",
     alignSelf: "center",
     borderWidth: 2,
-    borderColor: "#E0E0E0",
     borderStyle: "dashed",
   },
   profileImage: {
@@ -281,7 +310,6 @@ const styles = StyleSheet.create({
   imageText: {
     marginTop: 8,
     fontSize: 12,
-    color: "#1D1D1D",
     fontFamily: "Atkinson-Bold",
   },
   inputGroup: {
@@ -291,11 +319,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: "Atkinson-Bold",
     marginBottom: 8,
-    color: "#000",
   },
   input: {
     borderWidth: 1,
-    borderColor: "#E0E0E0",
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 12,
@@ -312,7 +338,6 @@ const styles = StyleSheet.create({
     fontFamily: "Atkinson-Regular",
   },
   submitButton: {
-    backgroundColor: "#1D1D1D",
     paddingVertical: 14,
     borderRadius: 8,
     justifyContent: "center",
@@ -320,10 +345,40 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
   submitButtonText: {
-    color: "#FFF",
     fontSize: 16,
     fontFamily: "Atkinson-Bold",
   },
 });
+
+const createDynamicStyles = (theme: any) =>
+  StyleSheet.create({
+    container: {
+      backgroundColor: theme.background,
+    },
+    title: {
+      color: theme.text,
+    },
+    subtitle: {
+      color: theme.textSecondary,
+    },
+    imageUploadContainer: {
+      borderColor: theme.border,
+    },
+    imagePlaceholder: {
+      backgroundColor: theme.surfaceVariant,
+      borderColor: theme.border,
+    },
+    imageText: {
+      color: theme.text,
+    },
+    input: {
+      borderColor: theme.inputBorder,
+      backgroundColor: theme.input,
+      color: theme.text,
+    },
+    submitButton: {
+      backgroundColor: theme.button,
+    },
+  });
 
 export default ProfileSetupScreen;

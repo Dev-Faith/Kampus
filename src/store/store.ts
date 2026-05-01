@@ -5,11 +5,13 @@
 import { authApi } from "@/api/auth.api";
 import { bookingsApi } from "@/api/bookings.api";
 import { lodgesApi } from "@/api/lodges.api";
+import { notificationsApi } from "@/api/notifications.api";
 import { configureStore } from "@reduxjs/toolkit";
 import { setupListeners } from "@reduxjs/toolkit/query";
 import authReducer from "./slices/authSlice";
 import bookingsReducer from "./slices/bookingsSlice";
 import filtersReducer from "./slices/filtersSlice";
+import notificationsReducer from "./slices/notificationsSlice";
 import uiReducer from "./slices/uiSlice";
 
 export const store = configureStore({
@@ -17,11 +19,13 @@ export const store = configureStore({
     auth: authReducer,
     filters: filtersReducer,
     bookings: bookingsReducer,
+    notifications: notificationsReducer,
     ui: uiReducer,
     // RTK Query APIs
     [lodgesApi.reducerPath]: lodgesApi.reducer,
     [authApi.reducerPath]: authApi.reducer,
     [bookingsApi.reducerPath]: bookingsApi.reducer,
+    [notificationsApi.reducerPath]: notificationsApi.reducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({
@@ -32,7 +36,8 @@ export const store = configureStore({
     })
       .concat(lodgesApi.middleware)
       .concat(authApi.middleware)
-      .concat(bookingsApi.middleware),
+      .concat(bookingsApi.middleware)
+      .concat(notificationsApi.middleware),
 });
 
 setupListeners(store.dispatch);

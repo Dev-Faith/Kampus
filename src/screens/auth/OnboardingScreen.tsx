@@ -2,9 +2,10 @@
  * Onboarding Carousel - Value propositions introduction
  */
 
+import { useTheme } from "@/contexts/ThemeContext";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   Dimensions,
   FlatList,
@@ -53,8 +54,10 @@ const ONBOARDING_SLIDES: OnboardingSlide[] = [
 
 const OnboardingScreen: React.FC = () => {
   const router = useRouter();
+  const { theme } = useTheme();
   const [currentIndex, setCurrentIndex] = useState(0);
   const flatListRef = useRef<FlatList>(null);
+  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
 
   const handleSkip = () => {
     router.push("/(auth)/role-selection");
@@ -84,13 +87,15 @@ const OnboardingScreen: React.FC = () => {
         color={item.color}
         style={styles.icon}
       />
-      <Text style={styles.title}>{item.title}</Text>
-      <Text style={styles.description}>{item.description}</Text>
+      <Text style={[styles.title, dynamicStyles.title]}>{item.title}</Text>
+      <Text style={[styles.description, dynamicStyles.description]}>
+        {item.description}
+      </Text>
     </View>
   );
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, dynamicStyles.container]}>
       <FlatList
         ref={flatListRef}
         data={ONBOARDING_SLIDES}
@@ -112,7 +117,7 @@ const OnboardingScreen: React.FC = () => {
                 styles.dot,
                 {
                   backgroundColor:
-                    index === currentIndex ? "#1D1D1D" : "#D0D0D0",
+                    index === currentIndex ? theme.button : theme.border,
                 },
               ]}
             />
@@ -120,11 +125,19 @@ const OnboardingScreen: React.FC = () => {
         </View>
 
         <View style={styles.buttonContainer}>
-          <TouchableOpacity onPress={handleSkip} style={styles.skipButton}>
-            <Text style={styles.skipButtonText}>Skip</Text>
+          <TouchableOpacity
+            onPress={handleSkip}
+            style={[styles.skipButton, dynamicStyles.skipButton]}
+          >
+            <Text style={[styles.skipButtonText, dynamicStyles.skipButtonText]}>
+              Skip
+            </Text>
           </TouchableOpacity>
-          <TouchableOpacity onPress={handleNext} style={styles.nextButton}>
-            <Text style={styles.nextButtonText}>
+          <TouchableOpacity
+            onPress={handleNext}
+            style={[styles.nextButton, dynamicStyles.nextButton]}
+          >
+            <Text style={[styles.nextButtonText, dynamicStyles.nextButtonText]}>
               {currentIndex === ONBOARDING_SLIDES.length - 1
                 ? "Get Started"
                 : "Next"}
@@ -139,7 +152,6 @@ const OnboardingScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
   },
   slide: {
     justifyContent: "center",
@@ -157,7 +169,6 @@ const styles = StyleSheet.create({
   },
   description: {
     fontSize: 16,
-    color: "#666",
     textAlign: "center",
     lineHeight: 24,
     fontFamily: "Atkinson-Regular",
@@ -187,12 +198,10 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#1D1D1D",
     justifyContent: "center",
     alignItems: "center",
   },
   skipButtonText: {
-    color: "#1D1D1D",
     fontSize: 16,
     fontFamily: "Atkinson-Bold",
   },
@@ -200,15 +209,39 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     borderRadius: 8,
-    backgroundColor: "#1D1D1D",
     justifyContent: "center",
     alignItems: "center",
   },
   nextButtonText: {
-    color: "#FFFFFF",
     fontSize: 16,
     fontFamily: "Atkinson-Bold",
   },
 });
+
+const createDynamicStyles = (theme: any) =>
+  StyleSheet.create({
+    container: {
+      backgroundColor: theme.background,
+    },
+    title: {
+      color: theme.text,
+    },
+    description: {
+      color: theme.textSecondary,
+    },
+    skipButton: {
+      borderColor: theme.button,
+      backgroundColor: theme.surface,
+    },
+    skipButtonText: {
+      color: theme.button,
+    },
+    nextButton: {
+      backgroundColor: theme.button,
+    },
+    nextButtonText: {
+      color: theme.buttonText,
+    },
+  });
 
 export default OnboardingScreen;
