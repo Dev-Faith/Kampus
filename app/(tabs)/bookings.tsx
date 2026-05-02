@@ -127,7 +127,7 @@ export default function Channels() {
 
   const renderBookingCard = ({ item: booking }: { item: Booking }) => (
     <TouchableOpacity
-      style={styles.bookingCard}
+      style={[styles.bookingCard, dynamicStyles.bookingCard]}
       activeOpacity={0.85}
       onPress={() =>
         router.push({ pathname: "/booking/[id]", params: { id: booking.id } })
@@ -135,10 +135,10 @@ export default function Channels() {
     >
       <View style={styles.cardRow}>
         <View style={styles.cardLeft}>
-          <Text style={styles.lodgeTitle} numberOfLines={1}>
+          <Text style={[styles.lodgeTitle, dynamicStyles.lodgeTitle]} numberOfLines={1}>
             {booking.lodge.title}
           </Text>
-          <Text style={styles.subText} numberOfLines={1}>
+          <Text style={[styles.subText, dynamicStyles.subText]} numberOfLines={1}>
             {formatDate(booking.moveInDate)} • ₦{booking.rent.toLocaleString()}
           </Text>
         </View>
@@ -265,14 +265,24 @@ const createDynamicStyles = (theme: any) => {
       borderColor: theme.primary,
     },
     filterTabActive: {
-      backgroundColor: theme.primary,
-      borderColor: theme.primary,
+      backgroundColor: theme.primaryVariant,
+      borderColor: theme.primaryVariant,
     },
     filterTabText: {
       color: theme.text,
     },
     filterTabTextActive: {
       color: theme.buttonText,
+    },
+    bookingCard: {
+      backgroundColor: theme.surfaceBackground,
+      borderColor: theme.border,
+    },
+    lodgeTitle: {
+      color: theme.text,
+    },
+    subText: {
+      color: theme.textSecondary,
     },
   });
 };
@@ -350,11 +360,11 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   bookingCard: {
-    backgroundColor: "#FFF",
+    // backgroundColor: "#FFF",
     borderRadius: 12,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: "#E0E0E0",
+    // borderColor: "#E0E0E0",
     overflow: "hidden",
   },
   cardRow: {
