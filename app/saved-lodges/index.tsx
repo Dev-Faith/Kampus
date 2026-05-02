@@ -173,12 +173,20 @@ export default function SavedLodgesScreen() {
           activeOpacity={0.8}
           onPress={() => router.push("/(tabs)")}
         >
-          <MaterialIcons name="home" size={18} color="#fff" />
-          <Text style={styles.primaryButtonText}>Browse lodges</Text>
+          <MaterialIcons
+            name="home"
+            size={18}
+            color={theme.border}
+          />
+          <Text
+            style={[styles.primaryButtonText, dynamicStyles.primaryButtonText]}
+          >
+            Browse lodges
+          </Text>
         </TouchableOpacity>
       </View>
     );
-  };
+  }; 
 
   return (
     <SafeAreaView
@@ -293,7 +301,7 @@ const styles = StyleSheet.create({
   primaryButtonText: {
     fontSize: 16,
     fontFamily: "Atkinson-Bold",
-    color: "#fff",
+    // color: "#fff",
   },
   lodgeCard: {
     backgroundColor: "#fff",
@@ -466,5 +474,8 @@ const createDynamicStyles = (theme: any) =>
     },
     landlordName: {
       color: theme.text,
+    },
+    primaryButtonText: {
+      color: theme.buttonText,
     },
   });

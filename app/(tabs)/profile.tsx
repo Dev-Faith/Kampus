@@ -24,7 +24,7 @@ export default function Profile() {
   const { isDark, toggleTheme, theme } = useTheme();
 
   // Get user from auth state
-  const user = useAppSelector((state) => state.auth.user);
+  const user = useAppSelector((state) => state.auth?.user);
   const { data: savedLodgesData } = useGetSavedLodgesQuery({
     page: 1,
     pageSize: 1,
@@ -523,10 +523,12 @@ const styles = StyleSheet.create({
   },
   section: {
     marginBottom: 24,
+    paddingBottom: 16
   },
   sectionHeader: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 8,
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 2,
@@ -564,6 +566,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
   },
   infoBox: {
+    marginTop: 16,
     marginHorizontal: 16,
     padding: 16,
     backgroundColor: "#F5F5F5",

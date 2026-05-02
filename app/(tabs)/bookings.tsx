@@ -16,10 +16,11 @@ import {
   useCancelBookingMutation,
   useGetBookingsQuery,
 } from "@/api/bookings.api";
+import { useTheme } from "@/contexts/ThemeContext";
 import { Booking } from "@/types";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -42,6 +43,10 @@ export default function Channels() {
     null,
   );
   const [cancelBooking] = useCancelBookingMutation();
+
+  const { isDark, toggleTheme, theme } = useTheme();
+
+  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
 
   const {
     data: bookingsData,
@@ -179,16 +184,22 @@ export default function Channels() {
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
+    <SafeAreaView
+      style={[styles.container, dynamicStyles.container]}
+      edges={["top"]}
+    >
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Bookings</Text>
+        <Text style={[styles.headerTitle, dynamicStyles.headerTitle]}>
+          Bookings
+        </Text>
       </View>
 
       <View style={styles.filterTabs}>
         <TouchableOpacity
           style={[
             styles.filterTab,
-            bookingFilter === "active" && styles.filterTabActive,
+            dynamicStyles.filterTab,
+            bookingFilter === "active" && dynamicStyles.filterTabActive,
           ]}
           onPress={() => setBookingFilter("active")}
           activeOpacity={0.7}
@@ -196,7 +207,9 @@ export default function Channels() {
           <Text
             style={[
               styles.filterTabText,
+              dynamicStyles.filterTabText,
               bookingFilter === "active" && styles.filterTabTextActive,
+              bookingFilter === "active" && dynamicStyles.filterTabTextActive,
             ]}
           >
             Active
@@ -205,7 +218,8 @@ export default function Channels() {
         <TouchableOpacity
           style={[
             styles.filterTab,
-            bookingFilter === "past" && styles.filterTabActive,
+            dynamicStyles.filterTab,
+            bookingFilter === "past" && dynamicStyles.filterTabActive,
           ]}
           onPress={() => setBookingFilter("past")}
           activeOpacity={0.7}
@@ -213,7 +227,9 @@ export default function Channels() {
           <Text
             style={[
               styles.filterTabText,
+              dynamicStyles.filterTabText,
               bookingFilter === "past" && styles.filterTabTextActive,
+              bookingFilter === "past" && dynamicStyles.filterTabTextActive,
             ]}
           >
             History
@@ -235,6 +251,31 @@ export default function Channels() {
     </SafeAreaView>
   );
 }
+
+const createDynamicStyles = (theme: any) => {
+  return StyleSheet.create({
+    container: {
+      backgroundColor: theme.background,
+    },
+    headerTitle: {
+      color: theme.text,
+    },
+    filterTab: {
+      backgroundColor: theme.background,
+      borderColor: theme.primary,
+    },
+    filterTabActive: {
+      backgroundColor: theme.primary,
+      borderColor: theme.primary,
+    },
+    filterTabText: {
+      color: theme.text,
+    },
+    filterTabTextActive: {
+      color: theme.buttonText,
+    },
+  });
+};
 
 const styles = StyleSheet.create({
   container: {
@@ -262,21 +303,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 20,
-    backgroundColor: "#F5F5F5",
+    // backgroundColor: "#F5F5F5",
     borderWidth: 1,
-    borderColor: "#E0E0E0",
+    // borderColor: "#E0E0E0",
   },
   filterTabActive: {
-    backgroundColor: "#1D1D1D",
-    borderColor: "#1D1D1D",
+    // backgroundColor: "#1D1D1D",
+    // borderColor: "#1D1D1D",
   },
   filterTabText: {
     fontSize: 13,
     fontFamily: "Atkinson-Regular",
-    color: "#666",
+    // color: "#666",
   },
   filterTabTextActive: {
-    color: "#FFF",
+    // color: "#FFF",
   },
   listContent: {
     paddingHorizontal: 16,
