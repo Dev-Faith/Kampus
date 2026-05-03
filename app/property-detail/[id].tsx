@@ -191,10 +191,7 @@ export default function PropertyDetailScreen() {
                   key={index}
                   style={[
                     styles.indicator,
-                    dynamicStyles.indicator,
                     index === currentImageIndex && styles.activeIndicator,
-                    index === currentImageIndex &&
-                      dynamicStyles.activeIndicator,
                   ]}
                 />
               ))}
@@ -566,8 +563,8 @@ const createDynamicStyles = (theme: ReturnType<typeof useTheme>["theme"]) => {
 
     carouselContainer: { backgroundColor: theme.surfaceBackground },
     placeholderImage: { backgroundColor: theme.surfaceBackground },
-    indicator: { backgroundColor: theme.primary },
-    activeIndicator: { backgroundColor: theme.button },
+    indicator: { backgroundColor: theme.card },
+    activeIndicator: { backgroundColor: theme.card },
     navButton: { backgroundColor: theme.surface },
     imageCounter: { backgroundColor: theme.primary },
     imageCounterText: { color: theme.buttonText },

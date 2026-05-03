@@ -72,7 +72,9 @@ export default function SavedLodgesScreen() {
             </View>
           )}
           <View style={[styles.priceTag, dynamicStyles.priceTag]}>
-            <Text style={styles.priceText}>{formatCurrency(lodge.rent)}</Text>
+            <Text style={[styles.priceText, dynamicStyles.priceText]}>
+              {formatCurrency(lodge.rent)}
+            </Text>
           </View>
         </View>
 
@@ -478,4 +480,7 @@ const createDynamicStyles = (theme: any) =>
     primaryButtonText: {
       color: theme.buttonText,
     },
+    priceText: {
+      color: theme.buttonText,
+    }
   });

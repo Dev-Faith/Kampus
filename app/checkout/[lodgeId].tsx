@@ -197,7 +197,10 @@ export default function CheckoutScreen() {
     lodge.images?.find((image) => image.isPrimary) || lodge.images?.[0];
 
   return (
-    <SafeAreaView style={[styles.container, dynamicStyles.container]} edges={["top"]}>
+    <SafeAreaView
+      style={[styles.container, dynamicStyles.container]}
+      edges={["top"]}
+    >
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -209,7 +212,9 @@ export default function CheckoutScreen() {
           >
             <MaterialIcons name="chevron-left" size={26} color={theme.text} />
           </TouchableOpacity>
-          <Text style={[styles.headerTitle, dynamicStyles.headerTitle]}>Checkout</Text>
+          <Text style={[styles.headerTitle, dynamicStyles.headerTitle]}>
+            Checkout
+          </Text>
           <View style={styles.iconButtonSpacer} />
         </View>
 
@@ -230,7 +235,9 @@ export default function CheckoutScreen() {
             </View>
           )}
           <View style={[styles.heroMeta]}>
-            <Text style={[styles.lodgeTitle, dynamicStyles.lodgeTitle]}>{lodge.title}</Text>
+            <Text style={[styles.lodgeTitle, dynamicStyles.lodgeTitle]}>
+              {lodge.title}
+            </Text>
             <Text style={[styles.locationText, dynamicStyles.locationText]}>
               {lodge.city}, {lodge.state}
             </Text>
@@ -238,28 +245,40 @@ export default function CheckoutScreen() {
         </View>
 
         <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Booking summary</Text>
+          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
+            Booking summary
+          </Text>
           <View style={styles.summaryRow}>
-            <Text style={[styles.summaryLabel, dynamicStyles.summaryLabel]}>Rent</Text>
+            <Text style={[styles.summaryLabel, dynamicStyles.summaryLabel]}>
+              Rent
+            </Text>
             <Text style={[styles.summaryValue, dynamicStyles.summaryValue]}>
               {formatCurrency(lodge.rent)}
             </Text>
           </View>
           <View style={styles.summaryRow}>
-            <Text style={[styles.summaryLabel, dynamicStyles.summaryLabel]}>Service fee</Text>
+            <Text style={[styles.summaryLabel, dynamicStyles.summaryLabel]}>
+              Service fee
+            </Text>
             <Text style={[styles.summaryValue, dynamicStyles.summaryValue]}>
               {formatCurrency(serviceFee)}
             </Text>
           </View>
           <View style={styles.divider} />
           <View style={styles.summaryRow}>
-            <Text style={[styles.totalLabel, dynamicStyles.totalLabel]}>Total</Text>
-            <Text style={[styles.totalValue, dynamicStyles.totalValue]}>{formatCurrency(totalAmount)}</Text>
+            <Text style={[styles.totalLabel, dynamicStyles.totalLabel]}>
+              Total
+            </Text>
+            <Text style={[styles.totalValue, dynamicStyles.totalValue]}>
+              {formatCurrency(totalAmount)}
+            </Text>
           </View>
         </View>
 
         <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Move-in date</Text>
+          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
+            Move-in date
+          </Text>
           <TouchableOpacity
             style={[styles.datePickerButton, dynamicStyles.datePickerButton]}
             onPress={() => setShowDatePicker(true)}
@@ -267,7 +286,9 @@ export default function CheckoutScreen() {
           >
             <MaterialIcons name="event" size={20} color={theme.text} />
             <View style={styles.dateTextGroup}>
-              <Text style={[styles.dateLabel, dynamicStyles.dateLabel]}>Select a date</Text>
+              <Text style={[styles.dateLabel, dynamicStyles.dateLabel]}>
+                Select a date
+              </Text>
               <Text style={[styles.dateValue, dynamicStyles.dateValue]}>
                 {formatDateLabel(selectedDate)}
               </Text>
@@ -285,10 +306,20 @@ export default function CheckoutScreen() {
               />
               {Platform.OS === "ios" && (
                 <TouchableOpacity
-                  style={[styles.pickerDoneButton, dynamicStyles.pickerDoneButton]}
+                  style={[
+                    styles.pickerDoneButton,
+                    dynamicStyles.pickerDoneButton,
+                  ]}
                   onPress={() => setShowDatePicker(false)}
                 >
-                  <Text style={[styles.pickerDoneText, dynamicStyles.pickerDoneText]}>Done</Text>
+                  <Text
+                    style={[
+                      styles.pickerDoneText,
+                      dynamicStyles.pickerDoneText,
+                    ]}
+                  >
+                    Done
+                  </Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -296,7 +327,9 @@ export default function CheckoutScreen() {
         </View>
 
         <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Special requests</Text>
+          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
+            Special requests
+          </Text>
           <TextInput
             value={specialRequests}
             onChangeText={setSpecialRequests}
@@ -310,7 +343,9 @@ export default function CheckoutScreen() {
         </View>
 
         <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>What happens next</Text>
+          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
+            What happens next
+          </Text>
           <View style={[styles.nextStepRow]}>
             <MaterialIcons name="shield" size={18} color={theme.text} />
             <Text style={[styles.nextStepText, dynamicStyles.nextStepText]}>
@@ -340,7 +375,14 @@ export default function CheckoutScreen() {
           {isLoading ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <Text style={[styles.primaryButtonText, dynamicStyles.primaryButtonText]}>Confirm booking</Text>
+            <Text
+              style={[
+                styles.primaryButtonText,
+                dynamicStyles.primaryButtonText,
+              ]}
+            >
+              Confirm booking
+            </Text>
           )}
         </TouchableOpacity>
       </View>
