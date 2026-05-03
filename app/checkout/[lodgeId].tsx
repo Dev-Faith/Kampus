@@ -1,5 +1,6 @@
 import { useCreateBookingMutation } from "@/api/bookings.api";
 import { useGetLodgeByIdQuery } from "@/api/lodges.api";
+import { useTheme } from "@/contexts/ThemeContext";
 import { useAppDispatch } from "@/store/hooks";
 import { addBooking, setCurrentBooking } from "@/store/slices/bookingsSlice";
 import { formatCurrency } from "@/utils/formatters";
@@ -64,6 +65,10 @@ export default function CheckoutScreen() {
   } = useGetLodgeByIdQuery(lodgeId || "", {
     skip: !lodgeId,
   });
+
+  const { isDark, toggleTheme, theme } = useTheme();
+
+  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
 
   const serviceFee = useMemo(() => {
     if (!lodge) {
@@ -192,23 +197,23 @@ export default function CheckoutScreen() {
     lodge.images?.find((image) => image.isPrimary) || lodge.images?.[0];
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
+    <SafeAreaView style={[styles.container, dynamicStyles.container]} edges={["top"]}>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.topBar}>
           <TouchableOpacity
-            style={styles.iconButton}
+            style={[styles.iconButton, dynamicStyles.iconButton]}
             onPress={() => router.back()}
           >
-            <MaterialIcons name="chevron-left" size={26} color="#1D1D1D" />
+            <MaterialIcons name="chevron-left" size={26} color={theme.text} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Checkout</Text>
+          <Text style={[styles.headerTitle, dynamicStyles.headerTitle]}>Checkout</Text>
           <View style={styles.iconButtonSpacer} />
         </View>
 
-        <View style={styles.heroCard}>
+        <View style={[styles.heroCard, dynamicStyles.heroCard]}>
           {primaryImage ? (
             <Image
               source={primaryImage.url}
@@ -224,50 +229,50 @@ export default function CheckoutScreen() {
               />
             </View>
           )}
-          <View style={styles.heroMeta}>
-            <Text style={styles.lodgeTitle}>{lodge.title}</Text>
-            <Text style={styles.locationText}>
+          <View style={[styles.heroMeta]}>
+            <Text style={[styles.lodgeTitle, dynamicStyles.lodgeTitle]}>{lodge.title}</Text>
+            <Text style={[styles.locationText, dynamicStyles.locationText]}>
               {lodge.city}, {lodge.state}
             </Text>
           </View>
         </View>
 
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Booking summary</Text>
+        <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
+          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Booking summary</Text>
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Rent</Text>
-            <Text style={styles.summaryValue}>
+            <Text style={[styles.summaryLabel, dynamicStyles.summaryLabel]}>Rent</Text>
+            <Text style={[styles.summaryValue, dynamicStyles.summaryValue]}>
               {formatCurrency(lodge.rent)}
             </Text>
           </View>
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Service fee</Text>
-            <Text style={styles.summaryValue}>
+            <Text style={[styles.summaryLabel, dynamicStyles.summaryLabel]}>Service fee</Text>
+            <Text style={[styles.summaryValue, dynamicStyles.summaryValue]}>
               {formatCurrency(serviceFee)}
             </Text>
           </View>
           <View style={styles.divider} />
           <View style={styles.summaryRow}>
-            <Text style={styles.totalLabel}>Total</Text>
-            <Text style={styles.totalValue}>{formatCurrency(totalAmount)}</Text>
+            <Text style={[styles.totalLabel, dynamicStyles.totalLabel]}>Total</Text>
+            <Text style={[styles.totalValue, dynamicStyles.totalValue]}>{formatCurrency(totalAmount)}</Text>
           </View>
         </View>
 
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Move-in date</Text>
+        <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
+          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Move-in date</Text>
           <TouchableOpacity
-            style={styles.datePickerButton}
+            style={[styles.datePickerButton, dynamicStyles.datePickerButton]}
             onPress={() => setShowDatePicker(true)}
             activeOpacity={0.8}
           >
-            <MaterialIcons name="event" size={20} color="#1D1D1D" />
+            <MaterialIcons name="event" size={20} color={theme.text} />
             <View style={styles.dateTextGroup}>
-              <Text style={styles.dateLabel}>Select a date</Text>
-              <Text style={styles.dateValue}>
+              <Text style={[styles.dateLabel, dynamicStyles.dateLabel]}>Select a date</Text>
+              <Text style={[styles.dateValue, dynamicStyles.dateValue]}>
                 {formatDateLabel(selectedDate)}
               </Text>
             </View>
-            <MaterialIcons name="chevron-right" size={20} color="#999" />
+            <MaterialIcons name="chevron-right" size={20} color={theme.text} />
           </TouchableOpacity>
           {showDatePicker && (
             <View style={styles.pickerWrapper}>
@@ -280,51 +285,52 @@ export default function CheckoutScreen() {
               />
               {Platform.OS === "ios" && (
                 <TouchableOpacity
-                  style={styles.pickerDoneButton}
+                  style={[styles.pickerDoneButton, dynamicStyles.pickerDoneButton]}
                   onPress={() => setShowDatePicker(false)}
                 >
-                  <Text style={styles.pickerDoneText}>Done</Text>
+                  <Text style={[styles.pickerDoneText, dynamicStyles.pickerDoneText]}>Done</Text>
                 </TouchableOpacity>
               )}
             </View>
           )}
         </View>
 
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Special requests</Text>
+        <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
+          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Special requests</Text>
           <TextInput
             value={specialRequests}
             onChangeText={setSpecialRequests}
             placeholder="Anything the landlord should know?"
             placeholderTextColor="#999"
-            style={styles.textArea}
+            style={[styles.textArea, dynamicStyles.textArea]}
             multiline
             numberOfLines={5}
             textAlignVertical="top"
           />
         </View>
 
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>What happens next</Text>
-          <View style={styles.nextStepRow}>
-            <MaterialIcons name="shield" size={18} color="#1D1D1D" />
-            <Text style={styles.nextStepText}>
+        <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
+          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>What happens next</Text>
+          <View style={[styles.nextStepRow]}>
+            <MaterialIcons name="shield" size={18} color={theme.text} />
+            <Text style={[styles.nextStepText, dynamicStyles.nextStepText]}>
               Your booking is created with escrow protection.
             </Text>
           </View>
           <View style={styles.nextStepRow}>
-            <MaterialIcons name="verified-user" size={18} color="#1D1D1D" />
-            <Text style={styles.nextStepText}>
+            <MaterialIcons name="verified-user" size={18} color={theme.text} />
+            <Text style={[styles.nextStepText, dynamicStyles.nextStepText]}>
               You can review it in the booking details screen.
             </Text>
           </View>
         </View>
       </ScrollView>
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, dynamicStyles.footer]}>
         <TouchableOpacity
           style={[
             styles.primaryButton,
+            dynamicStyles.primaryButton,
             isLoading && styles.primaryButtonDisabled,
           ]}
           onPress={handleConfirmBooking}
@@ -334,13 +340,54 @@ export default function CheckoutScreen() {
           {isLoading ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <Text style={styles.primaryButtonText}>Confirm booking</Text>
+            <Text style={[styles.primaryButtonText, dynamicStyles.primaryButtonText]}>Confirm booking</Text>
           )}
         </TouchableOpacity>
       </View>
     </SafeAreaView>
   );
 }
+
+const createDynamicStyles = (theme: any) =>
+  StyleSheet.create({
+    container: { backgroundColor: theme.surfaceBackground },
+    iconButton: { backgroundColor: theme.surface, borderColor: theme.border },
+    headerTitle: { color: theme.text },
+    heroCard: { backgroundColor: theme.surface, borderColor: theme.border },
+    heroPlaceholder: { backgroundColor: theme.surfaceBackground },
+    lodgeTitle: { color: theme.text },
+    locationText: { color: theme.textSecondary },
+    sectionCard: { backgroundColor: theme.surface, borderColor: theme.border },
+    sectionTitle: { color: theme.text },
+    summaryLabel: { color: theme.textSecondary },
+    summaryValue: { color: theme.text },
+    divider: { backgroundColor: theme.border },
+    totalLabel: { color: theme.text },
+    totalValue: { color: theme.text },
+    datePickerButton: {
+      borderColor: theme.border,
+      backgroundColor: theme.surfaceBackground,
+    },
+    dateLabel: { color: theme.textSecondary },
+    dateValue: { color: theme.text },
+    pickerDoneButton: { backgroundColor: theme.primary },
+    pickerDoneText: { color: theme.buttonText },
+    textArea: {
+      borderColor: theme.border,
+      color: theme.text,
+      backgroundColor: theme.surfaceBackground,
+    },
+    nextStepText: { color: theme.textSecondary },
+    footer: { backgroundColor: theme.surface, borderTopColor: theme.border },
+    primaryButton: { backgroundColor: theme.primary },
+    primaryButtonText: { color: theme.buttonText },
+    stateTitle: { color: theme.text },
+    stateSubtitle: { color: theme.textSecondary },
+    contactSection: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+  });
 
 const styles = StyleSheet.create({
   container: {
