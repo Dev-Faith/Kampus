@@ -3,11 +3,12 @@ import {
   useSaveLodgeMutation,
   useUnsaveLodgeMutation,
 } from "@/api/lodges.api";
+import { useTheme } from "@/contexts/ThemeContext";
 import { Amenity } from "@/types";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -64,6 +65,8 @@ export default function PropertyDetailScreen() {
   const [saveLodge] = useSaveLodgeMutation();
   const [unsaveLodge] = useUnsaveLodgeMutation();
 
+  const { isDark, toggleTheme, theme } = useTheme();
+  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
   const {
     data: lodge,
     isLoading,
@@ -171,7 +174,7 @@ export default function PropertyDetailScreen() {
   };
 
   const renderImageCarousel = () => (
-    <View style={styles.carouselContainer}>
+    <View style={[styles.carouselContainer, dynamicStyles.carouselContainer]}>
       {lodge.images && lodge.images.length > 0 ? (
         <>
           <Image
@@ -188,7 +191,10 @@ export default function PropertyDetailScreen() {
                   key={index}
                   style={[
                     styles.indicator,
+                    dynamicStyles.indicator,
                     index === currentImageIndex && styles.activeIndicator,
+                    index === currentImageIndex &&
+                      dynamicStyles.activeIndicator,
                   ]}
                 />
               ))}
@@ -238,50 +244,63 @@ export default function PropertyDetailScreen() {
 
       {/* Header Buttons */}
       <TouchableOpacity
-        style={[styles.headerButton, styles.backButton]}
+        style={[
+          styles.headerButton,
+          dynamicStyles.headerButton,
+          styles.backButton,
+          dynamicStyles.navButton,
+        ]}
         onPress={() => router.back()}
         activeOpacity={0.7}
       >
-        <MaterialIcons name="chevron-left" size={28} color="#1D1D1D" />
+        <MaterialIcons name="chevron-left" size={28} color={theme.primary} />
       </TouchableOpacity>
 
       <TouchableOpacity
-        style={[styles.headerButton, styles.saveButton]}
+        style={[
+          styles.headerButton,
+          dynamicStyles.headerButton,
+          styles.saveButton,
+        ]}
         onPress={handleSaveLodge}
         activeOpacity={0.7}
       >
         <MaterialIcons
           name={isSaved ? "favorite" : "favorite-border"}
           size={24}
-          color={isSaved ? "#FF3B30" : "#1D1D1D"}
+          color={isSaved ? "#FF3B30" : theme.primary}
         />
       </TouchableOpacity>
     </View>
   );
 
   const renderLodgeInfo = () => (
-    <View style={styles.infoSection}>
+    <View style={[styles.infoSection, dynamicStyles.infoSection]}>
       {/* Title and Price */}
       <View style={styles.headerRow}>
         <View style={styles.titleColumn}>
-          <Text style={styles.title}>{lodge.title}</Text>
+          <Text style={[styles.title, dynamicStyles.title]}>{lodge.title}</Text>
           <View style={styles.locationRow}>
             <MaterialIcons name="location-on" size={16} color="#666" />
-            <Text style={styles.location}>
+            <Text style={[styles.location, dynamicStyles.location]}>
               {lodge.city}, {lodge.state}
             </Text>
           </View>
         </View>
-        <Text style={styles.price}>{displayPrice}</Text>
+        <Text style={[styles.price, dynamicStyles.price]}>{displayPrice}</Text>
       </View>
 
       {/* Badges */}
       <View style={styles.badgesRow}>
         <View style={styles.badge}>
-          <Text style={styles.badgeText}>{lodge.category}</Text>
+          <Text style={[styles.badgeText, dynamicStyles.badgeText]}>
+            {lodge.category}
+          </Text>
         </View>
         <View style={styles.badge}>
-          <Text style={styles.badgeText}>ID: {lodge.id}</Text>
+          <Text style={[styles.badgeText, dynamicStyles.badgeText]}>
+            ID: {lodge.id}
+          </Text>
         </View>
         {lodge.landlord?.isVerified && (
           <View style={styles.verifiedBadge}>
@@ -294,19 +313,19 @@ export default function PropertyDetailScreen() {
       {/* Quick Stats */}
       <View style={styles.statsRow}>
         <View style={styles.statItem}>
-          <MaterialIcons name="door-front" size={20} color="#1D1D1D" />
-          <Text style={styles.statLabel}>Rooms</Text>
-          <Text style={styles.statValue}>{lodge.numberOfRooms}</Text>
+          <MaterialIcons name="door-front" size={20} color={theme.text} />
+          <Text style={[styles.statLabel, dynamicStyles.statLabel]}>Rooms</Text>
+          <Text style={[styles.statValue, dynamicStyles.statValue]}>{lodge.numberOfRooms}</Text>
         </View>
         <View style={styles.statItem}>
-          <MaterialIcons name="people" size={20} color="#1D1D1D" />
-          <Text style={styles.statLabel}>Capacity</Text>
-          <Text style={styles.statValue}>{lodge.capacity}</Text>
+          <MaterialIcons name="people" size={20} color={theme.text} />
+          <Text style={[styles.statLabel, dynamicStyles.statLabel]}>Capacity</Text>
+          <Text style={[styles.statValue, dynamicStyles.statValue]}>{lodge.capacity}</Text>
         </View>
         <View style={styles.statItem}>
-          <MaterialIcons name="location-on" size={20} color="#1D1D1D" />
-          <Text style={styles.statLabel}>Distance</Text>
-          <Text style={styles.statValue}>
+          <MaterialIcons name="location-on" size={20} color={theme.text} />
+          <Text style={[styles.statLabel, dynamicStyles.statLabel]}>Distance</Text>
+          <Text style={[styles.statValue, dynamicStyles.statValue]}>
             {lodge.distanceToCampus?.toFixed(1) || "N/A"} km
           </Text>
         </View>
@@ -316,8 +335,8 @@ export default function PropertyDetailScreen() {
 
   const renderDescription = () => (
     <View style={styles.descriptionSection}>
-      <Text style={styles.sectionTitle}>About this property</Text>
-      <Text style={styles.description}>{lodge.description}</Text>
+      <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>About this property</Text>
+      <Text style={[styles.description, dynamicStyles.description]}>{lodge.description}</Text>
     </View>
   );
 
@@ -327,49 +346,49 @@ export default function PropertyDetailScreen() {
 
   const renderBookingSection = () => (
     <View style={styles.bookingSection}>
-      <Text style={styles.sectionTitle}>Book this lodge</Text>
+      <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Book this lodge</Text>
 
-      <View style={styles.bookingCard}>
-        <Text style={styles.bookingLabel}>Move-in date</Text>
+      <View style={[styles.bookingCard, dynamicStyles.bookingCard]}>
+        <Text style={[styles.bookingLabel, dynamicStyles.bookingLabel]}>Move-in date</Text>
         <TextInput
           value={moveInDate}
           onChangeText={setMoveInDate}
           placeholder="YYYY-MM-DD"
           placeholderTextColor="#999"
-          style={styles.input}
+          style={[styles.input, dynamicStyles.input]}
           autoCapitalize="none"
           keyboardType="numbers-and-punctuation"
         />
 
-        <View style={styles.bookingSummaryRow}>
-          <View style={styles.summaryItem}>
-            <Text style={styles.summaryLabel}>Rent</Text>
-            <Text style={styles.summaryValue}>
+        <View style={[styles.bookingSummaryRow]}>
+          <View style={[styles.summaryItem, dynamicStyles.summaryItem]}>
+            <Text style={[styles.summaryLabel, dynamicStyles.summaryLabel]}>Rent</Text>
+            <Text style={[styles.summaryValue, dynamicStyles.summaryValue]}>
               ₦{lodge.rent.toLocaleString()}
             </Text>
           </View>
-          <View style={styles.summaryItem}>
-            <Text style={styles.summaryLabel}>Service fee</Text>
-            <Text style={styles.summaryValue}>
+          <View style={[styles.summaryItem, dynamicStyles.summaryItem]}>
+            <Text style={[styles.summaryLabel, dynamicStyles.summaryLabel]}>Service fee</Text>
+            <Text style={[styles.summaryValue, dynamicStyles.summaryValue]}>
               ₦{serviceFee.toLocaleString()}
             </Text>
           </View>
         </View>
 
-        <View style={styles.totalRow}>
-          <Text style={styles.totalLabel}>Estimated total</Text>
-          <Text style={styles.totalValue}>
+        <View style={[styles.totalRow, dynamicStyles.totalRow]}>
+          <Text style={[styles.totalLabel, dynamicStyles.totalLabel]}>Estimated total</Text>
+          <Text style={[styles.totalValue, dynamicStyles.totalValue]}>
             ₦{totalEstimate.toLocaleString()}
           </Text>
         </View>
 
-        <Text style={styles.bookingLabel}>Special requests</Text>
+        <Text style={[styles.bookingLabel, dynamicStyles.bookingLabel]}>Special requests</Text>
         <TextInput
           value={specialRequests}
           onChangeText={setSpecialRequests}
           placeholder="Anything the landlord should know?"
           placeholderTextColor="#999"
-          style={[styles.input, styles.textArea]}
+          style={[styles.input, styles.textArea, dynamicStyles.input]}
           multiline
           numberOfLines={4}
           textAlignVertical="top"
@@ -378,13 +397,14 @@ export default function PropertyDetailScreen() {
         <TouchableOpacity
           style={[
             styles.bookButton,
+            dynamicStyles.bookButton,
             lodge.status !== "available" && styles.bookButtonDisabled,
           ]}
           onPress={handleCreateBooking}
           disabled={lodge.status !== "available"}
           activeOpacity={0.8}
         >
-          <Text style={styles.bookButtonText}>
+          <Text style={[styles.bookButtonText, dynamicStyles.bookButtonText]}>
             {lodge.status === "available"
               ? "Continue to checkout"
               : "Unavailable"}
@@ -401,18 +421,18 @@ export default function PropertyDetailScreen() {
 
     return (
       <View style={styles.amenitiesSection}>
-        <Text style={styles.sectionTitle}>Amenities</Text>
+        <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Amenities</Text>
         <View style={styles.amenitiesGrid}>
           {lodge.amenities.map((amenity: Amenity) => (
-            <View key={amenity.id} style={styles.amenityItem}>
-              <View style={styles.amenityIconContainer}>
+            <View key={amenity.id} style={[styles.amenityItem, dynamicStyles.amenityItem]}>
+              <View style={[styles.amenityIconContainer]}>
                 <MaterialIcons
                   name={getAmenityIcon(amenity.icon)}
                   size={24}
-                  color="#1D1D1D"
+                  color={theme.text}
                 />
               </View>
-              <Text style={styles.amenityName} numberOfLines={2}>
+              <Text style={[styles.amenityName, dynamicStyles.amenityName]} numberOfLines={2}>
                 {amenity.name}
               </Text>
             </View>
@@ -423,11 +443,11 @@ export default function PropertyDetailScreen() {
   };
 
   const renderLandlordInfo = () => (
-    <View style={styles.landlordSection}>
-      <Text style={styles.sectionTitle}>Property Owner</Text>
-      <View style={styles.landlordCard}>
-        <View style={styles.landlordHeader}>
-          <View style={styles.landlordAvatarContainer}>
+    <View style={[styles.landlordSection, dynamicStyles.landlordSection]}>
+      <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Property Owner</Text>
+      <View style={[styles.landlordCard, dynamicStyles.landlordCard]}>
+        <View style={[styles.landlordHeader]}>
+          <View style={[styles.landlordAvatarContainer]}>
             {lodge.landlord?.profilePicture ? (
               <Image
                 source={lodge.landlord.profilePicture}
@@ -436,7 +456,7 @@ export default function PropertyDetailScreen() {
               />
             ) : (
               <View style={[styles.landlordAvatar, styles.avatarPlaceholder]}>
-                <MaterialIcons name="person" size={32} color="#999" />
+                <MaterialIcons name="person" size={32} color={theme.textSecondary} />
               </View>
             )}
             {lodge.landlord?.isVerified && (
@@ -446,14 +466,16 @@ export default function PropertyDetailScreen() {
             )}
           </View>
           <View style={styles.landlordInfo}>
-            <Text style={styles.landlordName}>{lodge.landlord?.fullName}</Text>
-            <Text style={styles.landlordStatus}>
+            <Text style={[styles.landlordName, dynamicStyles.landlordName]}>
+              {lodge.landlord?.fullName}
+            </Text>
+            <Text style={[styles.landlordStatus, dynamicStyles.landlordStatus]}>
               {lodge.landlord?.isVerified ? "Verified Landlord" : "Landlord"}
             </Text>
             {lodge.landlord?.rating && (
               <View style={styles.ratingRow}>
                 <MaterialIcons name="star" size={16} color="#FFB800" />
-                <Text style={styles.rating}>
+                <Text style={[styles.rating, dynamicStyles.rating]}>
                   {lodge.landlord?.rating} ({lodge.landlord?.reviewCount || 0})
                 </Text>
               </View>
@@ -463,12 +485,16 @@ export default function PropertyDetailScreen() {
 
         <View style={styles.landlordDetails}>
           <View style={styles.detailRow}>
-            <MaterialIcons name="email" size={18} color="#666" />
-            <Text style={styles.detailText}>{lodge.landlord?.email}</Text>
+            <MaterialIcons name="email" size={18} color={theme.textSecondary} />
+            <Text style={[styles.detailText, dynamicStyles.detailText]}>
+              {lodge.landlord?.email}
+            </Text>
           </View>
           <View style={styles.detailRow}>
-            <MaterialIcons name="phone" size={18} color="#666" />
-            <Text style={styles.detailText}>{lodge.landlord?.phone}</Text>
+            <MaterialIcons name="phone" size={18} color={theme.textSecondary} />
+            <Text style={[styles.detailText, dynamicStyles.detailText]}>
+              {lodge.landlord?.phone}
+            </Text>
           </View>
         </View>
       </View>
@@ -476,17 +502,21 @@ export default function PropertyDetailScreen() {
   );
 
   const renderContactButtons = () => (
-    <View style={styles.contactSection}>
+    <View style={[styles.contactSection, dynamicStyles.contactSection]}>
       <TouchableOpacity
-        style={styles.contactButton}
+        style={[styles.contactButton, dynamicStyles.contactButton]}
         onPress={handleContactLandlord}
         activeOpacity={0.8}
       >
         <MaterialIcons name="phone" size={20} color="#fff" />
-        <Text style={styles.contactButtonText}>Call Landlord</Text>
+        <Text
+          style={[styles.contactButtonText, dynamicStyles.contactButtonText]}
+        >
+          Call Landlord
+        </Text>
       </TouchableOpacity>
       <TouchableOpacity
-        style={[styles.contactButton, styles.messageButton]}
+        style={[styles.contactButton, styles.messageButton, dynamicStyles.messageButton]}
         onPress={() => {
           /* TODO: Open message screen */
           console.log("Message landlord");
@@ -494,13 +524,18 @@ export default function PropertyDetailScreen() {
         activeOpacity={0.8}
       >
         <MaterialIcons name="mail" size={20} color="#1D1D1D" />
-        <Text style={styles.messageButtonText}>Send Message</Text>
+        <Text style={[styles.messageButtonText, dynamicStyles.messageButtonText]}>
+          Send Message
+        </Text>
       </TouchableOpacity>
     </View>
   );
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
+    <SafeAreaView
+      style={[styles.container, dynamicStyles.container]}
+      edges={["top"]}
+    >
       <ScrollView
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
@@ -521,10 +556,107 @@ export default function PropertyDetailScreen() {
   );
 }
 
+const createDynamicStyles = (theme: ReturnType<typeof useTheme>["theme"]) => {
+  return StyleSheet.create({
+    container: { backgroundColor: theme.background },
+    loadingText: { color: theme.textSecondary },
+    errorText: { color: theme.error },
+    retryButton: { backgroundColor: theme.primary },
+    retryButtonText: { color: theme.buttonText },
+
+    carouselContainer: { backgroundColor: theme.surfaceBackground },
+    placeholderImage: { backgroundColor: theme.surfaceBackground },
+    indicator: { backgroundColor: theme.primary },
+    activeIndicator: { backgroundColor: theme.button },
+    navButton: { backgroundColor: theme.surface },
+    imageCounter: { backgroundColor: theme.primary },
+    imageCounterText: { color: theme.buttonText },
+    headerButton: { backgroundColor: theme.surface },
+
+    infoSection: { borderBottomColor: theme.divider },
+    title: { color: theme.text },
+    location: { color: theme.textSecondary },
+    price: { color: theme.text },
+
+    badge: {
+      backgroundColor: theme.surfaceBackground,
+      borderColor: theme.border,
+    },
+    badgeText: { color: theme.badgeText },
+    verifiedBadge: { backgroundColor: theme.primary },
+    verifiedBadgeText: { color: theme.buttonText },
+
+    statsRow: { borderTopColor: theme.border },
+    statLabel: { color: theme.textTertiary },
+    statValue: { color: theme.text },
+
+    sectionTitle: { color: theme.text },
+    description: { color: theme.textSecondary },
+
+    bookingSection: { borderBottomColor: theme.divider },
+    bookingCard: {
+      backgroundColor: theme.surfaceBackground,
+      borderColor: theme.cardBorder,
+    },
+    bookingLabel: { color: theme.textSecondary },
+    input: {
+      backgroundColor: theme.input,
+      borderColor: theme.inputBorder,
+      color: theme.text,
+    },
+
+    summaryItem: {
+      backgroundColor: theme.surface,
+      borderColor: theme.cardBorder,
+    },
+    summaryLabel: { color: theme.textSecondary },
+    summaryValue: { color: theme.text },
+
+    totalRow: { borderColor: theme.divider },
+    totalLabel: { color: theme.textSecondary },
+    totalValue: { color: theme.text },
+
+    bookButton: { backgroundColor: theme.primary },
+    bookButtonText: { color: theme.buttonText },
+
+    amenitiesSection: { borderBottomColor: theme.divider },
+    amenityItem: {
+      backgroundColor: theme.surfaceBackground,
+      borderColor: theme.border,
+    },
+    amenityName: { color: theme.text },
+
+    landlordSection: { borderBottomColor: theme.divider },
+    landlordCard: {
+      backgroundColor: theme.surfaceBackground,
+      borderColor: theme.border,
+    },
+    landlordAvatar: { backgroundColor: theme.avatarPlaceholder },
+    verifiedBadgeSmall: {
+      backgroundColor: theme.primary,
+      borderColor: theme.buttonText,
+    },
+    landlordName: { color: theme.text },
+    landlordStatus: { color: theme.textSecondary },
+    rating: { color: theme.textSecondary },
+    landlordDetails: { borderTopColor: theme.border },
+    detailText: { color: theme.text },
+
+    contactSection: { backgroundColor: theme.surface },
+    contactButton: { backgroundColor: theme.primary },
+    contactButtonText: { color: theme.buttonText },
+    messageButton: {
+      backgroundColor: theme.surfaceBackground,
+      borderColor: theme.border,
+    },
+    messageButtonText: { color: theme.text },
+  });
+};
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#fff",
+    // backgroundColor: "#fff",
   },
   scrollContent: {
     flexGrow: 1,
@@ -613,8 +745,8 @@ const styles = StyleSheet.create({
   },
   imageCounter: {
     position: "absolute",
-    top: 16,
-    left: 16,
+    bottom: 16,
+    right: 16,
     backgroundColor: "rgba(29, 29, 29, 0.8)",
     paddingHorizontal: 12,
     paddingVertical: 6,

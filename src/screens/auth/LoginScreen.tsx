@@ -360,7 +360,7 @@ const createDynamicStyles = (theme: any) =>
       backgroundColor: theme.primary,
     },
     loginButtonText: {
-      color: theme.primaryOn,
+      color: theme.textOn,
     },
     toggleLabel: {
       color: theme.textSecondary,

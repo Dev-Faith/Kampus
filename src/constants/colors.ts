@@ -11,6 +11,7 @@ export const lightTheme = {
 
   // Text colors
   text: "#1D1D1D",
+  textOn: "#FFFFFF",
   textSecondary: "#666666",
   textTertiary: "#999999",
 
@@ -29,7 +30,7 @@ export const lightTheme = {
 
   // Component colors
   badge: "#FF6B6B",
-  badgeText: "#FFFFFF",
+  badgeText: "#121212",
   input: "#FFFFFF",
   inputBorder: "#E0E0E0",
   inputPlaceholder: "#999999",
@@ -69,6 +70,7 @@ export const darkTheme = {
 
   // Text colors
   text: "#FFFFFF",
+  textOn: "#121212",
   textSecondary: "#B0B0B0",
   textTertiary: "#808080",
 
@@ -87,7 +89,7 @@ export const darkTheme = {
 
   // Component colors
   badge: "#FF6B6B",
-  badgeText: "#FFFFFF",
+  badgeText: "#121212",
   input: "#2A2A2A",
   inputBorder: "#333333",
   inputPlaceholder: "#808080",

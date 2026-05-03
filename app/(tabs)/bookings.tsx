@@ -135,10 +135,16 @@ export default function Channels() {
     >
       <View style={styles.cardRow}>
         <View style={styles.cardLeft}>
-          <Text style={[styles.lodgeTitle, dynamicStyles.lodgeTitle]} numberOfLines={1}>
+          <Text
+            style={[styles.lodgeTitle, dynamicStyles.lodgeTitle]}
+            numberOfLines={1}
+          >
             {booking.lodge.title}
           </Text>
-          <Text style={[styles.subText, dynamicStyles.subText]} numberOfLines={1}>
+          <Text
+            style={[styles.subText, dynamicStyles.subText]}
+            numberOfLines={1}
+          >
             {formatDate(booking.moveInDate)} • ₦{booking.rent.toLocaleString()}
           </Text>
         </View>
@@ -307,6 +313,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     paddingHorizontal: 16,
     paddingVertical: 12,
+    marginTop: 24,
     gap: 8,
   },
   filterTab: {
