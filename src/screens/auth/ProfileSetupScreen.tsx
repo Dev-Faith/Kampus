@@ -5,7 +5,7 @@
 import { useCompleteProfileMutation } from "@/api/auth.api";
 import { useTheme } from "@/contexts/ThemeContext";
 import StorageService from "@/services/storage.service";
-import { useAppDispatch } from "@/store/hooks";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { setUser } from "@/store/slices/authSlice";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -35,6 +35,7 @@ interface ProfileFormData {
 const ProfileSetupScreen: React.FC = () => {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const userRole = useAppSelector((state): any => state.auth.userRole);
   const { theme } = useTheme();
   const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
   const {
@@ -71,7 +72,9 @@ const ProfileSetupScreen: React.FC = () => {
         text2: "Welcome to Kampus!",
       });
 
-      router.replace("/");
+      // Navigate to biometric setup (user can optionally enable fingerprint)
+      // After biometric setup screen, they'll be routed to home
+      router.push("/(auth)/biometric-setup");
     } catch (error: any) {
       Toast.show({
         type: "error",
@@ -95,10 +98,14 @@ const ProfileSetupScreen: React.FC = () => {
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       style={[styles.container, dynamicStyles.container]}
+      enabled={true}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
     >
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        scrollEnabled={true}
       >
         <View style={styles.headerContainer}>
           <Text style={[styles.title, dynamicStyles.title]}>

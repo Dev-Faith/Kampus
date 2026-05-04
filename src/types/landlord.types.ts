@@ -1,0 +1,134 @@
+import { Lodge } from "./lodge.types";
+
+/**
+ * Extended Landlord User Type
+ * Includes financial and KYC information
+ */
+export interface LandlordUser {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  profilePicture?: string;
+  isVerified: boolean;
+  kycStatus: "pending" | "approved" | "rejected";
+  rating: number;
+  reviewCount: number;
+  // Financial info
+  bankName?: string;
+  bankAccountNumber?: string;
+  bankAccountName?: string;
+  bvn?: string; // Bank Verification Number
+  // Business info
+  businessName?: string;
+  businessRegistration?: string;
+  // Metadata
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * Landlord Property Creation Request
+ */
+export interface CreatePropertyRequest {
+  title: string;
+  description: string;
+  category: string; // e.g., "Hostel", "Apartment", "Flat"
+  city: string;
+  state: string;
+  address: string;
+  latitude?: number;
+  longitude?: number;
+  distanceToCampus?: number;
+  numberOfRooms: number;
+  capacity: number;
+  rent: number;
+  serviceFee?: number;
+  amenities: string[]; // Array of amenity IDs
+  images: {
+    url: string;
+    isPrimary: boolean;
+  }[];
+}
+
+/**
+ * Landlord Property Update Request
+ */
+export interface UpdatePropertyRequest {
+  id: string;
+  title?: string;
+  description?: string;
+  category?: string;
+  city?: string;
+  state?: string;
+  address?: string;
+  latitude?: number;
+  longitude?: number;
+  distanceToCampus?: number;
+  numberOfRooms?: number;
+  capacity?: number;
+  rent?: number;
+  serviceFee?: number;
+  amenities?: string[];
+  images?: {
+    url: string;
+    isPrimary: boolean;
+  }[];
+  status?: "available" | "booked" | "maintenance";
+}
+
+/**
+ * Landlord Dashboard Statistics
+ */
+export interface LandlordStats {
+  totalProperties: number;
+  availableProperties: number;
+  bookedProperties: number;
+  maintenanceProperties: number;
+  totalBookings: number;
+  pendingConfirmations: number;
+  confirmedBookings: number;
+  revenue: number;
+  averageRating: number;
+  reviewCount: number;
+}
+
+/**
+ * Booking Confirmation Request (from tenant)
+ */
+export interface BookingConfirmationRequest {
+  id: string;
+  lodgeId: string;
+  tenantId: string;
+  tenantName: string;
+  tenantEmail: string;
+  tenantPhone: string;
+  moveInDate: string;
+  specialRequests?: string;
+  estimatedRent: number;
+  serviceFee: number;
+  totalPrice: number;
+  status: "pending" | "confirmed" | "rejected";
+  createdAt: string;
+}
+
+/**
+ * Booking Confirmation Response (landlord action)
+ */
+export interface ConfirmBookingRequest {
+  bookingId: string;
+  action: "confirm" | "reject";
+  message?: string;
+}
+
+/**
+ * Landlord Property with Extended Info
+ */
+export interface LandlordProperty extends Lodge {
+  landlordId: string;
+  status: "available" | "booked" | "maintenance";
+  pendingBookings: number;
+  confirmedBookings: number;
+  occupancyRate: number;
+  monthlyRevenue: number;
+}

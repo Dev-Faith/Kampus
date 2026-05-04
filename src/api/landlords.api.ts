@@ -1,0 +1,161 @@
+import {
+  BookingConfirmationRequest,
+  ConfirmBookingRequest,
+  CreatePropertyRequest,
+  LandlordProperty,
+  LandlordStats,
+  LandlordUser,
+  UpdatePropertyRequest,
+} from "@/types/landlord.types";
+import { createApi } from "@reduxjs/toolkit/query/react";
+import { baseQueryWithReauth } from "./baseQuery";
+
+export const landlordApi = createApi({
+  reducerPath: "landlordApi",
+  baseQuery: baseQueryWithReauth,
+  tagTypes: ["LandlordProfile", "Properties", "Bookings", "Stats"],
+  endpoints: (builder) => ({
+    /**
+     * Landlord Profile Endpoints
+     */
+    completeProfile: builder.mutation<LandlordUser, Partial<LandlordUser>>({
+      query: (profileData) => ({
+        url: "/landlords/profile",
+        method: "POST",
+        body: profileData,
+      }),
+      invalidatesTags: ["LandlordProfile"],
+    }),
+
+    getLandlordProfile: builder.query<LandlordUser, void>({
+      query: () => "/landlords/profile",
+      providesTags: ["LandlordProfile"],
+    }),
+
+    updateProfile: builder.mutation<LandlordUser, Partial<LandlordUser>>({
+      query: (profileData) => ({
+        url: "/landlords/profile",
+        method: "PATCH",
+        body: profileData,
+      }),
+      invalidatesTags: ["LandlordProfile"],
+    }),
+
+    /**
+     * Property Management Endpoints
+     */
+    createProperty: builder.mutation<LandlordProperty, CreatePropertyRequest>({
+      query: (propertyData) => ({
+        url: "/landlords/properties",
+        method: "POST",
+        body: propertyData,
+      }),
+      invalidatesTags: ["Properties", "Stats"],
+    }),
+
+    getMyProperties: builder.query<
+      { items: LandlordProperty[]; total: number },
+      { page?: number; pageSize?: number; status?: string }
+    >({
+      query: ({ page = 1, pageSize = 20, status }) => {
+        let url = `/landlords/properties?page=${page}&pageSize=${pageSize}`;
+        if (status) url += `&status=${status}`;
+        return url;
+      },
+      providesTags: ["Properties"],
+    }),
+
+    getPropertyById: builder.query<LandlordProperty, string>({
+      query: (id) => `/landlords/properties/${id}`,
+      providesTags: ["Properties"],
+    }),
+
+    updateProperty: builder.mutation<LandlordProperty, UpdatePropertyRequest>({
+      query: ({ id, ...updateData }) => ({
+        url: `/landlords/properties/${id}`,
+        method: "PATCH",
+        body: updateData,
+      }),
+      invalidatesTags: ["Properties", "Stats"],
+    }),
+
+    deleteProperty: builder.mutation<void, string>({
+      query: (id) => ({
+        url: `/landlords/properties/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["Properties", "Stats"],
+    }),
+
+    /**
+     * Booking Confirmation Endpoints
+     */
+    getLandlordBookings: builder.query<
+      {
+        items: BookingConfirmationRequest[];
+        total: number;
+        pendingCount: number;
+      },
+      {
+        status?: "pending" | "confirmed" | "rejected";
+        page?: number;
+        pageSize?: number;
+      }
+    >({
+      query: ({ status = "pending", page = 1, pageSize = 20 }) =>
+        `/landlords/bookings?status=${status}&page=${page}&pageSize=${pageSize}`,
+      providesTags: ["Bookings"],
+    }),
+
+    confirmBooking: builder.mutation<
+      BookingConfirmationRequest,
+      ConfirmBookingRequest
+    >({
+      query: ({ bookingId, ...confirmData }) => ({
+        url: `/landlords/bookings/${bookingId}/confirm`,
+        method: "POST",
+        body: confirmData,
+      }),
+      invalidatesTags: ["Bookings", "Properties", "Stats"],
+    }),
+
+    rejectBooking: builder.mutation<
+      BookingConfirmationRequest,
+      ConfirmBookingRequest
+    >({
+      query: ({ bookingId, ...rejectData }) => ({
+        url: `/landlords/bookings/${bookingId}/reject`,
+        method: "POST",
+        body: rejectData,
+      }),
+      invalidatesTags: ["Bookings"],
+    }),
+
+    /**
+     * Statistics & Analytics Endpoints
+     */
+    getLandlordStats: builder.query<LandlordStats, void>({
+      query: () => "/landlords/stats",
+      providesTags: ["Stats"],
+    }),
+  }),
+});
+
+export const {
+  // Profile hooks
+  useCompleteProfileMutation,
+  useGetLandlordProfileQuery,
+  useUpdateProfileMutation,
+  // Properties hooks
+  useCreatePropertyMutation,
+  useGetMyPropertiesQuery,
+  useGetPropertyByIdQuery,
+  useUpdatePropertyMutation,
+  useDeletePropertyMutation,
+  // Bookings hooks
+  useGetLandlordBookingsQuery,
+  useConfirmBookingMutation,
+  useRejectBookingMutation,
+  // Stats hooks
+  useGetLandlordStatsQuery,
+} = landlordApi;

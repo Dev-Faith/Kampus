@@ -3,6 +3,9 @@
  */
 
 import { useTheme } from "@/contexts/ThemeContext";
+import StorageService from "@/services/storage.service";
+import { useAppDispatch } from "@/store/hooks";
+import { setOnboardingCompleted } from "@/store/slices/authSlice";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useMemo, useRef, useState } from "react";
@@ -54,22 +57,39 @@ const ONBOARDING_SLIDES: OnboardingSlide[] = [
 
 const OnboardingScreen: React.FC = () => {
   const router = useRouter();
+  const dispatch = useAppDispatch();
   const { theme } = useTheme();
   const [currentIndex, setCurrentIndex] = useState(0);
   const flatListRef = useRef<FlatList>(null);
   const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
 
-  const handleSkip = () => {
+  const markOnboardingCompleted = async () => {
+    try {
+      await StorageService.setOnboardingCompleted(true);
+    } catch (error) {
+      // AsyncStorage may not be fully initialized yet - that's ok
+      // We still update Redux so the state is correct in memory
+      console.debug(
+        "Storage unavailable during onboarding, continuing anyway",
+        error,
+      );
+    }
+    dispatch(setOnboardingCompleted(true));
+  };
+
+  const handleSkip = async () => {
+    await markOnboardingCompleted();
     router.push("/(auth)/role-selection");
   };
 
-  const handleNext = () => {
+  const handleNext = async () => {
     if (currentIndex < ONBOARDING_SLIDES.length - 1) {
       flatListRef.current?.scrollToIndex({
         index: currentIndex + 1,
         animated: true,
       });
     } else {
+      await markOnboardingCompleted();
       router.push("/(auth)/role-selection");
     }
   };

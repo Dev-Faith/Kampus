@@ -14,9 +14,22 @@ export interface Student {
   updatedAt: string;
 }
 
-export interface LoginRequest {
+// User object returned after OTP verification (before profile setup)
+export interface AuthUser {
+  id: string;
   email?: string;
-  phone?: string;
+  phone: string;
+  fullName?: string;
+  profilePicture?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  // Student-specific fields are optional (filled during profile setup)
+  matricNumber?: string;
+  department?: string;
+}
+
+export interface LoginRequest {
+  emailOrPhone: string;
   password: string;
 }
 
@@ -34,7 +47,7 @@ export interface OTPVerificationRequest {
 export interface OTPResponse {
   accessToken: string;
   refreshToken: string;
-  user: Student;
+  user: AuthUser; // Use partial user that requires profile setup
 }
 
 export interface ProfileSetupRequest {
@@ -54,11 +67,13 @@ export interface RefreshTokenResponse {
 }
 
 export interface AuthState {
-  user: Student | null;
+  user: (AuthUser | Student) | null;
   accessToken: string | null;
   refreshToken: string | null;
   userRole: "student" | "landlord" | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;
+  onboardingCompleted: boolean;
+  loginMethod: "otp" | "password" | null;
 }

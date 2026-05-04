@@ -55,4 +55,8 @@ export const STORAGE_KEYS = {
   USER: "@kampus_user",
   FILTERS: "@kampus_filters",
   SAVED_LODGES: "@kampus_saved_lodges",
+  USER_ROLE: "@kampus_user_role",
+  ONBOARDING_COMPLETED: "@kampus_onboarding_completed",
+  BIOMETRIC_ENABLED: "@kampus_biometric_enabled",
+  BIOMETRIC_ENROLLED: "@kampus_biometric_enrolled",
 };

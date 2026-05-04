@@ -5,7 +5,7 @@
 import { useSendOTPMutation, useVerifyOTPMutation } from "@/api/auth.api";
 import { useTheme } from "@/contexts/ThemeContext";
 import StorageService from "@/services/storage.service";
-import { useAppDispatch } from "@/store/hooks";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { loginSuccess } from "@/store/slices/authSlice";
 import { validateOTP } from "@/utils/validators";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -15,6 +15,7 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -30,6 +31,7 @@ interface OTPFormData {
 const OTPVerificationScreen: React.FC = () => {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const userRole = useAppSelector((state): any => state.auth.userRole);
   const { theme } = useTheme();
   const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
   const { phone } = useLocalSearchParams<{ phone: string }>();
@@ -66,34 +68,55 @@ const OTPVerificationScreen: React.FC = () => {
         throw new Error("Phone number is missing");
       }
 
+      console.log(
+        "[OTPVerificationScreen] Submitting OTP with userRole:",
+        userRole,
+      );
+
       const result = await verifyOTP({
         phone,
         code: data.code,
       }).unwrap();
+
+      console.log("[OTPVerificationScreen] OTP verified, userRole:", userRole);
 
       dispatch(
         loginSuccess({
           user: result.user,
           accessToken: result.accessToken,
           refreshToken: result.refreshToken,
+          userRole, // Include the selected role in the login action
+          loginMethod: "otp", // Track that user logged in via OTP
         }),
       );
 
-      setTimeout(() => {
-        Promise.all([
-          StorageService.setAccessToken(result.accessToken).catch(() => {}),
-          StorageService.setRefreshToken(result.refreshToken).catch(() => {}),
-          StorageService.setUser(result.user).catch(() => {}),
-        ]).catch(() => {});
-      }, 2000);
+      // Save all auth data to storage before navigating
+      try {
+        console.log("[OTPVerificationScreen] Saving auth data to storage...");
+        await Promise.all([
+          StorageService.setAccessToken(result.accessToken),
+          StorageService.setRefreshToken(result.refreshToken),
+          StorageService.setUser(result.user),
+          // Also save the userRole so it persists across app restarts
+          userRole ? StorageService.setUserRole(userRole) : Promise.resolve(),
+        ]);
+        console.log(
+          "[OTPVerificationScreen] Auth data saved, userRole:",
+          userRole,
+        );
+      } catch (error) {
+        console.debug("Storage save error (continuing anyway):", error);
+      }
 
-      setTimeout(() => {
-        if (result.user.fullName && result.user.matricNumber) {
-          router.replace("/");
-        } else {
-          router.push("/(auth)/profile-setup");
-        }
-      }, 100);
+      // Navigate after storing credentials
+      console.log(
+        "[OTPVerificationScreen] Navigating with userRole:",
+        userRole,
+      );
+
+      // OTP login bypasses profile setup - go to biometric setup if available, otherwise home
+      // User can then optionally enable fingerprint to skip onboarding next time
+      router.push("/(auth)/biometric-setup");
     } catch (error: any) {
       Toast.show({
         type: "error",
@@ -129,89 +152,98 @@ const OTPVerificationScreen: React.FC = () => {
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       style={[styles.container, dynamicStyles.container]}
+      enabled={true}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
     >
-      <View style={styles.content}>
-        <View style={styles.headerContainer}>
-          <Text style={[styles.title, dynamicStyles.title]}>
-            Verify Your Number
-          </Text>
-          <Text style={[styles.subtitle, dynamicStyles.subtitle]}>
-            Enter the code we sent to {phone}
-          </Text>
-        </View>
-
-        <View style={styles.formContainer}>
-          <Controller
-            control={control}
-            name="code"
-            rules={{
-              required: "OTP code is required",
-              validate: (value) => validateOTP(value) || "Invalid OTP format",
-            }}
-            render={({ field: { onChange, value } }) => (
-              <View style={styles.inputGroup}>
-                <Text style={[styles.label, dynamicStyles.label]}>
-                  OTP Code
-                </Text>
-                <TextInput
-                  style={[
-                    styles.otpInput,
-                    dynamicStyles.otpInput,
-                    errors.code && styles.inputError,
-                  ]}
-                  placeholder="000000"
-                  placeholderTextColor={theme.inputPlaceholder}
-                  value={value}
-                  onChangeText={onChange}
-                  keyboardType="number-pad"
-                  maxLength={6}
-                  editable={!isVerifying}
-                  textAlign="center"
-                />
-                {errors.code && (
-                  <Text style={styles.errorText}>{errors.code.message}</Text>
-                )}
-              </View>
-            )}
-          />
-
-          <TouchableOpacity
-            style={[styles.verifyButton, dynamicStyles.verifyButton]}
-            onPress={handleSubmit(onSubmit)}
-            disabled={isVerifying}
-          >
-            {isVerifying ? (
-              <ActivityIndicator color={theme.buttonText} />
-            ) : (
-              <Text
-                style={[
-                  styles.verifyButtonText,
-                  dynamicStyles.verifyButtonText,
-                ]}
-              >
-                Verify
-              </Text>
-            )}
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.resendContainer}>
-          <Text style={[styles.resendLabel, dynamicStyles.resendLabel]}>
-            Didn't receive a code?
-          </Text>
-          {canResend ? (
-            <TouchableOpacity onPress={handleResend} disabled={isSending}>
-              <Text style={[styles.resendLink, dynamicStyles.resendLink]}>
-                {isSending ? "Sending..." : "Resend OTP"}
-              </Text>
-            </TouchableOpacity>
-          ) : (
-            <Text style={[styles.countdownText, dynamicStyles.countdownText]}>
-              Resend in {countdown}s
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        scrollEnabled={true}
+      >
+        <View style={styles.content}>
+          <View style={styles.headerContainer}>
+            <Text style={[styles.title, dynamicStyles.title]}>
+              Verify Your Number
             </Text>
-          )}
+            <Text style={[styles.subtitle, dynamicStyles.subtitle]}>
+              Enter the code we sent to {phone}
+            </Text>
+          </View>
+
+          <View style={styles.formContainer}>
+            <Controller
+              control={control}
+              name="code"
+              rules={{
+                required: "OTP code is required",
+                validate: (value) => validateOTP(value) || "Invalid OTP format",
+              }}
+              render={({ field: { onChange, value } }) => (
+                <View style={styles.inputGroup}>
+                  <Text style={[styles.label, dynamicStyles.label]}>
+                    OTP Code
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.otpInput,
+                      dynamicStyles.otpInput,
+                      errors.code && styles.inputError,
+                    ]}
+                    placeholder="000000"
+                    placeholderTextColor={theme.inputPlaceholder}
+                    value={value}
+                    onChangeText={onChange}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    editable={!isVerifying}
+                    textAlign="center"
+                  />
+                  {errors.code && (
+                    <Text style={styles.errorText}>{errors.code.message}</Text>
+                  )}
+                </View>
+              )}
+            />
+
+            <TouchableOpacity
+              style={[styles.verifyButton, dynamicStyles.verifyButton]}
+              onPress={handleSubmit(onSubmit)}
+              disabled={isVerifying}
+            >
+              {isVerifying ? (
+                <ActivityIndicator color={theme.buttonText} />
+              ) : (
+                <Text
+                  style={[
+                    styles.verifyButtonText,
+                    dynamicStyles.verifyButtonText,
+                  ]}
+                >
+                  Verify
+                </Text>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.resendContainer}>
+            <Text style={[styles.resendLabel, dynamicStyles.resendLabel]}>
+              Didn't receive a code?
+            </Text>
+            {canResend ? (
+              <TouchableOpacity onPress={handleResend} disabled={isSending}>
+                <Text style={[styles.resendLink, dynamicStyles.resendLink]}>
+                  {isSending ? "Sending..." : "Resend OTP"}
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <Text style={[styles.countdownText, dynamicStyles.countdownText]}>
+                Resend in {countdown}s
+              </Text>
+            )}
+          </View>
         </View>
-      </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 };
@@ -220,8 +252,11 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: 0,
+  },
   content: {
-    flex: 1,
     paddingHorizontal: 20,
     paddingTop: 40,
     paddingBottom: 20,

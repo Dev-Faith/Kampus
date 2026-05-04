@@ -35,7 +35,39 @@ export const MOCK_LOGIN_RESPONSE: LoginResponse = {
 export const MOCK_OTP_RESPONSE: OTPResponse = {
   accessToken: "mock_access_token_verified_" + Date.now(),
   refreshToken: "mock_refresh_token_verified_" + Date.now(),
-  user: MOCK_STUDENT,
+  user: {
+    id: "user_temp_" + Date.now(),
+    phone: "+2348123456789",
+    email: "user@university.edu.ng",
+    fullName: "", // Empty - profile setup will fill this
+    profilePicture: "",
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    // Intentionally excluding matricNumber and department (student-specific)
+    // so that profile setup screens are shown
+  },
+};
+
+// ==================== LANDLORD MOCKS ====================
+
+export const MOCK_LANDLORD = {
+  id: "landlord_001",
+  fullName: "Adeyemi Properties",
+  email: "adeyemi@properties.ng",
+  phone: "+2349012345678",
+  profilePicture: "",
+  isVerified: true,
+  kycStatus: "approved" as const,
+  rating: 4.8,
+  reviewCount: 24,
+  bankName: "Zenith Bank",
+  bankAccountNumber: "1234567890",
+  bankAccountName: "Adeyemi Properties",
+  bvn: "12345678901",
+  businessName: "Adeyemi Properties Limited",
+  businessRegistration: "RC-1234567",
+  createdAt: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString(),
+  updatedAt: new Date().toISOString(),
 };
 
 // ==================== LODGE MOCKS ====================

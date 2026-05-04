@@ -19,6 +19,7 @@ function RootLayoutContent() {
   });
 
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
+  const userRole = useAppSelector((state) => state.auth.userRole);
   const isDarkTheme = useAppSelector((state) => state.ui.isDarkTheme);
   const theme = getTheme(isDarkTheme);
   const router = useRouter();
@@ -49,7 +50,8 @@ function RootLayoutContent() {
     );
   }
 
-  // If authenticated, show main app tabs
+  // If authenticated, show appropriate stack based on user role
+  console.log("[RootLayout] Authenticated user with role:", userRole);
   return (
     <Stack
       screenOptions={{
@@ -57,7 +59,17 @@ function RootLayoutContent() {
         contentStyle: { backgroundColor: theme.background },
       }}
     >
-      <Stack.Screen name="(tabs)" />
+      {userRole === "landlord" ? (
+        <>
+          {console.log("[RootLayout] Showing LANDLORD stack")}
+          <Stack.Screen name="(landlord)" />
+        </>
+      ) : (
+        <>
+          {console.log("[RootLayout] Showing STUDENT stack")}
+          <Stack.Screen name="(tabs)" />
+        </>
+      )}
       <Stack.Screen
         name="property-detail/[id]"
         options={{

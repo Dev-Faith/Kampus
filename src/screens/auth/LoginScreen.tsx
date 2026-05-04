@@ -2,9 +2,11 @@
  * Login Screen - Phone/Email and password authentication
  */
 
-import { useSendOTPMutation } from "@/api/auth.api";
+import { useLoginMutation, useSendOTPMutation } from "@/api/auth.api";
 import { useTheme } from "@/contexts/ThemeContext";
-import { useAppDispatch } from "@/store/hooks";
+import StorageService from "@/services/storage.service";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { loginSuccess } from "@/store/slices/authSlice";
 import { validateEmail, validatePhone } from "@/utils/validators";
 import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
@@ -30,6 +32,7 @@ interface LoginFormData {
 const LoginScreen: React.FC = () => {
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const userRole = useAppSelector((state): any => state.auth.userRole);
   const { theme } = useTheme();
   const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
 
@@ -42,7 +45,9 @@ const LoginScreen: React.FC = () => {
   });
 
   const [usePasswordless, setUsePasswordless] = useState(true);
-  const [sendOTP, { isLoading }] = useSendOTPMutation();
+  const [sendOTP, { isLoading: isSendingOTP }] = useSendOTPMutation();
+  const [login, { isLoading: isLoggingIn }] = useLoginMutation();
+  const isLoading = isSendingOTP || isLoggingIn;
 
   const onSubmit = async (data: LoginFormData) => {
     try {
@@ -75,8 +80,49 @@ const LoginScreen: React.FC = () => {
           params: { phone: data.emailOrPhone },
         });
       } else {
-        // Password-based login (standard) - placeholder
-        router.push("/(auth)/profile-setup");
+        // Password-based login
+        const result = await login({
+          emailOrPhone: data.emailOrPhone,
+          password: data.password || "",
+        }).unwrap();
+
+        console.log(
+          "[LoginScreen] Password login successful, userRole:",
+          userRole,
+        );
+
+        dispatch(
+          loginSuccess({
+            user: result.user,
+            accessToken: result.accessToken,
+            refreshToken: result.refreshToken,
+            userRole, // Include the selected role from Redux
+            loginMethod: "password", // Track that user logged in via password
+          }),
+        );
+
+        // Save auth data to storage
+        try {
+          console.log("[LoginScreen] Saving auth data to storage...");
+          await Promise.all([
+            StorageService.setAccessToken(result.accessToken),
+            StorageService.setRefreshToken(result.refreshToken),
+            StorageService.setUser(result.user),
+            userRole ? StorageService.setUserRole(userRole) : Promise.resolve(),
+          ]);
+          console.log("[LoginScreen] Auth data saved");
+        } catch (error) {
+          console.debug("Storage save error (continuing anyway):", error);
+        }
+
+        // Password login always goes to profile setup
+        if (userRole === "landlord") {
+          console.log("[LoginScreen] Routing to landlord-profile-setup");
+          router.push("/(auth)/landlord-profile-setup");
+        } else {
+          console.log("[LoginScreen] Routing to student profile-setup");
+          router.push("/(auth)/profile-setup");
+        }
       }
     } catch (error: any) {
       Toast.show({
@@ -91,10 +137,14 @@ const LoginScreen: React.FC = () => {
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       style={[styles.container, dynamicStyles.container]}
+      enabled={true}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
     >
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        scrollEnabled={true}
       >
         <View style={styles.headerContainer}>
           <Text style={[styles.title, dynamicStyles.title]}>Welcome Back</Text>
@@ -239,7 +289,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingHorizontal: 20,
     paddingTop: 80,
-    paddingBottom: 0,
+    paddingBottom: 20,
   },
   headerContainer: {
     marginBottom: 32,

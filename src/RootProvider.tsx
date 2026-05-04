@@ -4,7 +4,10 @@
 
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import StorageService from "@/services/storage.service";
-import { restoreSession } from "@/store/slices/authSlice";
+import {
+  restoreSession,
+  setOnboardingCompleted,
+} from "@/store/slices/authSlice";
 import { setDarkTheme } from "@/store/slices/uiSlice";
 import { store } from "@/store/store";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
@@ -65,15 +68,34 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
 
         const tokens = await StorageService.getTokens();
         const user = await StorageService.getUser();
+        const userRole = await StorageService.getUserRole();
+        const onboardingCompleted =
+          await StorageService.getOnboardingCompleted();
+
+        console.log(
+          "[RootProvider] Session restoration - userRole from storage:",
+          userRole,
+        );
 
         if (tokens.accessToken && user && tokens.refreshToken) {
+          console.log(
+            "[RootProvider] Restoring session with userRole:",
+            userRole,
+          );
           store.dispatch(
             restoreSession({
               user,
               accessToken: tokens.accessToken,
               refreshToken: tokens.refreshToken,
+              userRole,
+              onboardingCompleted,
             }),
           );
+        }
+
+        // Restore onboarding status even if user isn't logged in
+        if (onboardingCompleted) {
+          store.dispatch(setOnboardingCompleted(true));
         }
       } catch (error) {
         // AsyncStorage errors are expected on first app launch

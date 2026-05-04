@@ -3,6 +3,7 @@
  */
 
 import { useTheme } from "@/contexts/ThemeContext";
+import StorageService from "@/services/storage.service";
 import { useAppDispatch } from "@/store/hooks";
 import { setUserRole } from "@/store/slices/authSlice";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -22,11 +23,28 @@ const RoleSelectionScreen: React.FC = () => {
   const { theme } = useTheme();
   const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
 
-  const handleSelectRole = (role: "student" | "landlord") => {
+  const handleSelectRole = async (role: "student" | "landlord") => {
+    console.log("[RoleSelectionScreen] Selected role:", role);
+
     // Store selected role in Redux
     dispatch(setUserRole(role));
+    console.log("[RoleSelectionScreen] Dispatched setUserRole:", role);
+
+    // Save role to persistent storage
+    try {
+      await StorageService.setUserRole(role);
+      console.log("[RoleSelectionScreen] Saved role to storage:", role);
+    } catch (error) {
+      // AsyncStorage may not be fully initialized yet - that's ok
+      // We still have the role in Redux so the state is correct in memory
+      console.debug(
+        "Storage unavailable during role selection, continuing anyway",
+        error,
+      );
+    }
 
     // Navigate to login screen
+    console.log("[RoleSelectionScreen] Navigating to login with role:", role);
     router.push("/(auth)/login");
   };
 

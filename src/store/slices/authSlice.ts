@@ -2,7 +2,7 @@
  * Authentication Redux slice
  */
 
-import type { AuthState, Student } from "@/types";
+import type { AuthState, AuthUser, Student } from "@/types";
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 
 const initialState: AuthState = {
@@ -13,6 +13,8 @@ const initialState: AuthState = {
   isAuthenticated: false,
   isLoading: false,
   error: null,
+  onboardingCompleted: false,
+  loginMethod: null, // Track login method: "otp" or "password"
 };
 
 export const authSlice = createSlice({
@@ -28,9 +30,11 @@ export const authSlice = createSlice({
     loginSuccess: (
       state,
       action: PayloadAction<{
-        user: Student;
+        user: AuthUser | Student;
         accessToken: string;
         refreshToken: string;
+        userRole?: "student" | "landlord";
+        loginMethod?: "otp" | "password";
       }>,
     ) => {
       state.user = action.payload.user;
@@ -39,6 +43,14 @@ export const authSlice = createSlice({
       state.isAuthenticated = true;
       state.isLoading = false;
       state.error = null;
+      // Preserve userRole if provided, otherwise keep existing role
+      if (action.payload.userRole) {
+        state.userRole = action.payload.userRole;
+      }
+      // Set loginMethod if provided
+      if (action.payload.loginMethod) {
+        state.loginMethod = action.payload.loginMethod;
+      }
     },
     loginFailure: (state, action: PayloadAction<string>) => {
       state.error = action.payload;
@@ -50,11 +62,14 @@ export const authSlice = createSlice({
     setRefreshToken: (state, action: PayloadAction<string>) => {
       state.refreshToken = action.payload;
     },
-    setUser: (state, action: PayloadAction<Student>) => {
+    setUser: (state, action: PayloadAction<AuthUser | Student>) => {
       state.user = action.payload;
     },
     setUserRole: (state, action: PayloadAction<"student" | "landlord">) => {
       state.userRole = action.payload;
+    },
+    setOnboardingCompleted: (state, action: PayloadAction<boolean>) => {
+      state.onboardingCompleted = action.payload;
     },
     logout: (state) => {
       state.user = null;
@@ -64,13 +79,18 @@ export const authSlice = createSlice({
       state.isAuthenticated = false;
       state.error = null;
       state.isLoading = false;
+      state.onboardingCompleted = false;
+      state.loginMethod = null;
     },
     restoreSession: (
       state,
       action: PayloadAction<{
-        user: Student;
+        user: AuthUser | Student;
         accessToken: string;
         refreshToken: string;
+        userRole?: "student" | "landlord" | null;
+        onboardingCompleted?: boolean;
+        loginMethod?: "otp" | "password" | null;
       }>,
     ) => {
       state.user = action.payload.user;
@@ -78,6 +98,16 @@ export const authSlice = createSlice({
       state.refreshToken = action.payload.refreshToken;
       state.isAuthenticated = true;
       state.isLoading = false;
+      // Restore userRole - use the provided value even if it's null
+      if (action.payload.userRole !== undefined) {
+        state.userRole = action.payload.userRole;
+      }
+      if (action.payload.onboardingCompleted !== undefined) {
+        state.onboardingCompleted = action.payload.onboardingCompleted;
+      }
+      if (action.payload.loginMethod !== undefined) {
+        state.loginMethod = action.payload.loginMethod;
+      }
     },
     clearError: (state) => {
       state.error = null;
@@ -94,6 +124,7 @@ export const {
   setRefreshToken,
   setUser,
   setUserRole,
+  setOnboardingCompleted,
   logout,
   restoreSession,
   clearError,

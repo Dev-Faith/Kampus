@@ -1,5 +1,6 @@
 import { useGetSavedLodgesQuery } from "@/api/lodges.api";
 import { useTheme } from "@/contexts/ThemeContext";
+import StorageService from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { logout } from "@/store/slices/authSlice";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -70,6 +71,7 @@ export default function Profile() {
           setIsLoggingOut(true);
           try {
             dispatch(logout());
+            await StorageService.clearAuthData();
             // Router will handle navigation based on auth state
           } catch (error) {
             Alert.alert("Error", "Failed to logout. Please try again.");
@@ -523,7 +525,7 @@ const styles = StyleSheet.create({
   },
   section: {
     marginBottom: 24,
-    paddingBottom: 16
+    paddingBottom: 16,
   },
   sectionHeader: {
     flexDirection: "row",

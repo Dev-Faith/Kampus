@@ -25,6 +25,7 @@
 
 import {
   MOCK_BOOKINGS_PAGINATED,
+  MOCK_LANDLORD,
   MOCK_LODGES_PAGINATED,
   MOCK_OTP_RESPONSE,
   MOCK_STUDENT,
@@ -114,6 +115,41 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
     };
   }
 
+  if (url.includes("/auth/login") && method === "POST") {
+    // Password-based login
+    // Mock: accept any email/phone with non-empty password
+    const { emailOrPhone, password } = body;
+    if (!emailOrPhone || !password) {
+      return {
+        status: 400,
+        ok: false,
+        body: { error: "Email/phone and password are required" },
+      };
+    }
+
+    // Return a student with fullName empty to trigger profile setup
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        accessToken: "mock_access_token_pwd_" + Date.now(),
+        refreshToken: "mock_refresh_token_pwd_" + Date.now(),
+        user: {
+          id: "user_pwd_" + Date.now(),
+          phone: emailOrPhone.includes("@") ? "+2348123456789" : emailOrPhone,
+          email: emailOrPhone.includes("@")
+            ? emailOrPhone
+            : "user@university.edu.ng",
+          fullName: "", // Empty - profile setup will fill this
+          profilePicture: "",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          // Intentionally not including student-specific fields
+        },
+      },
+    };
+  }
+
   if (url.includes("/auth/verify-otp") && method === "POST") {
     return {
       status: 200,
@@ -144,6 +180,160 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
       status: 200,
       ok: true,
       body: {},
+    };
+  }
+
+  // ==================== LANDLORD ENDPOINTS ====================
+  if (url.includes("/landlords/profile") && method === "POST") {
+    // Mock landlord profile completion
+    const updatedLandlord = {
+      id: "landlord_" + Date.now(),
+      phone: "+2348123456789",
+      email: "landlord@example.com",
+      fullName: body?.fullName || "John Doe",
+      businessName: body?.businessName || "",
+      businessRegistration: body?.businessRegistration || "",
+      bankName: body?.bankName || "Zenith Bank",
+      bankAccountName: body?.bankAccountName || "John Doe",
+      bankAccountNumber: body?.bankAccountNumber || "1234567890",
+      bvn: body?.bvn || "12345678901",
+      profilePicture: body?.profilePicture || "",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    return {
+      status: 200,
+      ok: true,
+      body: updatedLandlord,
+    };
+  }
+
+  if (url.includes("/landlords/profile") && method === "GET") {
+    // Mock get landlord profile
+    return {
+      status: 200,
+      ok: true,
+      body: MOCK_LANDLORD,
+    };
+  }
+
+  // ==================== LANDLORD BOOKINGS ENDPOINTS ====================
+  if (
+    url.includes("/landlords/bookings") &&
+    !url.includes("/confirm") &&
+    !url.includes("/reject") &&
+    method === "GET"
+  ) {
+    // Mock get landlord bookings by status
+    // Extract status from query params
+    const statusMatch = url.match(/[?&]status=([^&]+)/);
+    const status = statusMatch ? statusMatch[1] : "pending";
+
+    // Mock landlord booking data
+    const mockLandlordBookings = [
+      {
+        id: "booking_L001",
+        lodgeId: "lodge_001",
+        tenantId: "student_001",
+        tenantName: "Ahmed Hassan",
+        tenantEmail: "ahmed@university.edu.ng",
+        tenantPhone: "+2348012345678",
+        moveInDate: new Date(
+          Date.now() + 7 * 24 * 60 * 60 * 1000,
+        ).toISOString(),
+        specialRequests: "Please provide extra bedding",
+        estimatedRent: 150000,
+        serviceFee: 25000,
+        totalPrice: 175000,
+        status: "pending",
+        createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+      },
+      {
+        id: "booking_L002",
+        lodgeId: "lodge_002",
+        tenantId: "student_002",
+        tenantName: "Chioma Okafor",
+        tenantEmail: "chioma@university.edu.ng",
+        tenantPhone: "+2348123456789",
+        moveInDate: new Date(
+          Date.now() + 14 * 24 * 60 * 60 * 1000,
+        ).toISOString(),
+        specialRequests: undefined,
+        estimatedRent: 120000,
+        serviceFee: 20000,
+        totalPrice: 140000,
+        status: "confirmed",
+        createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
+      },
+      {
+        id: "booking_L003",
+        lodgeId: "lodge_003",
+        tenantId: "student_003",
+        tenantName: "Oluwaseun Adebayo",
+        tenantEmail: "oluwaseun@university.edu.ng",
+        tenantPhone: "+2349087654321",
+        moveInDate: new Date(
+          Date.now() - 30 * 24 * 60 * 60 * 1000,
+        ).toISOString(),
+        specialRequests: "Needs parking space",
+        estimatedRent: 180000,
+        serviceFee: 30000,
+        totalPrice: 210000,
+        status: "rejected",
+        createdAt: new Date(
+          Date.now() - 10 * 24 * 60 * 60 * 1000,
+        ).toISOString(),
+      },
+    ];
+
+    // Filter by status
+    const filteredBookings = mockLandlordBookings.filter(
+      (booking) => booking.status === status,
+    );
+
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        items: filteredBookings,
+        total: filteredBookings.length,
+        pendingCount: mockLandlordBookings.filter((b) => b.status === "pending")
+          .length,
+      },
+    };
+  }
+
+  if (
+    url.includes("/landlords/bookings") &&
+    url.includes("/confirm") &&
+    method === "POST"
+  ) {
+    // Mock confirm booking
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        id: "booking_L001",
+        status: "confirmed",
+        message: "Booking confirmed successfully",
+      },
+    };
+  }
+
+  if (
+    url.includes("/landlords/bookings") &&
+    url.includes("/reject") &&
+    method === "POST"
+  ) {
+    // Mock reject booking
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        id: "booking_L001",
+        status: "rejected",
+        message: "Booking rejected successfully",
+      },
     };
   }
 
@@ -289,11 +479,14 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
     let bookings = mockBookings;
 
     // Filter by status if provided in query params
-    if (url.includes("status=active")) {
+    const statusMatch = url.match(/[?&]status=([^&]+)/);
+    const statusParam = statusMatch ? decodeURIComponent(statusMatch[1]) : null;
+
+    if (statusParam === "active") {
       bookings = bookings.filter(
         (b) => b.status === "pending" || b.status === "active",
       );
-    } else if (url.includes("status=past")) {
+    } else if (statusParam === "past") {
       bookings = bookings.filter(
         (b) => b.status === "completed" || b.status === "cancelled",
       );

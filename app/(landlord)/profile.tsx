@@ -1,0 +1,649 @@
+import {
+  useGetLandlordProfileQuery,
+  useUpdateProfileMutation,
+} from "@/api/landlords.api";
+import { useTheme } from "@/contexts/ThemeContext";
+import StorageService from "@/services/storage.service";
+import { useAppDispatch } from "@/store/hooks";
+import { logout } from "@/store/slices/authSlice";
+import { MaterialIcons } from "@expo/vector-icons";
+import { Image } from "expo-image";
+import { useRouter } from "expo-router";
+import {
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+export default function LandlordProfileScreen() {
+  const { theme } = useTheme();
+  const router = useRouter();
+  const dispatch = useAppDispatch();
+
+  const { data: profile, isLoading, error } = useGetLandlordProfileQuery();
+  const [updateProfile] = useUpdateProfileMutation();
+
+  const dynamicStyles = {
+    container: { backgroundColor: theme.background },
+    headerText: { color: theme.text },
+    subtitleText: { color: theme.textSecondary },
+    card: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+    infoValue: { color: theme.text },
+  };
+
+  const handleLogout = async () => {
+    Alert.alert("Logout", "Are you sure you want to logout?", [
+      { text: "Cancel", onPress: () => {}, style: "cancel" },
+      {
+        text: "Logout",
+        onPress: async () => {
+          dispatch(logout());
+          await StorageService.clearAuthData();
+          router.replace("/(auth)/splash");
+        },
+        style: "destructive",
+      },
+    ]);
+  };
+
+  const getKycStatusColor = (status: string) => {
+    switch (status) {
+      case "approved":
+        return "#4CAF50";
+      case "rejected":
+        return "#F44336";
+      case "pending":
+        return "#FF9800";
+      default:
+        return theme.textSecondary;
+    }
+  };
+
+  const getKycStatusIcon = (status: string) => {
+    switch (status) {
+      case "approved":
+        return "check-circle";
+      case "rejected":
+        return "cancel";
+      case "pending":
+        return "schedule";
+      default:
+        return "help";
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <SafeAreaView style={[styles.container, dynamicStyles.container]}>
+        <View style={styles.centerContainer}>
+          <ActivityIndicator size="large" color={theme.primary} />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (error || !profile) {
+    console.error("[LandlordProfile] Error loading profile:", error);
+    return (
+      <SafeAreaView style={[styles.container, dynamicStyles.container]}>
+        <View style={styles.centerContainer}>
+          <Text style={[styles.sectionTitle, dynamicStyles.headerText]}>
+            Unable to load profile
+          </Text>
+          <Text
+            style={[
+              styles.infoLabel,
+              dynamicStyles.subtitleText,
+              { marginTop: 16, textAlign: "center" },
+            ]}
+          >
+            {(error as any)?.status === "FETCH_ERROR"
+              ? "Please check your internet connection"
+              : "Please try again later"}
+          </Text>
+          <TouchableOpacity
+            style={[styles.settingItem, dynamicStyles.card, { marginTop: 24 }]}
+            onPress={() => router.replace("/(landlord)/dashboard")}
+            activeOpacity={0.7}
+          >
+            <Text
+              style={{
+                color: theme.primary,
+                fontFamily: "Atkinson-Bold",
+                textAlign: "center",
+                flex: 1,
+              }}
+            >
+              Go Back to Dashboard
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={[styles.container, dynamicStyles.container]}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        {/* Profile Header */}
+        <View style={[styles.profileHeader, dynamicStyles.card]}>
+          <View style={styles.avatarContainer}>
+            {profile?.profilePicture ? (
+              <Image
+                source={profile.profilePicture}
+                style={styles.avatar}
+                contentFit="cover"
+              />
+            ) : (
+              <View style={[styles.avatar, { backgroundColor: theme.surface }]}>
+                <MaterialIcons
+                  name="person"
+                  size={48}
+                  color={theme.textSecondary}
+                />
+              </View>
+            )}
+            {profile?.isVerified && (
+              <View style={styles.verifiedBadge}>
+                <MaterialIcons name="verified" size={20} color="#fff" />
+              </View>
+            )}
+          </View>
+          <View style={styles.profileInfo}>
+            <Text style={[styles.profileName, dynamicStyles.headerText]}>
+              {profile?.fullName}
+            </Text>
+            <View style={styles.verificationRow}>
+              <MaterialIcons
+                name={profile?.isVerified ? "check-circle" : "circle"}
+                size={14}
+                color={profile?.isVerified ? "#4CAF50" : theme.textSecondary}
+              />
+              <Text
+                style={[styles.verificationText, dynamicStyles.subtitleText]}
+              >
+                {profile?.isVerified ? "Verified" : "Not Verified"}
+              </Text>
+            </View>
+            {profile?.rating && (
+              <View style={styles.ratingRow}>
+                <MaterialIcons name="star" size={14} color="#FFB800" />
+                <Text style={[styles.ratingText, dynamicStyles.subtitleText]}>
+                  {profile.rating} ({profile.reviewCount} reviews)
+                </Text>
+              </View>
+            )}
+          </View>
+        </View>
+
+        {/* Personal Information */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, dynamicStyles.headerText]}>
+            Personal Information
+          </Text>
+          <View style={[styles.infoCard, dynamicStyles.card]}>
+            <View style={styles.infoRow}>
+              <View style={styles.infoIconContainer}>
+                <MaterialIcons name="email" size={20} color={theme.primary} />
+              </View>
+              <View style={styles.infoContent}>
+                <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
+                  Email
+                </Text>
+                <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
+                  {profile?.email}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.infoRow}>
+              <View style={styles.infoIconContainer}>
+                <MaterialIcons name="phone" size={20} color={theme.primary} />
+              </View>
+              <View style={styles.infoContent}>
+                <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
+                  Phone
+                </Text>
+                <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
+                  {profile?.phone}
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        {/* Bank Information */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, dynamicStyles.headerText]}>
+              Bank Details
+            </Text>
+            <TouchableOpacity activeOpacity={0.7}>
+              <MaterialIcons name="edit" size={20} color={theme.primary} />
+            </TouchableOpacity>
+          </View>
+          <View style={[styles.infoCard, dynamicStyles.card]}>
+            {profile?.bankName ? (
+              <>
+                <View style={styles.infoRow}>
+                  <View style={styles.infoIconContainer}>
+                    <MaterialIcons
+                      name="account-balance"
+                      size={20}
+                      color={theme.primary}
+                    />
+                  </View>
+                  <View style={styles.infoContent}>
+                    <Text
+                      style={[styles.infoLabel, dynamicStyles.subtitleText]}
+                    >
+                      Bank Name
+                    </Text>
+                    <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
+                      {profile.bankName}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.divider} />
+
+                <View style={styles.infoRow}>
+                  <View style={styles.infoIconContainer}>
+                    <MaterialIcons
+                      name="credit-card"
+                      size={20}
+                      color={theme.primary}
+                    />
+                  </View>
+                  <View style={styles.infoContent}>
+                    <Text
+                      style={[styles.infoLabel, dynamicStyles.subtitleText]}
+                    >
+                      Account Name
+                    </Text>
+                    <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
+                      {profile.bankAccountName}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.divider} />
+
+                <View style={styles.infoRow}>
+                  <View style={styles.infoIconContainer}>
+                    <MaterialIcons
+                      name="numbers"
+                      size={20}
+                      color={theme.primary}
+                    />
+                  </View>
+                  <View style={styles.infoContent}>
+                    <Text
+                      style={[styles.infoLabel, dynamicStyles.subtitleText]}
+                    >
+                      Account Number
+                    </Text>
+                    <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
+                      {profile.bankAccountNumber}
+                    </Text>
+                  </View>
+                </View>
+              </>
+            ) : (
+              <View style={styles.emptyBankState}>
+                <MaterialIcons
+                  name="account-balance"
+                  size={32}
+                  color={theme.textSecondary}
+                />
+                <Text
+                  style={[styles.emptyStateText, dynamicStyles.subtitleText]}
+                >
+                  No bank details added
+                </Text>
+                <TouchableOpacity style={{ marginTop: 12 }} activeOpacity={0.7}>
+                  <Text
+                    style={{
+                      color: theme.primary,
+                      fontFamily: "Atkinson-Bold",
+                    }}
+                  >
+                    Add Bank Details
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        </View>
+
+        {/* KYC Status */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, dynamicStyles.headerText]}>
+            Verification Status
+          </Text>
+          <View style={[styles.kycCard, dynamicStyles.card]}>
+            <View style={styles.kycContent}>
+              <View
+                style={[
+                  styles.kycIconContainer,
+                  {
+                    backgroundColor:
+                      getKycStatusColor(profile?.kycStatus || "") + "20",
+                  },
+                ]}
+              >
+                <MaterialIcons
+                  name={getKycStatusIcon(profile?.kycStatus || "")}
+                  size={24}
+                  color={getKycStatusColor(profile?.kycStatus || "")}
+                />
+              </View>
+              <View style={styles.kycTextContent}>
+                <Text style={[styles.kycLabel, dynamicStyles.subtitleText]}>
+                  KYC Status
+                </Text>
+                <Text
+                  style={[
+                    styles.kycStatus,
+                    { color: getKycStatusColor(profile?.kycStatus || "") },
+                  ]}
+                >
+                  {profile?.kycStatus
+                    ? profile.kycStatus.charAt(0).toUpperCase() +
+                      profile.kycStatus.slice(1)
+                    : "Pending"}
+                </Text>
+              </View>
+            </View>
+            {profile?.kycStatus === "pending" && (
+              <TouchableOpacity activeOpacity={0.7} style={{ marginTop: 12 }}>
+                <Text
+                  style={{ color: theme.primary, fontFamily: "Atkinson-Bold" }}
+                >
+                  Complete KYC →
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+
+        {/* Settings */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, dynamicStyles.headerText]}>
+            Settings
+          </Text>
+          <TouchableOpacity
+            style={[styles.settingItem, dynamicStyles.card]}
+            activeOpacity={0.7}
+          >
+            <MaterialIcons
+              name="notifications"
+              size={20}
+              color={theme.primary}
+            />
+            <Text style={[styles.settingLabel, dynamicStyles.headerText]}>
+              Notifications
+            </Text>
+            <MaterialIcons
+              name="chevron-right"
+              size={20}
+              color={theme.textSecondary}
+            />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.settingItem, dynamicStyles.card]}
+            activeOpacity={0.7}
+          >
+            <MaterialIcons name="security" size={20} color={theme.primary} />
+            <Text style={[styles.settingLabel, dynamicStyles.headerText]}>
+              Security & Privacy
+            </Text>
+            <MaterialIcons
+              name="chevron-right"
+              size={20}
+              color={theme.textSecondary}
+            />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.settingItem, dynamicStyles.card]}
+            activeOpacity={0.7}
+          >
+            <MaterialIcons name="help" size={20} color={theme.primary} />
+            <Text style={[styles.settingLabel, dynamicStyles.headerText]}>
+              Help & Support
+            </Text>
+            <MaterialIcons
+              name="chevron-right"
+              size={20}
+              color={theme.textSecondary}
+            />
+          </TouchableOpacity>
+        </View>
+
+        {/* Logout Button */}
+        <TouchableOpacity
+          style={styles.logoutButton}
+          onPress={handleLogout}
+          activeOpacity={0.8}
+        >
+          <MaterialIcons name="logout" size={20} color="#F44336" />
+          <Text style={styles.logoutButtonText}>Logout</Text>
+        </TouchableOpacity>
+
+        <View style={styles.spacer} />
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 16,
+    paddingBottom: 40,
+  },
+  centerContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  profileHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 24,
+    borderWidth: 1,
+    gap: 16,
+  },
+  avatarContainer: {
+    position: "relative",
+  },
+  avatar: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  verifiedBadge: {
+    position: "absolute",
+    bottom: 0,
+    right: 0,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "#4CAF50",
+    justifyContent: "center",
+    alignItems: "center",
+    borderWidth: 2,
+    borderColor: "#fff",
+  },
+  profileInfo: {
+    flex: 1,
+  },
+  profileName: {
+    fontSize: 18,
+    fontFamily: "Atkinson-Bold",
+    marginBottom: 8,
+  },
+  verificationRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginBottom: 6,
+  },
+  verificationText: {
+    fontSize: 12,
+    fontFamily: "Atkinson-Regular",
+  },
+  ratingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  ratingText: {
+    fontSize: 12,
+    fontFamily: "Atkinson-Regular",
+  },
+  section: {
+      marginBottom: 24,
+      marginTop: 16,
+      display: "flex",
+      gap: "16"
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  sectionTitle: {
+    fontSize: 16,
+    fontFamily: "Atkinson-Bold",
+  },
+  infoCard: {
+    borderRadius: 12,
+    overflow: "hidden",
+    borderWidth: 1,
+  },
+  infoRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 12,
+    gap: 12,
+  },
+  infoIconContainer: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  infoContent: {
+    flex: 1,
+  },
+  infoLabel: {
+    fontSize: 12,
+    fontFamily: "Atkinson-Regular",
+    marginBottom: 4,
+  },
+  infoValue: {
+    fontSize: 14,
+    fontFamily: "Atkinson-Regular",
+  },
+  divider: {
+    height: 1,
+    backgroundColor: "#E0E0E0",
+  },
+  emptyBankState: {
+    alignItems: "center",
+    paddingVertical: 32,
+  },
+  emptyStateText: {
+    fontSize: 14,
+    fontFamily: "Atkinson-Regular",
+    marginTop: 8,
+  },
+  kycCard: {
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  kycContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  kycIconContainer: {
+    width: 50,
+    height: 50,
+    borderRadius: 12,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  kycTextContent: {
+    flex: 1,
+  },
+  kycLabel: {
+    fontSize: 12,
+    fontFamily: "Atkinson-Regular",
+    marginBottom: 4,
+  },
+  kycStatus: {
+    fontSize: 16,
+    fontFamily: "Atkinson-Bold",
+  },
+  settingItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 8,
+    borderWidth: 1,
+    gap: 12,
+  },
+  settingLabel: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: "Atkinson-Regular",
+  },
+  logoutButton: {
+    flexDirection: "row",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderRadius: 12,
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderColor: "#F44336",
+    backgroundColor: "rgba(244, 67, 54, 0.1)",
+    marginBottom: 24,
+  },
+  logoutButtonText: {
+    fontSize: 14,
+    fontFamily: "Atkinson-Bold",
+    color: "#F44336",
+  },
+  spacer: {
+    height: 40,
+  },
+});
