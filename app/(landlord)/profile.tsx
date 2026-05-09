@@ -28,6 +28,25 @@ export default function LandlordProfileScreen() {
   const { data: profile, isLoading, error } = useGetLandlordProfileQuery();
   const [updateProfile] = useUpdateProfileMutation();
 
+  const displayValue = (value?: string | null) => {
+    const trimmed = value?.trim();
+    return trimmed ? trimmed : "Yet to be filled";
+  };
+
+  const fullName = displayValue(profile?.fullName);
+  const email = displayValue(profile?.email);
+  const phone = displayValue(profile?.phone);
+  const bankName = displayValue(profile?.bankName);
+  const bankAccountName = displayValue(profile?.bankAccountName);
+  const bankAccountNumber = displayValue(profile?.bankAccountNumber);
+  const bvn = displayValue(profile?.bvn);
+  const isProfileComplete =
+    fullName !== "Yet to be filled" &&
+    bankName !== "Yet to be filled" &&
+    bankAccountName !== "Yet to be filled" &&
+    bankAccountNumber !== "Yet to be filled" &&
+    bvn !== "Yet to be filled";
+
   const dynamicStyles = {
     container: { backgroundColor: theme.background },
     headerText: { color: theme.text },
@@ -136,6 +155,36 @@ export default function LandlordProfileScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
+        <View
+          style={[
+            styles.profileStatusBanner,
+            isProfileComplete
+              ? styles.profileStatusBannerComplete
+              : styles.profileStatusBannerIncomplete,
+          ]}
+        >
+          <MaterialIcons
+            name={isProfileComplete ? "check-circle" : "warning"}
+            size={22}
+            color={isProfileComplete ? "#4CAF50" : "#FF9800"}
+          />
+          <View style={styles.profileStatusText}>
+            <Text style={[styles.profileStatusTitle, dynamicStyles.headerText]}>
+              {isProfileComplete ? "Profile complete" : "Profile incomplete"}
+            </Text>
+            <Text
+              style={[
+                styles.profileStatusDescription,
+                dynamicStyles.subtitleText,
+              ]}
+            >
+              {isProfileComplete
+                ? "All required landlord fields are filled."
+                : "Missing required fields are shown as placeholders below."}
+            </Text>
+          </View>
+        </View>
+
         {/* Profile Header */}
         <View style={[styles.profileHeader, dynamicStyles.card]}>
           <View style={styles.avatarContainer}>
@@ -162,7 +211,7 @@ export default function LandlordProfileScreen() {
           </View>
           <View style={styles.profileInfo}>
             <Text style={[styles.profileName, dynamicStyles.headerText]}>
-              {profile?.fullName}
+              {fullName}
             </Text>
             <View style={styles.verificationRow}>
               <MaterialIcons
@@ -202,7 +251,7 @@ export default function LandlordProfileScreen() {
                   Email
                 </Text>
                 <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
-                  {profile?.email}
+                  {email}
                 </Text>
               </View>
             </View>
@@ -218,7 +267,7 @@ export default function LandlordProfileScreen() {
                   Phone
                 </Text>
                 <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
-                  {profile?.phone}
+                  {phone}
                 </Text>
               </View>
             </View>
@@ -236,96 +285,79 @@ export default function LandlordProfileScreen() {
             </TouchableOpacity>
           </View>
           <View style={[styles.infoCard, dynamicStyles.card]}>
-            {profile?.bankName ? (
-              <>
-                <View style={styles.infoRow}>
-                  <View style={styles.infoIconContainer}>
-                    <MaterialIcons
-                      name="account-balance"
-                      size={20}
-                      color={theme.primary}
-                    />
-                  </View>
-                  <View style={styles.infoContent}>
-                    <Text
-                      style={[styles.infoLabel, dynamicStyles.subtitleText]}
-                    >
-                      Bank Name
-                    </Text>
-                    <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
-                      {profile.bankName}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.divider} />
-
-                <View style={styles.infoRow}>
-                  <View style={styles.infoIconContainer}>
-                    <MaterialIcons
-                      name="credit-card"
-                      size={20}
-                      color={theme.primary}
-                    />
-                  </View>
-                  <View style={styles.infoContent}>
-                    <Text
-                      style={[styles.infoLabel, dynamicStyles.subtitleText]}
-                    >
-                      Account Name
-                    </Text>
-                    <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
-                      {profile.bankAccountName}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.divider} />
-
-                <View style={styles.infoRow}>
-                  <View style={styles.infoIconContainer}>
-                    <MaterialIcons
-                      name="numbers"
-                      size={20}
-                      color={theme.primary}
-                    />
-                  </View>
-                  <View style={styles.infoContent}>
-                    <Text
-                      style={[styles.infoLabel, dynamicStyles.subtitleText]}
-                    >
-                      Account Number
-                    </Text>
-                    <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
-                      {profile.bankAccountNumber}
-                    </Text>
-                  </View>
-                </View>
-              </>
-            ) : (
-              <View style={styles.emptyBankState}>
+            <View style={styles.infoRow}>
+              <View style={styles.infoIconContainer}>
                 <MaterialIcons
                   name="account-balance"
-                  size={32}
-                  color={theme.textSecondary}
+                  size={20}
+                  color={theme.primary}
                 />
-                <Text
-                  style={[styles.emptyStateText, dynamicStyles.subtitleText]}
-                >
-                  No bank details added
-                </Text>
-                <TouchableOpacity style={{ marginTop: 12 }} activeOpacity={0.7}>
-                  <Text
-                    style={{
-                      color: theme.primary,
-                      fontFamily: "Atkinson-Bold",
-                    }}
-                  >
-                    Add Bank Details
-                  </Text>
-                </TouchableOpacity>
               </View>
-            )}
+              <View style={styles.infoContent}>
+                <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
+                  Bank Name
+                </Text>
+                <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
+                  {bankName}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.infoRow}>
+              <View style={styles.infoIconContainer}>
+                <MaterialIcons
+                  name="credit-card"
+                  size={20}
+                  color={theme.primary}
+                />
+              </View>
+              <View style={styles.infoContent}>
+                <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
+                  Account Name
+                </Text>
+                <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
+                  {bankAccountName}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.infoRow}>
+              <View style={styles.infoIconContainer}>
+                <MaterialIcons name="numbers" size={20} color={theme.primary} />
+              </View>
+              <View style={styles.infoContent}>
+                <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
+                  Account Number
+                </Text>
+                <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
+                  {bankAccountNumber}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.infoRow}>
+              <View style={styles.infoIconContainer}>
+                <MaterialIcons
+                  name="verified-user"
+                  size={20}
+                  color={theme.primary}
+                />
+              </View>
+              <View style={styles.infoContent}>
+                <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
+                  BVN
+                </Text>
+                <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
+                  {bvn}
+                </Text>
+              </View>
+            </View>
           </View>
         </View>
 
@@ -473,6 +505,36 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     gap: 16,
   },
+  profileStatusBanner: {
+    marginBottom: 16,
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  profileStatusBannerComplete: {
+    backgroundColor: "rgba(76, 175, 80, 0.12)",
+    borderColor: "rgba(76, 175, 80, 0.24)",
+  },
+  profileStatusBannerIncomplete: {
+    backgroundColor: "rgba(255, 152, 0, 0.12)",
+    borderColor: "rgba(255, 152, 0, 0.24)",
+  },
+  profileStatusText: {
+    flex: 1,
+  },
+  profileStatusTitle: {
+    fontSize: 15,
+    fontFamily: "Atkinson-Bold",
+    marginBottom: 4,
+  },
+  profileStatusDescription: {
+    fontSize: 13,
+    fontFamily: "Atkinson-Regular",
+    lineHeight: 18,
+  },
   avatarContainer: {
     position: "relative",
   },
@@ -524,10 +586,10 @@ const styles = StyleSheet.create({
     fontFamily: "Atkinson-Regular",
   },
   section: {
-      marginBottom: 24,
-      marginTop: 16,
-      display: "flex",
-      gap: "16"
+    marginBottom: 24,
+    marginTop: 16,
+    display: "flex",
+    gap: "16",
   },
   sectionHeader: {
     flexDirection: "row",

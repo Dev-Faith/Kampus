@@ -2,8 +2,17 @@
  * OTP Verification Screen - Verify phone number with OTP
  */
 
-import { useSendOTPMutation, useVerifyOTPMutation } from "@/api/auth.api";
+import {
+  useLazyGetCurrentUserQuery,
+  useSendOTPMutation,
+  useVerifyOTPMutation,
+} from "@/api/auth.api";
 import { useTheme } from "@/contexts/ThemeContext";
+import {
+  getAuthAccessTokenCache,
+  setAuthTokenCache,
+} from "@/services/authTokenCache";
+import BiometricService from "@/services/biometric.service";
 import StorageService from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { loginSuccess } from "@/store/slices/authSlice";
@@ -22,11 +31,32 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
 
 interface OTPFormData {
   code: string;
 }
+
+const isProfileComplete = (user: any, role: string | null): boolean => {
+  const explicitStatus = String(user?.profileStatus ?? "").toLowerCase();
+  if (explicitStatus === "completed") return true;
+  if (explicitStatus === "uncompleted") return false;
+
+  if (!user) return false;
+
+  if (role === "landlord") {
+    return Boolean(
+      user.fullName &&
+      user.bankName &&
+      user.bankAccountName &&
+      user.bankAccountNumber &&
+      user.bvn,
+    );
+  }
+
+  return Boolean(user.fullName && user.matricNumber && user.department);
+};
 
 const OTPVerificationScreen: React.FC = () => {
   const router = useRouter();
@@ -47,6 +77,7 @@ const OTPVerificationScreen: React.FC = () => {
   const [canResend, setCanResend] = useState(false);
   const [verifyOTP, { isLoading: isVerifying }] = useVerifyOTPMutation();
   const [sendOTP, { isLoading: isSending }] = useSendOTPMutation();
+  const [fetchCurrentUser] = useLazyGetCurrentUserQuery();
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -73,30 +104,54 @@ const OTPVerificationScreen: React.FC = () => {
         userRole,
       );
 
-      const result = await verifyOTP({
-        phone,
-        code: data.code,
-      }).unwrap();
+      const result = await verifyOTP({ phone, code: data.code }).unwrap();
 
-      console.log("[OTPVerificationScreen] OTP verified, userRole:", userRole);
+      // Normalize server envelope: some responses are { data: { data: { ... } } }
+      const normalize = (res: any) => {
+        if (!res) return res;
+        if (res.accessToken || res.refreshToken || res.user) return res;
+        if (res.data) {
+          if (res.data.accessToken || res.data.refreshToken || res.data.user)
+            return res.data;
+          if (res.data.data) return res.data.data;
+        }
+        return res;
+      };
+
+      const payload = normalize(result);
+
+      const accessToken = payload?.accessToken ?? null;
+      const refreshToken = payload?.refreshToken ?? null;
+      const user = payload?.user ?? payload?.user ?? null;
+
+      console.log(
+        "[OTPVerificationScreen] OTP verified, normalized payload:",
+        payload,
+        "userRole:",
+        userRole,
+      );
 
       dispatch(
         loginSuccess({
-          user: result.user,
-          accessToken: result.accessToken,
-          refreshToken: result.refreshToken,
-          userRole, // Include the selected role in the login action
-          loginMethod: "otp", // Track that user logged in via OTP
+          user,
+          accessToken: accessToken || "",
+          refreshToken: refreshToken || "",
+          userRole,
+          profileCompleted: isProfileComplete(user, userRole),
+          loginMethod: "otp",
         }),
       );
+
+      setAuthTokenCache({ accessToken, refreshToken });
 
       // Save all auth data to storage before navigating
       try {
         console.log("[OTPVerificationScreen] Saving auth data to storage...");
         await Promise.all([
-          StorageService.setAccessToken(result.accessToken),
-          StorageService.setRefreshToken(result.refreshToken),
-          StorageService.setUser(result.user),
+          StorageService.setAccessToken(accessToken || ""),
+          StorageService.setRefreshToken(refreshToken || ""),
+          StorageService.setUser(user || {}),
+          StorageService.setProfileCompleted(isProfileComplete(user, userRole)),
           // Also save the userRole so it persists across app restarts
           userRole ? StorageService.setUserRole(userRole) : Promise.resolve(),
         ]);
@@ -104,6 +159,21 @@ const OTPVerificationScreen: React.FC = () => {
           "[OTPVerificationScreen] Auth data saved, userRole:",
           userRole,
         );
+        // Debug: verify tokens are present in memory and storage after save
+        try {
+          const cacheToken = getAuthAccessTokenCache();
+          const storedToken = await StorageService.getAccessToken();
+          console.log("[OTPVerificationScreen] Post-save tokens:", {
+            resultAccessToken: result.accessToken,
+            cacheToken,
+            storedToken,
+          });
+        } catch (dbgErr) {
+          console.warn(
+            "[OTPVerificationScreen] Post-save token readback failed:",
+            dbgErr,
+          );
+        }
       } catch (error) {
         console.debug("Storage save error (continuing anyway):", error);
       }
@@ -114,8 +184,51 @@ const OTPVerificationScreen: React.FC = () => {
         userRole,
       );
 
-      // OTP login bypasses profile setup - go to biometric setup if available, otherwise home
-      // User can then optionally enable fingerprint to skip onboarding next time
+      const currentUserResult = await fetchCurrentUser().unwrap();
+      const profileIsComplete = isProfileComplete(currentUserResult, userRole);
+      const profileStatus =
+        currentUserResult?.profileStatus ??
+        (profileIsComplete ? "completed" : "uncompleted");
+      console.log(
+        "[OTPVerificationScreen] Backend profileStatus:",
+        profileStatus,
+      );
+
+      dispatch(
+        loginSuccess({
+          user: currentUserResult as any,
+          accessToken: accessToken || "",
+          refreshToken: refreshToken || "",
+          userRole,
+          profileCompleted: profileIsComplete,
+          loginMethod: "otp",
+        }),
+      );
+
+      await Promise.all([
+        StorageService.setUser(currentUserResult as any),
+        StorageService.setProfileCompleted(profileIsComplete),
+      ]);
+
+      // First-time users must complete profile setup before biometric enrollment.
+      if (!profileIsComplete) {
+        router.replace(
+          userRole === "landlord"
+            ? "/(auth)/landlord-profile-setup"
+            : "/(auth)/profile-setup",
+        );
+        return;
+      }
+
+      const biometricEnabled = await BiometricService.isBiometricEnabled();
+
+      if (biometricEnabled) {
+        router.replace(
+          userRole === "landlord" ? "/(landlord)/dashboard" : "/(tabs)",
+        );
+        return;
+      }
+
       router.push("/(auth)/biometric-setup");
     } catch (error: any) {
       Toast.show({
@@ -130,7 +243,21 @@ const OTPVerificationScreen: React.FC = () => {
     try {
       if (!phone) return;
 
-      await sendOTP({ phone }).unwrap();
+      const resolvedUserType = userRole?.toUpperCase();
+
+      if (!resolvedUserType) {
+        Toast.show({
+          type: "error",
+          text1: "Role Missing",
+          text2: "Please go back and select a role before resending OTP",
+        });
+        return;
+      }
+
+      await sendOTP({
+        phone,
+        userType: resolvedUserType as "STUDENT" | "LANDLORD",
+      }).unwrap();
       setCountdown(60);
       setCanResend(false);
 
@@ -149,102 +276,109 @@ const OTPVerificationScreen: React.FC = () => {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={[styles.container, dynamicStyles.container]}
-      enabled={true}
-      keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
-    >
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        scrollEnabled={true}
+    <SafeAreaView style={[styles.container, dynamicStyles.container]}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1 }}
+        enabled={true}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
       >
-        <View style={styles.content}>
-          <View style={styles.headerContainer}>
-            <Text style={[styles.title, dynamicStyles.title]}>
-              Verify Your Number
-            </Text>
-            <Text style={[styles.subtitle, dynamicStyles.subtitle]}>
-              Enter the code we sent to {phone}
-            </Text>
-          </View>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          scrollEnabled={true}
+        >
+          <View style={styles.content}>
+            <View style={styles.headerContainer}>
+              <Text style={[styles.title, dynamicStyles.title]}>
+                Verify Your Number
+              </Text>
+              <Text style={[styles.subtitle, dynamicStyles.subtitle]}>
+                Enter the code we sent to {phone}
+              </Text>
+            </View>
 
-          <View style={styles.formContainer}>
-            <Controller
-              control={control}
-              name="code"
-              rules={{
-                required: "OTP code is required",
-                validate: (value) => validateOTP(value) || "Invalid OTP format",
-              }}
-              render={({ field: { onChange, value } }) => (
-                <View style={styles.inputGroup}>
-                  <Text style={[styles.label, dynamicStyles.label]}>
-                    OTP Code
-                  </Text>
-                  <TextInput
+            <View style={styles.formContainer}>
+              <Controller
+                control={control}
+                name="code"
+                rules={{
+                  required: "OTP code is required",
+                  validate: (value) =>
+                    validateOTP(value) || "Invalid OTP format",
+                }}
+                render={({ field: { onChange, value } }) => (
+                  <View style={styles.inputGroup}>
+                    <Text style={[styles.label, dynamicStyles.label]}>
+                      OTP Code
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.otpInput,
+                        dynamicStyles.otpInput,
+                        errors.code && styles.inputError,
+                      ]}
+                      placeholder="000000"
+                      placeholderTextColor={theme.inputPlaceholder}
+                      value={value}
+                      onChangeText={onChange}
+                      keyboardType="number-pad"
+                      maxLength={6}
+                      editable={!isVerifying}
+                      textAlign="center"
+                    />
+                    {errors.code && (
+                      <Text style={styles.errorText}>
+                        {errors.code.message}
+                      </Text>
+                    )}
+                  </View>
+                )}
+              />
+
+              <TouchableOpacity
+                style={[styles.verifyButton, dynamicStyles.verifyButton]}
+                onPress={handleSubmit(onSubmit)}
+                disabled={isVerifying}
+              >
+                {isVerifying ? (
+                  <ActivityIndicator color={theme.buttonText} />
+                ) : (
+                  <Text
                     style={[
-                      styles.otpInput,
-                      dynamicStyles.otpInput,
-                      errors.code && styles.inputError,
+                      styles.verifyButtonText,
+                      dynamicStyles.verifyButtonText,
                     ]}
-                    placeholder="000000"
-                    placeholderTextColor={theme.inputPlaceholder}
-                    value={value}
-                    onChangeText={onChange}
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    editable={!isVerifying}
-                    textAlign="center"
-                  />
-                  {errors.code && (
-                    <Text style={styles.errorText}>{errors.code.message}</Text>
-                  )}
-                </View>
-              )}
-            />
+                  >
+                    Verify
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
 
-            <TouchableOpacity
-              style={[styles.verifyButton, dynamicStyles.verifyButton]}
-              onPress={handleSubmit(onSubmit)}
-              disabled={isVerifying}
-            >
-              {isVerifying ? (
-                <ActivityIndicator color={theme.buttonText} />
+            <View style={styles.resendContainer}>
+              <Text style={[styles.resendLabel, dynamicStyles.resendLabel]}>
+                Didn't receive a code?
+              </Text>
+              {canResend ? (
+                <TouchableOpacity onPress={handleResend} disabled={isSending}>
+                  <Text style={[styles.resendLink, dynamicStyles.resendLink]}>
+                    {isSending ? "Sending..." : "Resend OTP"}
+                  </Text>
+                </TouchableOpacity>
               ) : (
                 <Text
-                  style={[
-                    styles.verifyButtonText,
-                    dynamicStyles.verifyButtonText,
-                  ]}
+                  style={[styles.countdownText, dynamicStyles.countdownText]}
                 >
-                  Verify
+                  Resend in {countdown}s
                 </Text>
               )}
-            </TouchableOpacity>
+            </View>
           </View>
-
-          <View style={styles.resendContainer}>
-            <Text style={[styles.resendLabel, dynamicStyles.resendLabel]}>
-              Didn't receive a code?
-            </Text>
-            {canResend ? (
-              <TouchableOpacity onPress={handleResend} disabled={isSending}>
-                <Text style={[styles.resendLink, dynamicStyles.resendLink]}>
-                  {isSending ? "Sending..." : "Resend OTP"}
-                </Text>
-              </TouchableOpacity>
-            ) : (
-              <Text style={[styles.countdownText, dynamicStyles.countdownText]}>
-                Resend in {countdown}s
-              </Text>
-            )}
-          </View>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 };
 

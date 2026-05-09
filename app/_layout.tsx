@@ -19,6 +19,9 @@ function RootLayoutContent() {
   });
 
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
+  const biometricUnlocked = useAppSelector(
+    (state) => state.auth.biometricUnlocked,
+  );
   const userRole = useAppSelector((state) => state.auth.userRole);
   const isDarkTheme = useAppSelector((state) => state.ui.isDarkTheme);
   const theme = getTheme(isDarkTheme);
@@ -36,8 +39,8 @@ function RootLayoutContent() {
     return null;
   }
 
-  // If not authenticated, show auth stack
-  if (!isAuthenticated) {
+  // Show the auth stack while unauthenticated or while waiting for biometric unlock
+  if (!isAuthenticated || !biometricUnlocked) {
     return (
       <Stack
         screenOptions={{

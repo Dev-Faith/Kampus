@@ -13,6 +13,29 @@ export const validatePhone = (phone: string): boolean => {
   return phoneRegex.test(phone.replace(/\s/g, ""));
 };
 
+export const formatPhoneToInternational = (phone: string): string => {
+  // Remove any spaces and special characters
+  const cleaned = phone.replace(/\s/g, "").replace(/[^\d+]/g, "");
+
+  // If already in international format, return as is
+  if (cleaned.startsWith("+234")) {
+    return cleaned;
+  }
+
+  // Convert local format (0) to international format (+234)
+  if (cleaned.startsWith("0")) {
+    return "+234" + cleaned.substring(1);
+  }
+
+  // If starts with 234 (without +), add +
+  if (cleaned.startsWith("234")) {
+    return "+" + cleaned;
+  }
+
+  // Default: assume it's a local number starting with 0
+  return "+234" + cleaned;
+};
+
 export const validatePassword = (password: string): boolean => {
   // At least 8 characters, 1 uppercase, 1 lowercase, 1 number
   const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;

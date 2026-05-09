@@ -74,7 +74,7 @@ const mockNotifications = [
  * Set to true for frontend development without backend
  * Set to false when backend is ready
  */
-export const ENABLE_MOCK_API = true;
+export const ENABLE_MOCK_API = false;
 
 interface MockRequest {
   url: string;

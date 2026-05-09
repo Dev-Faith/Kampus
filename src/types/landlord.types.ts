@@ -9,6 +9,7 @@ export interface LandlordUser {
   fullName: string;
   email: string;
   phone: string;
+  profileStatus?: "uncompleted" | "completed";
   profilePicture?: string;
   isVerified: boolean;
   kycStatus: "pending" | "approved" | "rejected";

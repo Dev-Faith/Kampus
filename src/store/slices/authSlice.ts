@@ -5,11 +5,42 @@
 import type { AuthState, AuthUser, Student } from "@/types";
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 
+const hasCompletedProfile = (
+  user: AuthUser | Student | null,
+  userRole: "student" | "landlord" | null,
+) => {
+  if (!user) return false;
+
+  const explicitStatus = String(
+    (user as any)?.profileStatus ?? "",
+  ).toLowerCase();
+  if (explicitStatus === "completed") return true;
+  if (explicitStatus === "uncompleted") return false;
+
+  if (userRole === "landlord") {
+    const landlordUser = user as any;
+    return Boolean(
+      landlordUser.fullName &&
+      landlordUser.bankName &&
+      landlordUser.bankAccountName &&
+      landlordUser.bankAccountNumber &&
+      landlordUser.bvn,
+    );
+  }
+
+  const studentUser = user as any;
+  return Boolean(
+    studentUser.fullName && studentUser.matricNumber && studentUser.department,
+  );
+};
+
 const initialState: AuthState = {
   user: null,
   accessToken: null,
   refreshToken: null,
   userRole: null,
+  profileCompleted: false,
+  biometricUnlocked: true,
   isAuthenticated: false,
   isLoading: false,
   error: null,
@@ -34,6 +65,7 @@ export const authSlice = createSlice({
         accessToken: string;
         refreshToken: string;
         userRole?: "student" | "landlord";
+        profileCompleted?: boolean;
         loginMethod?: "otp" | "password";
       }>,
     ) => {
@@ -47,6 +79,13 @@ export const authSlice = createSlice({
       if (action.payload.userRole) {
         state.userRole = action.payload.userRole;
       }
+      state.profileCompleted =
+        action.payload.profileCompleted ??
+        hasCompletedProfile(
+          action.payload.user,
+          action.payload.userRole ?? state.userRole,
+        );
+      state.biometricUnlocked = true;
       // Set loginMethod if provided
       if (action.payload.loginMethod) {
         state.loginMethod = action.payload.loginMethod;
@@ -68,6 +107,12 @@ export const authSlice = createSlice({
     setUserRole: (state, action: PayloadAction<"student" | "landlord">) => {
       state.userRole = action.payload;
     },
+    setProfileCompleted: (state, action: PayloadAction<boolean>) => {
+      state.profileCompleted = action.payload;
+    },
+    setBiometricUnlocked: (state, action: PayloadAction<boolean>) => {
+      state.biometricUnlocked = action.payload;
+    },
     setOnboardingCompleted: (state, action: PayloadAction<boolean>) => {
       state.onboardingCompleted = action.payload;
     },
@@ -81,6 +126,8 @@ export const authSlice = createSlice({
       state.isLoading = false;
       state.onboardingCompleted = false;
       state.loginMethod = null;
+      state.profileCompleted = false;
+      state.biometricUnlocked = true;
     },
     restoreSession: (
       state,
@@ -89,6 +136,7 @@ export const authSlice = createSlice({
         accessToken: string;
         refreshToken: string;
         userRole?: "student" | "landlord" | null;
+        profileCompleted?: boolean;
         onboardingCompleted?: boolean;
         loginMethod?: "otp" | "password" | null;
       }>,
@@ -102,6 +150,13 @@ export const authSlice = createSlice({
       if (action.payload.userRole !== undefined) {
         state.userRole = action.payload.userRole;
       }
+      state.profileCompleted =
+        action.payload.profileCompleted ??
+        hasCompletedProfile(
+          action.payload.user,
+          action.payload.userRole ?? state.userRole,
+        );
+      state.biometricUnlocked = true;
       if (action.payload.onboardingCompleted !== undefined) {
         state.onboardingCompleted = action.payload.onboardingCompleted;
       }
@@ -124,6 +179,8 @@ export const {
   setRefreshToken,
   setUser,
   setUserRole,
+  setProfileCompleted,
+  setBiometricUnlocked,
   setOnboardingCompleted,
   logout,
   restoreSession,

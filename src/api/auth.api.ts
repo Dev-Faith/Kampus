@@ -3,6 +3,7 @@
  */
 
 import type {
+  CurrentUserResponse,
   LoginRequest,
   LoginResponse,
   OTPRequest,
@@ -15,6 +16,11 @@ import type {
 import { createApi } from "@reduxjs/toolkit/query/react";
 import { baseQueryWithReauth } from "./baseQuery";
 
+type CompleteProfileMutationRequest = {
+  profileData: ProfileSetupRequest;
+  accessToken?: string;
+};
+
 export const authApi = createApi({
   reducerPath: "authApi",
   baseQuery: baseQueryWithReauth,
@@ -25,6 +31,7 @@ export const authApi = createApi({
         method: "POST",
         body: credentials,
       }),
+      transformResponse: (response: any) => response.data,
     }),
 
     sendOTP: builder.mutation<OTPRequestResponse, OTPRequest>({
@@ -43,16 +50,30 @@ export const authApi = createApi({
       }),
     }),
 
-    completeProfile: builder.mutation<Student, ProfileSetupRequest>({
-      query: (data) => ({
+    completeProfile: builder.mutation<Student, CompleteProfileMutationRequest>({
+      query: ({ profileData, accessToken }) => ({
         url: "/auth/profile",
         method: "PUT",
-        body: data,
+        body: profileData,
+        headers: accessToken
+          ? {
+              Authorization: `Bearer ${accessToken}`,
+            }
+          : undefined,
       }),
+      transformResponse: (response: any) => response.data,
     }),
 
-    getCurrentUser: builder.query<Student, void>({
-      query: () => "/auth/me",
+    getCurrentUser: builder.query<CurrentUserResponse, string | void>({
+      query: (accessToken) => ({
+        url: "/auth/me",
+        headers: accessToken
+          ? {
+              Authorization: `Bearer ${accessToken}`,
+            }
+          : undefined,
+      }),
+      transformResponse: (response: any) => response.data,
     }),
 
     logout: builder.mutation<void, void>({
@@ -86,6 +107,7 @@ export const {
   useSendOTPMutation,
   useVerifyOTPMutation,
   useCompleteProfileMutation,
+  useLazyGetCurrentUserQuery,
   useGetCurrentUserQuery,
   useLogoutMutation,
   useRefreshTokenMutation,

@@ -2,6 +2,8 @@
  * Authentication-related types and interfaces
  */
 
+export type ProfileStatus = "UNCOMPLETED" | "COMPLETED";
+
 export interface Student {
   id: string;
   email: string;
@@ -9,7 +11,42 @@ export interface Student {
   fullName: string;
   matricNumber: string;
   department: string;
+  university?: string;
   profilePicture?: string;
+  profileStatus?: ProfileStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudentProfile {
+  id: string;
+  userId: string;
+  matricNumber: string;
+  department: string;
+  university?: string | null;
+}
+
+export interface LandlordProfile {
+  id: string;
+  userId: string;
+  bankName?: string | null;
+  bankAccountNumber?: string | null;
+  bankAccountName?: string | null;
+  bvn?: string | null;
+  businessName?: string | null;
+  businessRegistration?: string | null;
+}
+
+export interface CurrentUserResponse {
+  id: string;
+  phone: string;
+  email: string | null;
+  fullName: string;
+  profileStatus?: ProfileStatus;
+  role: "STUDENT" | "LANDLORD" | "ADMIN";
+  profilePicture: string | null;
+  student: StudentProfile | null;
+  landlord: LandlordProfile | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -20,6 +57,7 @@ export interface AuthUser {
   email?: string;
   phone: string;
   fullName?: string;
+  profileStatus?: ProfileStatus;
   profilePicture?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -54,7 +92,9 @@ export interface ProfileSetupRequest {
   fullName: string;
   matricNumber: string;
   department: string;
+  university?: string;
   profilePicture?: string;
+  profileStatus?: ProfileStatus;
 }
 
 export interface RefreshTokenRequest {
@@ -71,6 +111,8 @@ export interface AuthState {
   accessToken: string | null;
   refreshToken: string | null;
   userRole: "student" | "landlord" | null;
+  profileCompleted: boolean;
+  biometricUnlocked: boolean;
   isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;

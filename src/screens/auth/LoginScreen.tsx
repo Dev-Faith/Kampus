@@ -2,12 +2,23 @@
  * Login Screen - Phone/Email and password authentication
  */
 
-import { useLoginMutation, useSendOTPMutation } from "@/api/auth.api";
+import {
+  useLazyGetCurrentUserQuery,
+  useLoginMutation,
+  useSendOTPMutation,
+} from "@/api/auth.api";
 import { useTheme } from "@/contexts/ThemeContext";
+import { setAuthTokenCache } from "@/services/authTokenCache";
+import BiometricService from "@/services/biometric.service";
 import StorageService from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { loginSuccess } from "@/store/slices/authSlice";
-import { validateEmail, validatePhone } from "@/utils/validators";
+import {
+  formatPhoneToInternational,
+  validateEmail,
+  validatePhone,
+} from "@/utils/validators";
+import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -22,6 +33,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
 
 interface LoginFormData {
@@ -29,12 +41,36 @@ interface LoginFormData {
   password?: string;
 }
 
+/**
+ * Check if user profile is complete
+ */
+const isProfileComplete = (user: any, role: string | null): boolean => {
+  const explicitStatus = String(user?.profileStatus ?? "").toLowerCase();
+  if (explicitStatus === "completed") return true;
+  if (explicitStatus === "uncompleted") return false;
+
+  if (!user) return false;
+
+  if (role === "landlord") {
+    return Boolean(
+      user.fullName &&
+      user.bankName &&
+      user.bankAccountName &&
+      user.bankAccountNumber &&
+      user.bvn,
+    );
+  }
+
+  return Boolean(user.fullName && user.matricNumber && user.department);
+};
+
 const LoginScreen: React.FC = () => {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const userRole = useAppSelector((state): any => state.auth.userRole);
   const { theme } = useTheme();
   const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
+  const [fetchCurrentUser] = useLazyGetCurrentUserQuery();
 
   const {
     control,
@@ -44,7 +80,8 @@ const LoginScreen: React.FC = () => {
     defaultValues: { emailOrPhone: "", password: "" },
   });
 
-  const [usePasswordless, setUsePasswordless] = useState(true);
+  const [usePasswordless, setUsePasswordless] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [sendOTP, { isLoading: isSendingOTP }] = useSendOTPMutation();
   const [login, { isLoading: isLoggingIn }] = useLoginMutation();
   const isLoading = isSendingOTP || isLoggingIn;
@@ -74,17 +111,45 @@ const LoginScreen: React.FC = () => {
           return;
         }
 
-        await sendOTP({ phone: data.emailOrPhone }).unwrap();
+        // userRole must be set before sending OTP
+        if (!userRole) {
+          Toast.show({
+            type: "error",
+            text1: "Select Role First",
+            text2: "Please select student or landlord before logging in",
+          });
+          return;
+        }
+
+        await sendOTP({
+          phone: formatPhoneToInternational(data.emailOrPhone),
+          userType: userRole.toUpperCase() as "STUDENT" | "LANDLORD",
+        }).unwrap();
+        const formattedPhone = formatPhoneToInternational(data.emailOrPhone);
         router.push({
           pathname: "/(auth)/otp",
-          params: { phone: data.emailOrPhone },
+          params: { phone: formattedPhone },
         });
       } else {
         // Password-based login
+        const loginIdentifier = isPhone
+          ? formatPhoneToInternational(data.emailOrPhone)
+          : data.emailOrPhone;
+
+        console.log("[LoginScreen] Password login payload:", {
+          emailOrPhone: loginIdentifier,
+          password: data.password || "",
+        });
+
         const result = await login({
-          emailOrPhone: data.emailOrPhone,
+          emailOrPhone: loginIdentifier,
           password: data.password || "",
         }).unwrap();
+
+        const accessToken = result.accessToken;
+        if (!accessToken) {
+          throw new Error("Login did not return an access token");
+        }
 
         console.log(
           "[LoginScreen] Password login successful, userRole:",
@@ -94,20 +159,28 @@ const LoginScreen: React.FC = () => {
         dispatch(
           loginSuccess({
             user: result.user,
-            accessToken: result.accessToken,
+            accessToken,
             refreshToken: result.refreshToken,
             userRole, // Include the selected role from Redux
+            profileCompleted: isProfileComplete(result.user, userRole),
             loginMethod: "password", // Track that user logged in via password
           }),
         );
+        setAuthTokenCache({
+          accessToken,
+          refreshToken: result.refreshToken,
+        });
 
         // Save auth data to storage
         try {
           console.log("[LoginScreen] Saving auth data to storage...");
           await Promise.all([
-            StorageService.setAccessToken(result.accessToken),
+            StorageService.setAccessToken(accessToken),
             StorageService.setRefreshToken(result.refreshToken),
             StorageService.setUser(result.user),
+            StorageService.setProfileCompleted(
+              isProfileComplete(result.user, userRole),
+            ),
             userRole ? StorageService.setUserRole(userRole) : Promise.resolve(),
           ]);
           console.log("[LoginScreen] Auth data saved");
@@ -115,169 +188,251 @@ const LoginScreen: React.FC = () => {
           console.debug("Storage save error (continuing anyway):", error);
         }
 
-        // Password login always goes to profile setup
-        if (userRole === "landlord") {
-          console.log("[LoginScreen] Routing to landlord-profile-setup");
-          router.push("/(auth)/landlord-profile-setup");
+        const currentUserResult = await fetchCurrentUser(accessToken).unwrap();
+        const profileIsComplete = isProfileComplete(
+          currentUserResult,
+          userRole,
+        );
+
+        dispatch(
+          loginSuccess({
+            user: currentUserResult,
+            accessToken: result.accessToken,
+            refreshToken: result.refreshToken,
+            userRole,
+            profileCompleted: profileIsComplete,
+            loginMethod: "password",
+          }),
+        );
+
+        await Promise.all([
+          StorageService.setUser(currentUserResult),
+          StorageService.setProfileCompleted(profileIsComplete),
+        ]);
+
+        console.log(
+          "[LoginScreen] Checking if profile is complete for backend user:",
+          currentUserResult,
+        );
+        const profileStatus =
+          currentUserResult?.profileStatus ??
+          (profileIsComplete ? "completed" : "uncompleted");
+        console.log("[LoginScreen] Backend profileStatus:", profileStatus);
+        if (profileIsComplete) {
+          const biometricEnabled = await BiometricService.isBiometricEnabled();
+          console.log(
+            "[LoginScreen] Profile already complete, biometric enabled:",
+            biometricEnabled,
+          );
+          if (biometricEnabled) {
+            router.replace(
+              userRole === "landlord" ? "/(landlord)/dashboard" : "/(tabs)",
+            );
+          } else {
+            router.push("/(auth)/biometric-setup");
+          }
         } else {
-          console.log("[LoginScreen] Routing to student profile-setup");
-          router.push("/(auth)/profile-setup");
+          if (userRole === "landlord") {
+            console.log(
+              "[LoginScreen] Profile incomplete, routing to landlord-profile-setup",
+            );
+            router.push("/(auth)/landlord-profile-setup");
+          } else {
+            console.log(
+              "[LoginScreen] Profile incomplete, routing to student profile-setup",
+            );
+            router.push("/(auth)/profile-setup");
+          }
         }
       }
     } catch (error: any) {
+      console.log(
+        "[LoginScreen] OTP/Login error:",
+        JSON.stringify(error, null, 2),
+      );
+
+      // Extract error message from different possible error structures
+      let errorMessage = "Please try again";
+      if (error?.data?.message) {
+        errorMessage = error.data.message;
+      } else if (error?.message) {
+        errorMessage = error.message;
+      } else if (error?.status) {
+        errorMessage = `Error ${error.status}: ${error.statusText || "Request failed"}`;
+      }
+
       Toast.show({
         type: "error",
         text1: "Login Failed",
-        text2: error?.data?.message || "Please try again",
+        text2: errorMessage,
       });
     }
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={[styles.container, dynamicStyles.container]}
-      enabled={true}
-      keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
-    >
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        scrollEnabled={true}
+    <SafeAreaView style={[styles.container, dynamicStyles.container]}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1 }}
+        enabled={true}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
       >
-        <View style={styles.headerContainer}>
-          <Text style={[styles.title, dynamicStyles.title]}>Welcome Back</Text>
-          <Text style={[styles.subtitle, dynamicStyles.subtitle]}>
-            Sign in to continue to Kampus
-          </Text>
-        </View>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          scrollEnabled={true}
+        >
+          <View style={styles.headerContainer}>
+            <Text style={[styles.title, dynamicStyles.title]}>
+              Welcome Back
+            </Text>
+            <Text style={[styles.subtitle, dynamicStyles.subtitle]}>
+              Sign in to continue to Kampus
+            </Text>
+          </View>
 
-        <View style={[styles.formContainer, dynamicStyles.formContainer]}>
-          <Controller
-            control={control}
-            name="emailOrPhone"
-            rules={{
-              required: "Phone or email is required",
-              validate: (value) =>
-                validatePhone(value) ||
-                validateEmail(value) ||
-                "Invalid phone or email format",
-            }}
-            render={({ field: { onChange, value } }) => (
-              <View style={styles.inputGroup}>
-                <Text style={[styles.label, dynamicStyles.label]}>
-                  Phone or Email
-                </Text>
-                <TextInput
-                  style={[
-                    styles.input,
-                    dynamicStyles.input,
-                    errors.emailOrPhone && styles.inputError,
-                  ]}
-                  placeholder="Enter your phone or email"
-                  placeholderTextColor={theme.inputPlaceholder}
-                  value={value}
-                  onChangeText={onChange}
-                  keyboardType={
-                    value?.includes("@") ? "email-address" : "phone-pad"
-                  }
-                  editable={!isLoading}
-                />
-                {errors.emailOrPhone && (
-                  <Text style={styles.errorText}>
-                    {errors.emailOrPhone.message}
-                  </Text>
-                )}
-              </View>
-            )}
-          />
-
-          {!usePasswordless && (
+          <View style={[styles.formContainer, dynamicStyles.formContainer]}>
             <Controller
               control={control}
-              name="password"
-              rules={{ required: "Password is required" }}
+              name="emailOrPhone"
+              rules={{
+                required: "Phone or email is required",
+                validate: (value) =>
+                  validatePhone(value) ||
+                  validateEmail(value) ||
+                  "Invalid phone or email format",
+              }}
               render={({ field: { onChange, value } }) => (
                 <View style={styles.inputGroup}>
                   <Text style={[styles.label, dynamicStyles.label]}>
-                    Password
+                    Phone or Email
                   </Text>
                   <TextInput
                     style={[
                       styles.input,
                       dynamicStyles.input,
-                      errors.password && styles.inputError,
+                      errors.emailOrPhone && styles.inputError,
                     ]}
-                    placeholder="Enter your password"
+                    placeholder="Enter your phone or email"
                     placeholderTextColor={theme.inputPlaceholder}
                     value={value}
                     onChangeText={onChange}
-                    secureTextEntry
+                    keyboardType="default"
                     editable={!isLoading}
                   />
-                  {errors.password && (
+                  {errors.emailOrPhone && (
                     <Text style={styles.errorText}>
-                      {errors.password.message}
+                      {errors.emailOrPhone.message}
                     </Text>
                   )}
                 </View>
               )}
             />
-          )}
 
-          <TouchableOpacity
-            style={[styles.loginButton, dynamicStyles.loginButton]}
-            onPress={handleSubmit(onSubmit)}
-            disabled={isLoading}
-          >
-            {isLoading ? (
-              <ActivityIndicator color="#FFF" />
-            ) : (
-              <Text
-                style={[styles.loginButtonText, dynamicStyles.loginButtonText]}
-              >
-                {usePasswordless ? "Send OTP" : "Login"}
-              </Text>
+            {!usePasswordless && (
+              <Controller
+                control={control}
+                name="password"
+                rules={{ required: "Password is required" }}
+                render={({ field: { onChange, value } }) => (
+                  <View style={styles.inputGroup}>
+                    <Text style={[styles.label, dynamicStyles.label]}>
+                      Password
+                    </Text>
+                    <View style={styles.passwordInputContainer}>
+                      <TextInput
+                        style={[
+                          styles.input,
+                          dynamicStyles.input,
+                          errors.password && styles.inputError,
+                          styles.passwordInput,
+                        ]}
+                        placeholder="Enter your password"
+                        placeholderTextColor={theme.inputPlaceholder}
+                        value={value}
+                        onChangeText={onChange}
+                        secureTextEntry={!showPassword}
+                        editable={!isLoading}
+                      />
+                      <TouchableOpacity
+                        onPress={() => setShowPassword((prev) => !prev)}
+                        style={styles.passwordToggleBtn}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                      >
+                        <MaterialIcons
+                          name={showPassword ? "visibility" : "visibility-off"}
+                          size={22}
+                          color={theme.textSecondary}
+                        />
+                      </TouchableOpacity>
+                    </View>
+                    {errors.password && (
+                      <Text style={styles.errorText}>
+                        {errors.password.message}
+                      </Text>
+                    )}
+                  </View>
+                )}
+              />
             )}
-          </TouchableOpacity>
 
-          <View style={styles.toggleContainer}>
-            <Text style={[styles.toggleLabel, dynamicStyles.toggleLabel]}>
-              {usePasswordless
-                ? "Have a password? "
-                : "Use passwordless login? "}
+            <TouchableOpacity
+              style={[styles.loginButton, dynamicStyles.loginButton]}
+              onPress={handleSubmit(onSubmit)}
+              disabled={isLoading}
+            >
+              {isLoading ? (
+                <ActivityIndicator color="#FFF" />
+              ) : (
+                <Text
+                  style={[
+                    styles.loginButtonText,
+                    dynamicStyles.loginButtonText,
+                  ]}
+                >
+                  {usePasswordless ? "Send OTP" : "Login"}
+                </Text>
+              )}
+            </TouchableOpacity>
+
+            <View style={styles.toggleContainer}>
+              <Text style={[styles.toggleLabel, dynamicStyles.toggleLabel]}>
+                {usePasswordless
+                  ? "Don't have a password? "
+                  : "Have a password? "}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setUsePasswordless(!usePasswordless)}
+              >
+                <Text style={[styles.toggleLink, dynamicStyles.toggleLink]}>
+                  {usePasswordless ? "Use OTP instead" : "Sign in with OTP"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <View style={styles.socialContainer}>
+            <Text style={[styles.socialLabel, dynamicStyles.socialLabel]}>
+              Or continue with
+            </Text>
+          </View>
+
+          <View style={styles.signupContainer}>
+            <Text style={[styles.signupText, dynamicStyles.signupText]}>
+              Don't have an account?
             </Text>
             <TouchableOpacity
-              onPress={() => setUsePasswordless(!usePasswordless)}
+              onPress={() => router.push("/(auth)/signup" as any)}
             >
-              <Text style={[styles.toggleLink, dynamicStyles.toggleLink]}>
-                {usePasswordless ? "Sign in with Password" : "Use OTP instead"}
+              <Text style={[styles.signupLink, dynamicStyles.signupLink]}>
+                Create one
               </Text>
             </TouchableOpacity>
           </View>
-        </View>
-
-        <View style={styles.socialContainer}>
-          <Text style={[styles.socialLabel, dynamicStyles.socialLabel]}>
-            Or continue with
-          </Text>
-        </View>
-
-        <View style={styles.signupContainer}>
-          <Text style={[styles.signupText, dynamicStyles.signupText]}>
-            Don't have an account?
-          </Text>
-          <TouchableOpacity
-            onPress={() => router.push("/(auth)/signup" as any)}
-          >
-            <Text style={[styles.signupLink, dynamicStyles.signupLink]}>
-              Create one
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 };
 
@@ -326,6 +481,20 @@ const styles = StyleSheet.create({
   inputError: {
     borderWidth: 1,
     borderColor: "#E53935",
+  },
+  passwordInputContainer: {
+    position: "relative",
+    justifyContent: "center",
+  },
+  passwordInput: {
+    paddingRight: 46,
+  },
+  passwordToggleBtn: {
+    position: "absolute",
+    right: 10,
+    height: 48,
+    justifyContent: "center",
+    alignItems: "center",
   },
   errorText: {
     color: "#E53935",

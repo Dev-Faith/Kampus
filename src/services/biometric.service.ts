@@ -3,7 +3,7 @@
  * Handles fingerprint/face recognition authentication using expo-local-authentication
  */
 
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import StorageService from "@/services/storage.service";
 import * as LocalAuthentication from "expo-local-authentication";
 
 export interface BiometricAvailability {
@@ -113,14 +113,8 @@ export class BiometricService {
       }
 
       // Store that user has enabled biometric authentication
-      await AsyncStorage.setItem(
-        "@kampus_biometric_enabled",
-        JSON.stringify(true),
-      );
-      await AsyncStorage.setItem(
-        "@kampus_biometric_enrolled",
-        JSON.stringify(true),
-      );
+      await StorageService.setBiometricEnabled(true);
+      await StorageService.setBiometricEnrolled(true);
 
       return true;
     } catch (error) {
@@ -134,8 +128,7 @@ export class BiometricService {
    */
   static async disableBiometric(): Promise<void> {
     try {
-      await AsyncStorage.removeItem("@kampus_biometric_enabled");
-      await AsyncStorage.removeItem("@kampus_biometric_enrolled");
+      await StorageService.disableBiometric();
     } catch (error) {
       console.error("[BiometricService] Error disabling biometric:", error);
     }
@@ -146,8 +139,7 @@ export class BiometricService {
    */
   static async isBiometricEnabled(): Promise<boolean> {
     try {
-      const enabled = await AsyncStorage.getItem("@kampus_biometric_enabled");
-      return enabled ? JSON.parse(enabled) : false;
+      return await StorageService.getBiometricEnabled();
     } catch (error) {
       console.error(
         "[BiometricService] Error checking biometric enabled:",

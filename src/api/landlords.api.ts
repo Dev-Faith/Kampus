@@ -10,6 +10,11 @@ import {
 import { createApi } from "@reduxjs/toolkit/query/react";
 import { baseQueryWithReauth } from "./baseQuery";
 
+type LandlordCompleteProfileRequest = {
+  profileData: Partial<LandlordUser>;
+  accessToken?: string;
+};
+
 export const landlordApi = createApi({
   reducerPath: "landlordApi",
   baseQuery: baseQueryWithReauth,
@@ -18,26 +23,37 @@ export const landlordApi = createApi({
     /**
      * Landlord Profile Endpoints
      */
-    completeProfile: builder.mutation<LandlordUser, Partial<LandlordUser>>({
-      query: (profileData) => ({
-        url: "/landlords/profile",
-        method: "POST",
+    completeProfile: builder.mutation<
+      LandlordUser,
+      LandlordCompleteProfileRequest
+    >({
+      query: ({ profileData, accessToken }) => ({
+        url: "/auth/landlord/profile",
+        method: "PUT",
         body: profileData,
+        headers: accessToken
+          ? {
+              Authorization: `Bearer ${accessToken}`,
+            }
+          : undefined,
       }),
+      transformResponse: (response: any) => response.data,
       invalidatesTags: ["LandlordProfile"],
     }),
 
     getLandlordProfile: builder.query<LandlordUser, void>({
-      query: () => "/landlords/profile",
+      query: () => "/auth/landlord/profile",
+      transformResponse: (response: any) => response.data,
       providesTags: ["LandlordProfile"],
     }),
 
     updateProfile: builder.mutation<LandlordUser, Partial<LandlordUser>>({
       query: (profileData) => ({
-        url: "/landlords/profile",
+        url: "/auth/landlord/profile",
         method: "PATCH",
         body: profileData,
       }),
+      transformResponse: (response: any) => response.data,
       invalidatesTags: ["LandlordProfile"],
     }),
 

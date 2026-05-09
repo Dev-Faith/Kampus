@@ -3,6 +3,19 @@
  */
 
 import { ENABLE_MOCK_API, mockApiHandler } from "@/mocks/mockApiHandler";
+import {
+  clearAuthTokenCache,
+  getAuthAccessTokenCache,
+  getAuthRefreshTokenCache,
+  setAuthTokenCache,
+} from "@/services/authTokenCache";
+import StorageService from "@/services/storage.service";
+import {
+  logout,
+  setAccessToken,
+  setRefreshToken,
+} from "@/store/slices/authSlice";
+import type { RootState } from "@/store/store";
 import { API_BASE_URL } from "@/utils/constants";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
@@ -15,12 +28,24 @@ import {
 export const baseQuery = fetchBaseQuery({
   baseUrl: API_BASE_URL,
   timeout: 30000,
-  prepareHeaders: async (headers) => {
+  prepareHeaders: async (headers, { getState }) => {
     // Skip AsyncStorage when using mock API to avoid initialization issues
     if (!ENABLE_MOCK_API) {
-      const token = await AsyncStorage.getItem("@kampus_access_token");
-      if (token) {
-        headers.set("Authorization", `Bearer ${token}`);
+      const state = getState() as RootState;
+      const tokenFromState = state.auth?.accessToken;
+
+      try {
+        const token =
+          tokenFromState ||
+          getAuthAccessTokenCache() ||
+          (await AsyncStorage.getItem("@kampus_access_token"));
+        if (token) {
+          headers.set("Authorization", `Bearer ${token}`);
+        }
+      } catch (error) {
+        // AsyncStorage not initialized yet, continue without token
+        // This is normal for initial requests like OTP send
+        console.debug("[baseQuery] AsyncStorage not ready for token injection");
       }
     }
     headers.set("Content-Type", "application/json");
@@ -32,13 +57,23 @@ export const baseQuery = fetchBaseQuery({
  * Base query with re-auth handling
  */
 export const baseQueryWithReauth: BaseQueryFn<
-  FetchArgs,
+  string | FetchArgs,
   unknown,
   FetchBaseQueryError
 > = async (args, api, extraOptions) => {
+  const url = typeof args === "string" ? args : args.url;
+  const method =
+    typeof args === "string" ? "GET" : (args.method || "GET").toString();
+  const isPublicAuthEndpoint = [
+    "/auth/login",
+    "/auth/send-otp",
+    "/auth/verify-otp",
+    "/auth/refresh",
+  ].includes(url);
+
   // Check for mock API first
   const mockResponse = mockApiHandler({
-    url: typeof args === "string" ? args : args.url,
+    url,
     method: ((typeof args === "string" ? "GET" : args.method) || "GET") as
       | "GET"
       | "POST"
@@ -52,37 +87,101 @@ export const baseQueryWithReauth: BaseQueryFn<
     return { data: mockResponse.body };
   }
 
+  console.log("[baseQuery] calling baseQuery with args:", args);
   let result = await baseQuery(args, api, extraOptions);
+
+  // Log request and response for debugging
+  if (result.error) {
+    console.log(`[baseQuery] ${url} failed:`, {
+      method,
+      status: result.error.status,
+      statusText: (result.error as any).statusText,
+      data: (result.error as any).data,
+      fetchError: (result.error as any).error,
+    });
+
+    if (result.error.status === 401) {
+      const errorData = (result.error as any).data;
+      console.error("[baseQuery] Unauthorized request:", {
+        method,
+        url,
+        message: errorData?.message || "Invalid or missing token",
+        error: errorData?.error,
+        requestId: errorData?.requestId,
+      });
+    }
+  } else {
+    console.log(`[baseQuery] ${url} success:`, {
+      method,
+      data: result.data,
+    });
+  }
 
   if (result.error && result.error.status === 401) {
     // Token expired, try refresh - skip in mock mode
     if (!ENABLE_MOCK_API) {
-      const refreshToken = await AsyncStorage.getItem("@kampus_refresh_token");
+      try {
+        const state = api.getState() as RootState;
+        const refreshToken =
+          state.auth?.refreshToken ||
+          getAuthRefreshTokenCache() ||
+          (await AsyncStorage.getItem("@kampus_refresh_token"));
 
-      if (refreshToken) {
-        const refreshResult = await baseQuery(
-          {
-            url: "/auth/refresh",
-            method: "POST",
-            body: { refreshToken },
-          },
-          api,
-          extraOptions,
-        );
+        if (refreshToken) {
+          const refreshResult = await baseQuery(
+            {
+              url: "/auth/refresh",
+              method: "POST",
+              body: { refreshToken },
+            },
+            api,
+            extraOptions,
+          );
 
-        if (refreshResult.data) {
-          const { accessToken, refreshToken: newRefreshToken } =
-            refreshResult.data as any;
+          if (refreshResult.data) {
+            const { accessToken, refreshToken: newRefreshToken } =
+              refreshResult.data as any;
 
-          // Store new tokens
-          await AsyncStorage.setItem("@kampus_access_token", accessToken);
-          await AsyncStorage.setItem("@kampus_refresh_token", newRefreshToken);
+            // Store new tokens
+            await AsyncStorage.setItem("@kampus_access_token", accessToken);
+            await AsyncStorage.setItem(
+              "@kampus_refresh_token",
+              newRefreshToken,
+            );
+            setAuthTokenCache({
+              accessToken,
+              refreshToken: newRefreshToken,
+            });
+            api.dispatch(setAccessToken(accessToken));
+            api.dispatch(setRefreshToken(newRefreshToken));
 
-          // Retry original request
-          result = await baseQuery(args, api, extraOptions);
+            // Retry original request
+            result = await baseQuery(args, api, extraOptions);
+          }
         }
+      } catch (error) {
+        // AsyncStorage error on token refresh, return original error
+        console.debug(
+          "[baseQuery] AsyncStorage error during token refresh:",
+          error,
+        );
       }
     }
+  }
+
+  if (result.error && result.error.status === 401 && !isPublicAuthEndpoint) {
+    const errorData = (result.error as any).data;
+    console.error("[baseQuery] Session invalid, forcing logout:", {
+      method,
+      url,
+      message: errorData?.message || "Invalid or missing token",
+      error: errorData?.error,
+      requestId: errorData?.requestId,
+    });
+
+    await StorageService.clearAuthData();
+    clearAuthTokenCache();
+    api.dispatch(logout());
   }
 
   return result;

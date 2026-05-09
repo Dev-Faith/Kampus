@@ -33,9 +33,17 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
           StorageService.getRefreshToken(),
           StorageService.getUser(),
         ]);
+        const profileCompleted = await StorageService.getProfileCompleted();
 
         if (token && refreshToken && user) {
-          dispatch(restoreSession({ user, accessToken: token, refreshToken }));
+          dispatch(
+            restoreSession({
+              user,
+              accessToken: token,
+              refreshToken,
+              profileCompleted,
+            }),
+          );
         } else {
           // No session found, redirect to auth
           router.replace("/(auth)");

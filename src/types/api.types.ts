@@ -25,6 +25,7 @@ export interface PaginatedResponse<T> {
 
 export interface OTPRequest {
   phone: string;
+  userType: "STUDENT" | "LANDLORD" | "ADMIN";
 }
 
 export interface OTPRequestResponse {

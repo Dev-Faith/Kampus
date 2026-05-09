@@ -31,7 +31,7 @@ export const INSPECTION_WINDOW_DAYS = 14;
 export const TOKEN_REFRESH_BUFFER_SECONDS = 60; // Refresh 1 minute before expiry
 
 export const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_BASE_URL || "http://localhost:3000/api";
+  process.env.EXPO_PUBLIC_API_BASE_URL || "http://10.46.39.172:3000/api";
 
 export const STATUS_CODES = {
   SUCCESS: 200,
@@ -57,6 +57,7 @@ export const STORAGE_KEYS = {
   SAVED_LODGES: "@kampus_saved_lodges",
   USER_ROLE: "@kampus_user_role",
   ONBOARDING_COMPLETED: "@kampus_onboarding_completed",
+  PROFILE_COMPLETED: "@kampus_profile_completed",
   BIOMETRIC_ENABLED: "@kampus_biometric_enabled",
   BIOMETRIC_ENROLLED: "@kampus_biometric_enrolled",
 };

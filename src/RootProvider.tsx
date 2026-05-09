@@ -3,9 +3,11 @@
  */
 
 import { ThemeProvider } from "@/contexts/ThemeContext";
+import { setAuthTokenCache } from "@/services/authTokenCache";
 import StorageService from "@/services/storage.service";
 import {
   restoreSession,
+  setBiometricUnlocked,
   setOnboardingCompleted,
 } from "@/store/slices/authSlice";
 import { setDarkTheme } from "@/store/slices/uiSlice";
@@ -49,8 +51,8 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
     // Delay session restoration to allow AsyncStorage native module to initialize
     const restoreStoredSession = async () => {
       try {
-        // Wait a bit for native modules to initialize
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        // Wait a bit longer for native modules to initialize on native/Expo
+        await new Promise((resolve) => setTimeout(resolve, 1000));
 
         // Restore theme preference
         const storedTheme = await StorageService.getItem("theme_preference");
@@ -69,6 +71,8 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
         const tokens = await StorageService.getTokens();
         const user = await StorageService.getUser();
         const userRole = await StorageService.getUserRole();
+        const profileCompleted = await StorageService.getProfileCompleted();
+        const biometricEnabled = await StorageService.getBiometricEnabled();
         const onboardingCompleted =
           await StorageService.getOnboardingCompleted();
 
@@ -78,6 +82,10 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
         );
 
         if (tokens.accessToken && user && tokens.refreshToken) {
+          setAuthTokenCache({
+            accessToken: tokens.accessToken,
+            refreshToken: tokens.refreshToken,
+          });
           console.log(
             "[RootProvider] Restoring session with userRole:",
             userRole,
@@ -88,9 +96,11 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
               accessToken: tokens.accessToken,
               refreshToken: tokens.refreshToken,
               userRole,
+              profileCompleted,
               onboardingCompleted,
             }),
           );
+          store.dispatch(setBiometricUnlocked(!biometricEnabled));
         }
 
         // Restore onboarding status even if user isn't logged in
