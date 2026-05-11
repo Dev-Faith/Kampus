@@ -1167,8 +1167,8 @@ const styles = StyleSheet.create({
   imagesGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 8,
-    justifyContent: "space-between",
+    gap: 4,
+    justifyContent: "flex-start",
   },
   previewCard: {
     width: "48%",

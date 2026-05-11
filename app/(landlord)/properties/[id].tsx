@@ -16,7 +16,6 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -24,10 +23,6 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import DraggableFlatList, {
-  RenderItemParams,
-  ScaleDecorator,
-} from "react-native-draggable-flatlist";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type PropertyImageItem = {
@@ -854,253 +849,123 @@ export default function EditPropertyScreen() {
               </TouchableOpacity>
             </View>
 
-            {selectedImages.length > 0 ? (
-              <View style={[styles.card, dynamicStyles.card]}>
-                <Text style={[styles.sectionTitle, dynamicStyles.text]}>
-                  Image Gallery
+            {isPreparingImages && selectedImages.length === 0 && (
+              <View
+                style={[
+                  styles.preparingImagesContainer,
+                  { backgroundColor: theme.surfaceVariant },
+                ]}
+              >
+                <ActivityIndicator size="large" color={theme.primary} />
+                <Text style={[styles.preparingImagesText, dynamicStyles.label]}>
+                  Preparing images for preview...
                 </Text>
-                <DraggableFlatList
-                  data={selectedImages}
-                  keyExtractor={(item) => item.id}
-                  onDragEnd={({ data }) => {
-                    const updated = data.map((item, index) => ({
-                      ...item,
-                      isPrimary: index === 0,
-                    }));
-                    setSelectedImages(updated);
-                  }}
-                  activationDistance={12}
-                  autoscrollThreshold={60}
-                  autoscrollSpeed={240}
-                  dragItemOverflow
-                  renderItem={({
-                    item,
-                    drag,
-                    isActive,
-                  }: RenderItemParams<PropertyImageItem>) => (
-                    <ScaleDecorator>
-                      <Pressable
-                        onLongPress={drag}
-                        style={[
-                          styles.previewCard,
-                          isActive && styles.previewCardActive,
-                        ]}
+              </View>
+            )}
+
+            {selectedImages.length > 0 && (
+              <View style={styles.imagesGridContainer}>
+                {isUploadingAnyImage && (
+                  <View
+                    style={[
+                      styles.uploadingOverlay,
+                      { backgroundColor: theme.surfaceVariant },
+                    ]}
+                  >
+                    <ActivityIndicator size="large" color={theme.primary} />
+                    <Text
+                      style={[styles.uploadingOverlayText, dynamicStyles.label]}
+                    >
+                      Uploading images...
+                    </Text>
+                  </View>
+                )}
+                <View style={styles.imagesGrid}>
+                  {selectedImages.map((img) => (
+                    <View
+                      key={img.id}
+                      style={[styles.previewCard, { width: "48%" }]}
+                    >
+                      <TouchableOpacity
+                        activeOpacity={0.9}
+                        onPress={() => {
+                          setGalleryIndex(
+                            selectedImages.findIndex((s) => s.id === img.id),
+                          );
+                          setGalleryVisible(true);
+                        }}
+                        style={{ flex: 1 }}
                       >
-                        <TouchableOpacity
-                          activeOpacity={0.9}
-                          onPress={() => {
-                            setGalleryIndex(
-                              selectedImages.findIndex((s) => s.id === item.id),
-                            );
-                            setGalleryVisible(true);
-                          }}
-                          style={{ flex: 1 }}
-                        >
-                          {item.uri ? (
-                            <Image
-                              source={{ uri: item.uri }}
-                              style={{ flex: 1 }}
-                              contentFit="cover"
-                            />
-                          ) : (
-                            <View
+                        {img.uri ? (
+                          <Image
+                            source={{ uri: img.uri }}
+                            style={{ flex: 1 }}
+                            contentFit="cover"
+                          />
+                        ) : null}
+                        {img.isUploading && (
+                          <View
+                            style={[
+                              styles.imageUploadingOverlay,
+                              { backgroundColor: "rgba(0,0,0,0.5)" },
+                            ]}
+                          >
+                            <ActivityIndicator size="small" color="#fff" />
+                            <Text
                               style={{
-                                flex: 1,
-                                alignItems: "center",
-                                justifyContent: "center",
-                                backgroundColor: "rgba(0,0,0,0.04)",
+                                color: "#fff",
+                                fontSize: 10,
+                                marginTop: 4,
+                                fontFamily: "Atkinson-Regular",
                               }}
                             >
-                              <MaterialIcons
-                                name="image"
-                                size={36}
-                                color={theme.textSecondary}
-                              />
-                              <Text
-                                style={[
-                                  styles.imagePlaceholderText,
-                                  dynamicStyles.label,
-                                ]}
-                              >
-                                No preview
-                              </Text>
-                            </View>
-                          )}
-                        </TouchableOpacity>
-                        <View style={styles.previewOverlay}>
-                          <View style={styles.previewTopRow}>
-                            <View
-                              style={[
-                                styles.dragHandle,
-                                isActive && styles.dragHandleActive,
-                              ]}
-                            >
-                              <MaterialIcons
-                                name="drag-indicator"
-                                size={18}
-                                color={
-                                  isActive ? theme.primary : theme.textSecondary
-                                }
-                              />
-                              <Text
-                                style={[
-                                  styles.dragHandleText,
-                                  {
-                                    color: isActive
-                                      ? theme.primary
-                                      : theme.textSecondary,
-                                  },
-                                ]}
-                              >
-                                {isActive ? "Moving" : "Drag"}
-                              </Text>
-                            </View>
-                            {item.isUploading ? (
-                              <View
-                                style={[
-                                  styles.uploadingBadge,
-                                  { borderColor: theme.primary },
-                                ]}
-                              >
-                                <ActivityIndicator
-                                  size="small"
-                                  color={theme.primary}
-                                />
-                                <Text
-                                  style={[
-                                    styles.uploadingBadgeText,
-                                    { color: theme.primary },
-                                  ]}
-                                >
-                                  Uploading
-                                </Text>
-                              </View>
-                            ) : null}
+                              {Math.min(
+                                100,
+                                Math.max(
+                                  0,
+                                  Math.round((img.progress || 0) * 100),
+                                ),
+                              )}
+                              %
+                            </Text>
                           </View>
+                        )}
+                      </TouchableOpacity>
 
-                          {item.isUploading ? (
-                            <View style={styles.uploadProgressContainer}>
-                              <View style={styles.uploadProgressRow}>
-                                <Text style={styles.uploadProgressLabel}>
-                                  Progress
-                                </Text>
-                                <Text style={styles.uploadProgressText}>
-                                  {Math.min(
-                                    100,
-                                    Math.max(
-                                      0,
-                                      Math.round((item.progress || 0) * 100),
-                                    ),
-                                  )}
-                                  %
-                                </Text>
-                              </View>
-                              <View style={styles.uploadProgressTrack}>
-                                <View
-                                  style={[
-                                    styles.uploadProgressFill,
-                                    {
-                                      width: `${Math.min(100, Math.max(0, Math.round((item.progress || 0) * 100)))}%`,
-                                      backgroundColor: theme.primary,
-                                    },
-                                  ]}
-                                />
-                              </View>
-                            </View>
-                          ) : null}
-                          {item.isPrimary ? (
-                            <View
-                              style={[
-                                styles.primaryBadge,
-                                { backgroundColor: theme.primary },
-                              ]}
-                            >
-                              <Text style={styles.primaryBadgeText}>
-                                Primary
-                              </Text>
-                            </View>
-                          ) : null}
-                          <View style={styles.previewActions}>
-                            {!item.isPrimary ? (
-                              <TouchableOpacity
-                                style={styles.previewActionButton}
-                                onPress={() => setPrimaryImage(item.id)}
-                              >
-                                <MaterialIcons
-                                  name="star-border"
-                                  size={16}
-                                  color="#fff"
-                                />
-                              </TouchableOpacity>
-                            ) : null}
-                            <TouchableOpacity
-                              style={styles.previewActionButton}
-                              onPress={() => removeImage(item.id)}
-                            >
-                              <MaterialIcons
-                                name="close"
-                                size={16}
-                                color="#fff"
-                              />
-                            </TouchableOpacity>
-                          </View>
-                        </View>
-                      </Pressable>
-                    </ScaleDecorator>
-                  )}
-                  numColumns={2}
-                  columnWrapperStyle={styles.previewRow}
-                  scrollEnabled={false}
-                  ListEmptyComponent={
-                    <View style={styles.emptyPreviewContainer}>
-                      {isPreparingImages ? (
-                        <View
+                      <TouchableOpacity
+                        style={[
+                          styles.primaryImageButton,
+                          {
+                            backgroundColor: img.isPrimary
+                              ? theme.primary
+                              : "rgba(0,0,0,0.3)",
+                          },
+                        ]}
+                        onPress={() => setPrimaryImage(img.id)}
+                        activeOpacity={0.7}
+                      >
+                        <MaterialIcons
+                          name={img.isPrimary ? "star" : "star-outline"}
+                          size={18}
+                          color="#fff"
+                        />
+                      </TouchableOpacity>
+
+                      <View style={styles.imageSmallPreviewBadge}>
+                        <Text
                           style={[
-                            styles.imagePlaceholder,
-                            dynamicStyles.imagePlaceholder,
+                            styles.imageCounterText,
+                            { color: theme.primary },
                           ]}
                         >
-                          <ActivityIndicator
-                            size="small"
-                            color={theme.primary}
-                          />
-                          <Text
-                            style={[
-                              styles.imagePlaceholderText,
-                              dynamicStyles.label,
-                            ]}
-                          >
-                            Preparing image previews...
-                          </Text>
-                        </View>
-                      ) : (
-                        <View
-                          style={[
-                            styles.imagePlaceholder,
-                            dynamicStyles.imagePlaceholder,
-                          ]}
-                        >
-                          <MaterialIcons
-                            name="image"
-                            size={40}
-                            color={theme.textSecondary}
-                          />
-                          <Text
-                            style={[
-                              styles.imagePlaceholderText,
-                              dynamicStyles.label,
-                            ]}
-                          >
-                            No images selected
-                          </Text>
-                        </View>
-                      )}
+                          {selectedImages.indexOf(img) + 1}
+                        </Text>
+                      </View>
                     </View>
-                  }
-                  contentContainerStyle={styles.imageGalleryContent}
-                />
+                  ))}
+                </View>
               </View>
-            ) : null}
+            )}
           </>
         );
 
@@ -1745,17 +1610,17 @@ const styles = StyleSheet.create({
     fontFamily: "Atkinson-Bold",
   },
   preparingImagesContainer: {
-    height: 200,
-    borderRadius: 12,
+    height: 220,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: "transparent",
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 16,
-    gap: 12,
+    marginTop: 20,
+    gap: 14,
   },
   preparingImagesText: {
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: "Atkinson-Regular",
     textAlign: "center",
   },
@@ -1767,12 +1632,12 @@ const styles = StyleSheet.create({
     bottom: 0,
     alignItems: "center",
     justifyContent: "center",
-    gap: 12,
+    gap: 14,
     zIndex: 10,
     borderRadius: 12,
   },
   uploadingOverlayText: {
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: "Atkinson-Regular",
     textAlign: "center",
   },
@@ -1788,36 +1653,46 @@ const styles = StyleSheet.create({
     zIndex: 5,
   },
   imagesGridContainer: {
-    marginTop: 16,
+    marginTop: 20,
   },
   imagesGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 12,
-    justifyContent: "space-between",
+    gap: 4,
+    justifyContent: "flex-start",
   },
   imageSmallPreviewBadge: {
     position: "absolute",
-    bottom: 8,
-    right: 8,
-    backgroundColor: "rgba(255,255,255,0.9)",
+    bottom: 10,
+    right: 10,
+    backgroundColor: "rgba(255,255,255,0.95)",
     borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
+    shadowColor: "#000",
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 3,
   },
   primaryImageButton: {
     position: "absolute",
-    top: 8,
-    right: 8,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    top: 10,
+    right: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
     zIndex: 10,
+    shadowColor: "#000",
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
   },
   imageCounterText: {
     fontSize: 12,
