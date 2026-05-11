@@ -4,9 +4,10 @@ import {
 } from "@/api/landlords.api";
 import { useTheme } from "@/contexts/ThemeContext";
 import { MaterialIcons } from "@expo/vector-icons";
+import { useFocusEffect } from "@react-navigation/native";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -27,6 +28,7 @@ export default function PropertiesScreen() {
   const {
     data: propertiesData,
     isLoading,
+    isFetching,
     refetch,
   } = useGetMyPropertiesQuery({
     page: 1,
@@ -53,6 +55,12 @@ export default function PropertiesScreen() {
     await refetch();
     setRefreshing(false);
   };
+
+  useFocusEffect(
+    useCallback(() => {
+      refetch();
+    }, [refetch]),
+  );
 
   const handleDeleteProperty = (propertyId: string, propertyTitle: string) => {
     Alert.alert(
@@ -89,35 +97,38 @@ export default function PropertiesScreen() {
     }
   };
 
-  const renderPropertyCard = ({ item: property }: any) => (
-    <View style={[styles.propertyCard, dynamicStyles.card]}>
-      {/* Property Image */}
-      <View style={styles.imageContainer}>
-        {property.images && property.images.length > 0 ? (
-          <Image
-            source={property.images[0]?.url}
-            style={styles.propertyImage}
-            contentFit="cover"
-          />
-        ) : (
-          <View
-            style={[
-              styles.propertyImage,
-              {
-                backgroundColor: theme.surface,
-                justifyContent: "center",
-                alignItems: "center",
-              },
-            ]}
-          >
-            <MaterialIcons
-              name="image-not-supported"
-              size={40}
-              color={theme.textSecondary}
+  const renderPropertyCard = ({ item: property }: any) => {
+    const thumbnailUrl =
+      property.primaryImage?.url || property.images?.[0]?.url;
+
+    return (
+      <View style={[styles.propertyCard, dynamicStyles.card]}>
+        <View style={styles.imageContainer}>
+          {thumbnailUrl ? (
+            <Image
+              source={{ uri: thumbnailUrl }}
+              style={styles.propertyImage}
+              contentFit="cover"
             />
-          </View>
-        )}
-        {/* Status Badge */}
+          ) : (
+            <View
+              style={[
+                styles.propertyImage,
+                {
+                  backgroundColor: theme.surface,
+                  justifyContent: "center",
+                  alignItems: "center",
+                },
+              ]}
+            >
+              <MaterialIcons
+                name="image-not-supported"
+                size={40}
+                color={theme.textSecondary}
+              />
+            </View>
+          )}
+        </View>
         <View
           style={[
             styles.statusBadge,
@@ -128,82 +139,78 @@ export default function PropertiesScreen() {
             {property.status.charAt(0).toUpperCase() + property.status.slice(1)}
           </Text>
         </View>
-      </View>
 
-      {/* Property Info */}
-      <View style={styles.propertyInfo}>
-        <Text
-          style={[styles.propertyTitle, dynamicStyles.headerText]}
-          numberOfLines={2}
-        >
-          {property.title}
-        </Text>
-        <View style={styles.locationRow}>
-          <MaterialIcons
-            name="location-on"
-            size={14}
-            color={theme.textSecondary}
-          />
+        <View style={styles.propertyInfo}>
           <Text
-            style={[styles.propertyLocation, dynamicStyles.subtitleText]}
-            numberOfLines={1}
+            style={[styles.propertyTitle, dynamicStyles.headerText]}
+            numberOfLines={2}
           >
-            {property.city}, {property.state}
+            {property.title}
           </Text>
-        </View>
-
-        {/* Price and Stats */}
-        <View style={styles.priceStatsRow}>
-          <View>
-            <Text style={[styles.priceLabel, dynamicStyles.subtitleText]}>
-              Monthly Rent
-            </Text>
-            <Text style={[styles.priceValue, dynamicStyles.headerText]}>
-              ₦{property.rent.toLocaleString()}
-            </Text>
-          </View>
-          <View style={styles.divider} />
-          <View>
-            <Text style={[styles.priceLabel, dynamicStyles.subtitleText]}>
-              Bookings
-            </Text>
-            <Text style={[styles.priceValue, dynamicStyles.headerText]}>
-              {property.confirmedBookings || 0}
+          <View style={styles.locationRow}>
+            <MaterialIcons
+              name="location-on"
+              size={14}
+              color={theme.textSecondary}
+            />
+            <Text
+              style={[styles.propertyLocation, dynamicStyles.subtitleText]}
+              numberOfLines={1}
+            >
+              {property.city}, {property.state}
             </Text>
           </View>
-        </View>
 
-        {/* Action Buttons */}
-        <View style={styles.actionButtons}>
-          <TouchableOpacity
-            style={[styles.editButton, { borderColor: theme.primary }]}
-            onPress={() => {
-              // Navigate to edit property screen
-              router.push({
-                pathname: "properties/[id]" as any,
-                params: { id: property.id },
-              });
-            }}
-            activeOpacity={0.7}
-          >
-            <MaterialIcons name="edit" size={16} color={theme.primary} />
-            <Text style={[styles.editButtonText, { color: theme.primary }]}>
-              Edit
-            </Text>
-          </TouchableOpacity>
+          <View style={styles.priceStatsRow}>
+            <View>
+              <Text style={[styles.priceLabel, dynamicStyles.subtitleText]}>
+                Monthly Rent
+              </Text>
+              <Text style={[styles.priceValue, dynamicStyles.headerText]}>
+                ₦{property.rent.toLocaleString()}
+              </Text>
+            </View>
+            <View style={styles.divider} />
+            <View>
+              <Text style={[styles.priceLabel, dynamicStyles.subtitleText]}>
+                Bookings
+              </Text>
+              <Text style={[styles.priceValue, dynamicStyles.headerText]}>
+                {property.confirmedBookings || 0}
+              </Text>
+            </View>
+          </View>
 
-          <TouchableOpacity
-            style={styles.deleteButton}
-            onPress={() => handleDeleteProperty(property.id, property.title)}
-            activeOpacity={0.7}
-          >
-            <MaterialIcons name="delete" size={16} color="#F44336" />
-            <Text style={[styles.deleteButtonText]}>Delete</Text>
-          </TouchableOpacity>
+          <View style={styles.actionButtons}>
+            <TouchableOpacity
+              style={[styles.editButton, { borderColor: theme.primary }]}
+              onPress={() => {
+                router.push({
+                  pathname: "properties/[id]" as any,
+                  params: { id: property.id },
+                });
+              }}
+              activeOpacity={0.7}
+            >
+              <MaterialIcons name="edit" size={16} color={theme.primary} />
+              <Text style={[styles.editButtonText, { color: theme.primary }]}>
+                Edit
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.deleteButton}
+              onPress={() => handleDeleteProperty(property.id, property.title)}
+              activeOpacity={0.7}
+            >
+              <MaterialIcons name="delete" size={16} color="#F44336" />
+              <Text style={[styles.deleteButtonText]}>Delete</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
-    </View>
-  );
+    );
+  };
 
   const renderEmptyState = () => (
     <View style={styles.emptyContainer}>
@@ -261,6 +268,15 @@ export default function PropertiesScreen() {
         </TouchableOpacity>
       </View>
 
+      {isFetching && properties.length > 0 ? (
+        <View style={styles.refetchBar}>
+          <ActivityIndicator size="small" color={theme.primary} />
+          <Text style={[styles.refetchText, dynamicStyles.subtitleText]}>
+            Refreshing properties...
+          </Text>
+        </View>
+      ) : null}
+
       {properties.length === 0 ? (
         renderEmptyState()
       ) : (
@@ -315,6 +331,19 @@ const styles = StyleSheet.create({
   listContent: {
     padding: 16,
     paddingBottom: 40,
+  },
+  refetchBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(0,0,0,0.06)",
+  },
+  refetchText: {
+    fontSize: 12,
+    fontFamily: "Atkinson-Bold",
   },
   propertyCard: {
     borderRadius: 12,

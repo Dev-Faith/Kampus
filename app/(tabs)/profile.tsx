@@ -91,6 +91,10 @@ export default function Profile() {
     router.push("/(auth)/profile-setup");
   };
 
+  const handleContinueSetup = () => {
+    router.push("/(auth)/profile-setup");
+  };
+
   const handleViewSavedLodges = () => {
     router.push("/saved-lodges");
   };
@@ -222,6 +226,25 @@ export default function Profile() {
                   ? "All required student fields are filled."
                   : "Missing required fields are shown as placeholders below."}
               </Text>
+              {!isProfileComplete ? (
+                <TouchableOpacity
+                  style={[
+                    styles.profileStatusAction,
+                    { borderColor: theme.primary },
+                  ]}
+                  onPress={handleContinueSetup}
+                  activeOpacity={0.75}
+                >
+                  <Text
+                    style={[
+                      styles.profileStatusActionText,
+                      { color: theme.primary },
+                    ]}
+                  >
+                    Continue Setup
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           </View>
         ) : null}
@@ -300,7 +323,7 @@ export default function Profile() {
               <Text
                 style={[styles.editButtonText, dynamicStyles.editButtonText]}
               >
-                Edit Profile
+                {isProfileComplete ? "Edit Profile" : "Continue Profile Setup"}
               </Text>
             </TouchableOpacity>
 
@@ -662,6 +685,18 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: "Atkinson-Regular",
     lineHeight: 18,
+  },
+  profileStatusAction: {
+    marginTop: 10,
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  profileStatusActionText: {
+    fontSize: 13,
+    fontFamily: "Atkinson-Bold",
   },
   avatarContainer: {
     alignItems: "center",

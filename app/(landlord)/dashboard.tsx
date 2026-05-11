@@ -23,6 +23,8 @@ export default function LandlordDashboardScreen() {
   );
 
   const { data: stats, isLoading } = useGetLandlordStatsQuery();
+  const revenueValue = Number(stats?.revenue ?? 0);
+  const averageRatingValue = Number(stats?.averageRating ?? 0);
 
   // Check if profile setup has basic completion (fullName set)
   useEffect(() => {
@@ -195,7 +197,7 @@ export default function LandlordDashboardScreen() {
               />
             </View>
             <Text style={[styles.revenueAmount, dynamicStyles.headerText]}>
-              ₦{stats.revenue.toLocaleString()}
+              ₦{revenueValue.toLocaleString()}
             </Text>
             <Text style={[styles.revenueSubtitle, dynamicStyles.subtitleText]}>
               From {stats.confirmedBookings} confirmed bookings
@@ -226,7 +228,7 @@ export default function LandlordDashboardScreen() {
                   <Text
                     style={[styles.performanceValue, dynamicStyles.headerText]}
                   >
-                    {stats.averageRating.toFixed(1)} / 5.0
+                    {averageRatingValue.toFixed(1)} / 5.0
                   </Text>
                 </View>
               </View>

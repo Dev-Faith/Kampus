@@ -177,6 +177,73 @@ export const CloudinaryService = {
     // No need to convert to Blob
     return CloudinaryService.uploadImage(imageUri, folder);
   },
+  /**
+   * Upload with progress callback using XMLHttpRequest
+   * @param imageUri
+   * @param folder
+   * @param onProgress - receives number 0..1
+   */
+  uploadFromUriWithProgress: (
+    imageUri: string,
+    folder: string = "kampus/profiles",
+    onProgress?: (progress: number) => void,
+  ): Promise<string> => {
+    return new Promise(async (resolve, reject) => {
+      try {
+        const formData = new FormData();
+        formData.append("file", {
+          uri: imageUri,
+          type: "image/jpeg",
+          name: "upload.jpg",
+        } as any);
+        formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+        formData.append("folder", folder);
+        formData.append("resource_type", "auto");
+
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", CLOUDINARY_UPLOAD_URL);
+
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable && typeof onProgress === "function") {
+            onProgress(event.loaded / event.total);
+          }
+        };
+
+        xhr.onerror = () => {
+          reject(new Error("Network error during Cloudinary upload"));
+        };
+
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            try {
+              const resp = JSON.parse(
+                xhr.responseText,
+              ) as CloudinaryUploadResponse;
+              if (resp?.secure_url) {
+                resolve(resp.secure_url);
+                return;
+              }
+              reject(new Error("Cloudinary response missing secure_url"));
+            } catch (err) {
+              reject(err);
+            }
+          } else {
+            // attempt to parse error
+            try {
+              const body = JSON.parse(xhr.responseText);
+              reject(new Error(body?.error?.message || xhr.statusText));
+            } catch {
+              reject(new Error(xhr.statusText || "Cloudinary upload failed"));
+            }
+          }
+        };
+
+        xhr.send(formData as any);
+      } catch (err) {
+        reject(err);
+      }
+    });
+  },
 };
 
 export default CloudinaryService;

@@ -6,7 +6,9 @@ export interface Amenity {
   id: string;
   name: string;
   icon?: string;
+  category?: string;
   description?: string;
+  createdAt?: string;
 }
 
 export interface LodgeImage {

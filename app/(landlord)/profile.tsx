@@ -9,12 +9,14 @@ import { logout } from "@/store/slices/authSlice";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -26,7 +28,17 @@ export default function LandlordProfileScreen() {
   const dispatch = useAppDispatch();
 
   const { data: profile, isLoading, error } = useGetLandlordProfileQuery();
-  const [updateProfile] = useUpdateProfileMutation();
+  const [updateProfile, { isLoading: isUpdating }] = useUpdateProfileMutation();
+
+  const [isEditingBank, setIsEditingBank] = useState(false);
+  const [editedBankName, setEditedBankName] = useState(profile?.bankName || "");
+  const [editedBankAccountName, setEditedBankAccountName] = useState(
+    profile?.bankAccountName || "",
+  );
+  const [editedBankAccountNumber, setEditedBankAccountNumber] = useState(
+    profile?.bankAccountNumber || "",
+  );
+  const [editedBvn, setEditedBvn] = useState(profile?.bvn || "");
 
   const displayValue = (value?: string | null) => {
     const trimmed = value?.trim();
@@ -41,12 +53,11 @@ export default function LandlordProfileScreen() {
   const bankAccountNumber = displayValue(profile?.bankAccountNumber);
   const bvn = displayValue(profile?.bvn);
   const isProfileComplete =
-    fullName !== "Yet to be filled" &&
-    bankName !== "Yet to be filled" &&
-    bankAccountName !== "Yet to be filled" &&
-    bankAccountNumber !== "Yet to be filled" &&
-    bvn !== "Yet to be filled";
-
+    profile?.profileStatus?.toLowerCase() === "completed" ||
+    (fullName !== "Yet to be filled" &&
+      bankName !== "Yet to be filled" &&
+      bankAccountName !== "Yet to be filled" &&
+      bankAccountNumber !== "Yet to be filled");
   const dynamicStyles = {
     container: { backgroundColor: theme.background },
     headerText: { color: theme.text },
@@ -96,6 +107,46 @@ export default function LandlordProfileScreen() {
         return "schedule";
       default:
         return "help";
+    }
+  };
+
+  const handleEditBank = () => {
+    setEditedBankName(profile?.bankName || "");
+    setEditedBankAccountName(profile?.bankAccountName || "");
+    setEditedBankAccountNumber(profile?.bankAccountNumber || "");
+    setEditedBvn(profile?.bvn || "");
+    setIsEditingBank(true);
+  };
+
+  const handleCancelEdit = () => {
+    setIsEditingBank(false);
+  };
+
+  const handleSaveBank = async () => {
+    if (
+      !editedBankName.trim() ||
+      !editedBankAccountName.trim() ||
+      !editedBankAccountNumber.trim()
+    ) {
+      Alert.alert("Validation Error", "Please fill in all required fields");
+      return;
+    }
+
+    try {
+      await updateProfile({
+        bankName: editedBankName,
+        bankAccountName: editedBankAccountName,
+        bankAccountNumber: editedBankAccountNumber,
+        bvn: editedBvn || undefined,
+      }).unwrap();
+
+      Alert.alert("Success", "Bank details updated successfully");
+      setIsEditingBank(false);
+    } catch (error: any) {
+      Alert.alert(
+        "Error",
+        error?.data?.message || "Failed to update bank details",
+      );
     }
   };
 
@@ -280,85 +331,183 @@ export default function LandlordProfileScreen() {
             <Text style={[styles.sectionTitle, dynamicStyles.headerText]}>
               Bank Details
             </Text>
-            <TouchableOpacity activeOpacity={0.7}>
-              <MaterialIcons name="edit" size={20} color={theme.primary} />
-            </TouchableOpacity>
+            {!isEditingBank && (
+              <TouchableOpacity activeOpacity={0.7} onPress={handleEditBank}>
+                <MaterialIcons name="edit" size={20} color={theme.primary} />
+              </TouchableOpacity>
+            )}
           </View>
-          <View style={[styles.infoCard, dynamicStyles.card]}>
-            <View style={styles.infoRow}>
-              <View style={styles.infoIconContainer}>
-                <MaterialIcons
-                  name="account-balance"
-                  size={20}
-                  color={theme.primary}
+          {!isEditingBank ? (
+            <View style={[styles.infoCard, dynamicStyles.card]}>
+              <View style={styles.infoRow}>
+                <View style={styles.infoIconContainer}>
+                  <MaterialIcons
+                    name="account-balance"
+                    size={20}
+                    color={theme.primary}
+                  />
+                </View>
+                <View style={styles.infoContent}>
+                  <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
+                    Bank Name
+                  </Text>
+                  <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
+                    {bankName}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.divider} />
+
+              <View style={styles.infoRow}>
+                <View style={styles.infoIconContainer}>
+                  <MaterialIcons
+                    name="credit-card"
+                    size={20}
+                    color={theme.primary}
+                  />
+                </View>
+                <View style={styles.infoContent}>
+                  <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
+                    Account Name
+                  </Text>
+                  <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
+                    {bankAccountName}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.divider} />
+
+              <View style={styles.infoRow}>
+                <View style={styles.infoIconContainer}>
+                  <MaterialIcons
+                    name="numbers"
+                    size={20}
+                    color={theme.primary}
+                  />
+                </View>
+                <View style={styles.infoContent}>
+                  <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
+                    Account Number
+                  </Text>
+                  <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
+                    {bankAccountNumber}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.divider} />
+
+              <View style={styles.infoRow}>
+                <View style={styles.infoIconContainer}>
+                  <MaterialIcons
+                    name="verified-user"
+                    size={20}
+                    color={theme.primary}
+                  />
+                </View>
+                <View style={styles.infoContent}>
+                  <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
+                    BVN
+                  </Text>
+                  <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
+                    {bvn}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          ) : (
+            <View style={[styles.editCard, dynamicStyles.card]}>
+              <View style={styles.editSection}>
+                <Text style={[styles.editLabel, dynamicStyles.subtitleText]}>
+                  Bank Name *
+                </Text>
+                <TextInput
+                  style={[styles.editInput, { color: theme.text }]}
+                  placeholder="Bank Name"
+                  placeholderTextColor={theme.textSecondary}
+                  value={editedBankName}
+                  onChangeText={setEditedBankName}
+                  editable={!isUpdating}
                 />
               </View>
-              <View style={styles.infoContent}>
-                <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
-                  Bank Name
-                </Text>
-                <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
-                  {bankName}
-                </Text>
-              </View>
-            </View>
 
-            <View style={styles.divider} />
-
-            <View style={styles.infoRow}>
-              <View style={styles.infoIconContainer}>
-                <MaterialIcons
-                  name="credit-card"
-                  size={20}
-                  color={theme.primary}
+              <View style={styles.editSection}>
+                <Text style={[styles.editLabel, dynamicStyles.subtitleText]}>
+                  Account Name *
+                </Text>
+                <TextInput
+                  style={[styles.editInput, { color: theme.text }]}
+                  placeholder="Account Name"
+                  placeholderTextColor={theme.textSecondary}
+                  value={editedBankAccountName}
+                  onChangeText={setEditedBankAccountName}
+                  editable={!isUpdating}
                 />
               </View>
-              <View style={styles.infoContent}>
-                <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
-                  Account Name
-                </Text>
-                <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
-                  {bankAccountName}
-                </Text>
-              </View>
-            </View>
 
-            <View style={styles.divider} />
-
-            <View style={styles.infoRow}>
-              <View style={styles.infoIconContainer}>
-                <MaterialIcons name="numbers" size={20} color={theme.primary} />
-              </View>
-              <View style={styles.infoContent}>
-                <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
-                  Account Number
+              <View style={styles.editSection}>
+                <Text style={[styles.editLabel, dynamicStyles.subtitleText]}>
+                  Account Number *
                 </Text>
-                <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
-                  {bankAccountNumber}
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.divider} />
-
-            <View style={styles.infoRow}>
-              <View style={styles.infoIconContainer}>
-                <MaterialIcons
-                  name="verified-user"
-                  size={20}
-                  color={theme.primary}
+                <TextInput
+                  style={[styles.editInput, { color: theme.text }]}
+                  placeholder="Account Number"
+                  placeholderTextColor={theme.textSecondary}
+                  value={editedBankAccountNumber}
+                  onChangeText={setEditedBankAccountNumber}
+                  editable={!isUpdating}
+                  keyboardType="numeric"
                 />
               </View>
-              <View style={styles.infoContent}>
-                <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
-                  BVN
+
+              <View style={styles.editSection}>
+                <Text style={[styles.editLabel, dynamicStyles.subtitleText]}>
+                  BVN (optional)
                 </Text>
-                <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
-                  {bvn}
-                </Text>
+                <TextInput
+                  style={[styles.editInput, { color: theme.text }]}
+                  placeholder="BVN"
+                  placeholderTextColor={theme.textSecondary}
+                  value={editedBvn}
+                  onChangeText={setEditedBvn}
+                  editable={!isUpdating}
+                  keyboardType="numeric"
+                />
+              </View>
+
+              <View style={styles.editButtonsContainer}>
+                <TouchableOpacity
+                  style={[styles.cancelButton, { borderColor: theme.primary }]}
+                  onPress={handleCancelEdit}
+                  disabled={isUpdating}
+                  activeOpacity={0.7}
+                >
+                  <Text
+                    style={[styles.cancelButtonText, { color: theme.primary }]}
+                  >
+                    Cancel
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.saveButton,
+                    { backgroundColor: theme.primary },
+                  ]}
+                  onPress={handleSaveBank}
+                  disabled={isUpdating}
+                  activeOpacity={0.7}
+                >
+                  {isUpdating ? (
+                    <ActivityIndicator size="small" color="#fff" />
+                  ) : (
+                    <Text style={styles.saveButtonText}>Save Changes</Text>
+                  )}
+                </TouchableOpacity>
               </View>
             </View>
-          </View>
+          )}
         </View>
 
         {/* KYC Status */}
@@ -589,7 +738,7 @@ const styles = StyleSheet.create({
     marginBottom: 24,
     marginTop: 16,
     display: "flex",
-    gap: "16",
+    gap: 16,
   },
   sectionHeader: {
     flexDirection: "row",
@@ -707,5 +856,57 @@ const styles = StyleSheet.create({
   },
   spacer: {
     height: 40,
+  },
+  editCard: {
+    borderRadius: 12,
+    overflow: "hidden",
+    borderWidth: 1,
+    padding: 16,
+  },
+  editSection: {
+    marginBottom: 16,
+  },
+  editLabel: {
+    fontSize: 12,
+    fontFamily: "Atkinson-Bold",
+    marginBottom: 8,
+  },
+  editInput: {
+    borderWidth: 1,
+    borderColor: "#E0E0E0",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontFamily: "Atkinson-Regular",
+    fontSize: 14,
+  },
+  editButtonsContainer: {
+    flexDirection: "row",
+    gap: 12,
+    marginTop: 20,
+  },
+  cancelButton: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderRadius: 8,
+    paddingVertical: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cancelButtonText: {
+    fontFamily: "Atkinson-Bold",
+    fontSize: 14,
+  },
+  saveButton: {
+    flex: 1,
+    borderRadius: 8,
+    paddingVertical: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  saveButtonText: {
+    fontFamily: "Atkinson-Bold",
+    fontSize: 14,
+    color: "#fff",
   },
 });

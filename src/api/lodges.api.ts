@@ -64,6 +64,7 @@ export const lodgesApi = createApi({
 
     getAmenities: builder.query<Amenity[], void>({
       query: () => "/amenities",
+      transformResponse: (response: any) => response.data ?? response,
       providesTags: ["Amenities"],
     }),
 

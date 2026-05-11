@@ -1220,13 +1220,14 @@ const styles = StyleSheet.create({
 
   // Submit Button
   submitButton: {
+    height: 52,
     paddingVertical: 16,
     paddingHorizontal: 24,
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 24,
-    marginBottom: 8,
+    marginTop: 0,
+    marginBottom: 0,
     flex: 1,
   },
   submitButtonText: {
@@ -1266,6 +1267,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   secondaryButton: {
+    height: 52,
     paddingVertical: 16,
     paddingHorizontal: 24,
     borderRadius: 12,

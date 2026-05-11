@@ -63,15 +63,9 @@ function RootLayoutContent() {
       }}
     >
       {userRole === "landlord" ? (
-        <>
-          {console.log("[RootLayout] Showing LANDLORD stack")}
-          <Stack.Screen name="(landlord)" />
-        </>
+        <Stack.Screen name="(landlord)" />
       ) : (
-        <>
-          {console.log("[RootLayout] Showing STUDENT stack")}
-          <Stack.Screen name="(tabs)" />
-        </>
+        <Stack.Screen name="(tabs)" />
       )}
       <Stack.Screen
         name="property-detail/[id]"

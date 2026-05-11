@@ -28,7 +28,7 @@ export const landlordApi = createApi({
       LandlordCompleteProfileRequest
     >({
       query: ({ profileData, accessToken }) => ({
-        url: "/auth/landlord/profile",
+        url: "/landlords/profile",
         method: "PUT",
         body: profileData,
         headers: accessToken
@@ -42,14 +42,14 @@ export const landlordApi = createApi({
     }),
 
     getLandlordProfile: builder.query<LandlordUser, void>({
-      query: () => "/auth/landlord/profile",
+      query: () => "/landlords/profile",
       transformResponse: (response: any) => response.data,
       providesTags: ["LandlordProfile"],
     }),
 
     updateProfile: builder.mutation<LandlordUser, Partial<LandlordUser>>({
       query: (profileData) => ({
-        url: "/auth/landlord/profile",
+        url: "/landlords/profile",
         method: "PATCH",
         body: profileData,
       }),
@@ -70,7 +70,11 @@ export const landlordApi = createApi({
     }),
 
     getMyProperties: builder.query<
-      { items: LandlordProperty[]; total: number },
+      {
+        items: LandlordProperty[];
+        total: number;
+        pagination?: unknown;
+      },
       { page?: number; pageSize?: number; status?: string }
     >({
       query: ({ page = 1, pageSize = 20, status }) => {
@@ -78,11 +82,15 @@ export const landlordApi = createApi({
         if (status) url += `&status=${status}`;
         return url;
       },
+      transformResponse: (response: any) =>
+        response.data?.data ?? response.data,
       providesTags: ["Properties"],
     }),
 
     getPropertyById: builder.query<LandlordProperty, string>({
       query: (id) => `/landlords/properties/${id}`,
+      transformResponse: (response: any) =>
+        response.data?.data ?? response.data,
       providesTags: ["Properties"],
     }),
 

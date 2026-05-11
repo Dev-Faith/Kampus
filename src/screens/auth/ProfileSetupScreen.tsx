@@ -1160,7 +1160,8 @@ const styles = StyleSheet.create({
   },
   secondaryButton: {
     flex: 1,
-    paddingVertical: 14,
+    height: 52,
+    padding: 14,
     borderRadius: 8,
     borderWidth: 2,
     justifyContent: "center",
@@ -1301,11 +1302,13 @@ const styles = StyleSheet.create({
     fontFamily: "Atkinson-Regular",
   },
   submitButton: {
-    paddingVertical: 14,
+    flex: 1,
+    height: 52,
+    padding: 14,
     borderRadius: 8,
     justifyContent: "center",
     alignItems: "center",
-    marginTop: 20,
+    marginTop: 0,
   },
   submitButtonText: {
     fontSize: 16,
