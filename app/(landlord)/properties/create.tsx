@@ -12,7 +12,9 @@ import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -158,6 +160,21 @@ export default function CreatePropertyScreen() {
 
   const handleChange = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const normalizeNumberInput = (value: string) => value.replace(/[^\d]/g, "");
+
+  const formatNumberInput = (value: string) => {
+    const digits = normalizeNumberInput(value);
+    if (!digits) return "";
+    return Number(digits).toLocaleString("en-NG");
+  };
+
+  const handleNumberChange = (field: keyof typeof formData, value: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      [field]: normalizeNumberInput(value),
+    }));
   };
 
   const toggleAmenity = (amenityId: string) => {
@@ -480,8 +497,8 @@ export default function CreatePropertyScreen() {
                 <TextInput
                   style={[styles.input, dynamicStyles.input]}
                   placeholder="250000"
-                  value={formData.rent}
-                  onChangeText={(text) => handleChange("rent", text)}
+                  value={formatNumberInput(formData.rent)}
+                  onChangeText={(text) => handleNumberChange("rent", text)}
                   keyboardType="numeric"
                   placeholderTextColor={theme.textSecondary}
                 />
@@ -493,8 +510,10 @@ export default function CreatePropertyScreen() {
                 <TextInput
                   style={[styles.input, dynamicStyles.input]}
                   placeholder="25000"
-                  value={formData.serviceFee}
-                  onChangeText={(text) => handleChange("serviceFee", text)}
+                  value={formatNumberInput(formData.serviceFee)}
+                  onChangeText={(text) =>
+                    handleNumberChange("serviceFee", text)
+                  }
                   keyboardType="numeric"
                   placeholderTextColor={theme.textSecondary}
                 />
@@ -834,71 +853,117 @@ export default function CreatePropertyScreen() {
 
   return (
     <SafeAreaView style={[styles.container, dynamicStyles.container]}>
-      <View style={styles.stepperContainer}>
-        <View style={styles.stepperProgressContainer}>
-          {Array.from({ length: TOTAL_STEPS }).map((_, index) => {
-            const stepNum = index + 1;
-            const isActive = stepNum === currentStep;
-            const isCompleted = stepNum < currentStep;
-            return (
-              <View key={stepNum} style={styles.stepItemContainer}>
-                <View
-                  style={[
-                    styles.stepperCircle,
-                    {
-                      backgroundColor: isActive
-                        ? theme.primary
-                        : isCompleted
-                          ? theme.primary
-                          : theme.border,
-                      borderColor: theme.border,
-                    },
-                  ]}
-                >
-                  {isCompleted ? (
-                    <MaterialIcons name="check" size={20} color="#fff" />
-                  ) : (
-                    <Text
-                      style={[
-                        styles.stepperText,
-                        {
-                          color: isActive ? "#fff" : theme.textSecondary,
-                        },
-                      ]}
-                    >
-                      {stepNum}
-                    </Text>
-                  )}
-                </View>
-                {stepNum < TOTAL_STEPS && (
+      <KeyboardAvoidingView
+        style={styles.keyboardAvoiding}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 80 : 0}
+      >
+        <View style={styles.stepperContainer}>
+          <View style={styles.stepperProgressContainer}>
+            {Array.from({ length: TOTAL_STEPS }).map((_, index) => {
+              const stepNum = index + 1;
+              const isActive = stepNum === currentStep;
+              const isCompleted = stepNum < currentStep;
+              return (
+                <View key={stepNum} style={styles.stepItemContainer}>
                   <View
                     style={[
-                      styles.stepperLine,
+                      styles.stepperCircle,
                       {
-                        backgroundColor: isCompleted
+                        backgroundColor: isActive
                           ? theme.primary
-                          : theme.border,
+                          : isCompleted
+                            ? theme.primary
+                            : theme.border,
+                        borderColor: theme.border,
                       },
                     ]}
-                  />
-                )}
-              </View>
-            );
-          })}
+                  >
+                    {isCompleted ? (
+                      <MaterialIcons name="check" size={20} color="#fff" />
+                    ) : (
+                      <Text
+                        style={[
+                          styles.stepperText,
+                          {
+                            color: isActive ? "#fff" : theme.textSecondary,
+                          },
+                        ]}
+                      >
+                        {stepNum}
+                      </Text>
+                    )}
+                  </View>
+                  {stepNum < TOTAL_STEPS && (
+                    <View
+                      style={[
+                        styles.stepperLine,
+                        {
+                          backgroundColor: isCompleted
+                            ? theme.primary
+                            : theme.border,
+                        },
+                      ]}
+                    />
+                  )}
+                </View>
+              );
+            })}
+          </View>
+
+          <Text style={[styles.stepTitle, dynamicStyles.text]}>
+            {stepTitles[currentStep]}
+          </Text>
         </View>
 
-        <Text style={[styles.stepTitle, dynamicStyles.text]}>
-          {stepTitles[currentStep]}
-        </Text>
-      </View>
+        <ScrollView
+          style={styles.scrollContainer}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {renderStepContent()}
+        </ScrollView>
 
-      <ScrollView
-        style={styles.scrollContainer}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {renderStepContent()}
-      </ScrollView>
+        <View style={styles.buttonContainer}>
+          <TouchableOpacity
+            style={[
+              styles.cancelButton,
+              { borderColor: theme.primary },
+              currentStep === 1 && styles.buttonDisabled,
+            ]}
+            onPress={currentStep === 1 ? () => router.back() : handlePrevious}
+            disabled={isLoading || isUploadingAnyImage}
+          >
+            <MaterialIcons
+              name={currentStep === 1 ? "close" : "chevron-left"}
+              size={20}
+              color={theme.primary}
+            />
+            <Text style={[styles.cancelButtonText, { color: theme.primary }]}>
+              {currentStep === 1 ? "Cancel" : "Back"}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.submitButton, dynamicStyles.button]}
+            onPress={currentStep === TOTAL_STEPS ? handleSubmit : handleNext}
+            disabled={isLoading || isUploadingAnyImage}
+          >
+            {isLoading || isUploadingAnyImage ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <>
+                <Text style={styles.submitButtonText}>
+                  {currentStep === TOTAL_STEPS ? "Create Property" : "Next"}
+                </Text>
+                {currentStep < TOTAL_STEPS && (
+                  <MaterialIcons name="chevron-right" size={20} color="#fff" />
+                )}
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
 
       <Modal
         visible={galleryVisible}
@@ -922,51 +987,15 @@ export default function CreatePropertyScreen() {
           </View>
         </SafeAreaView>
       </Modal>
-
-      <View style={styles.buttonContainer}>
-        <TouchableOpacity
-          style={[
-            styles.cancelButton,
-            { borderColor: theme.primary },
-            currentStep === 1 && styles.buttonDisabled,
-          ]}
-          onPress={currentStep === 1 ? () => router.back() : handlePrevious}
-          disabled={isLoading || isUploadingAnyImage}
-        >
-          <MaterialIcons
-            name={currentStep === 1 ? "close" : "chevron-left"}
-            size={20}
-            color={theme.primary}
-          />
-          <Text style={[styles.cancelButtonText, { color: theme.primary }]}>
-            {currentStep === 1 ? "Cancel" : "Back"}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.submitButton, dynamicStyles.button]}
-          onPress={currentStep === TOTAL_STEPS ? handleSubmit : handleNext}
-          disabled={isLoading || isUploadingAnyImage}
-        >
-          {isLoading || isUploadingAnyImage ? (
-            <ActivityIndicator size="small" color="#fff" />
-          ) : (
-            <>
-              <Text style={styles.submitButtonText}>
-                {currentStep === TOTAL_STEPS ? "Create Property" : "Next"}
-              </Text>
-              {currentStep < TOTAL_STEPS && (
-                <MaterialIcons name="chevron-right" size={20} color="#fff" />
-              )}
-            </>
-          )}
-        </TouchableOpacity>
-      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
+    flex: 1,
+  },
+  keyboardAvoiding: {
     flex: 1,
   },
   stepperContainer: {
@@ -1167,7 +1196,7 @@ const styles = StyleSheet.create({
   imagesGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 4,
+    gap: 8,
     justifyContent: "flex-start",
   },
   previewCard: {

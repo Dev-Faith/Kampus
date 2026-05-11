@@ -97,6 +97,11 @@ export default function PropertiesScreen() {
     }
   };
 
+  const formatAmount = (value?: number | string) => {
+    const parsed = typeof value === "number" ? value : Number(value);
+    return Number.isFinite(parsed) ? parsed.toLocaleString("en-NG") : "0";
+  };
+
   const renderPropertyCard = ({ item: property }: any) => {
     const thumbnailUrl =
       property.primaryImage?.url || property.images?.[0]?.url;
@@ -167,7 +172,7 @@ export default function PropertiesScreen() {
                 Monthly Rent
               </Text>
               <Text style={[styles.priceValue, dynamicStyles.headerText]}>
-                ₦{property.rent.toLocaleString()}
+                ₦{formatAmount(property.rent)}
               </Text>
             </View>
             <View style={styles.divider} />

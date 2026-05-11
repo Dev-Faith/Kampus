@@ -15,7 +15,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -214,6 +216,21 @@ export default function EditPropertyScreen() {
 
   const handleChange = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const normalizeNumberInput = (value: string) => value.replace(/[^\d]/g, "");
+
+  const formatNumberInput = (value: string) => {
+    const digits = normalizeNumberInput(value);
+    if (!digits) return "";
+    return Number(digits).toLocaleString("en-NG");
+  };
+
+  const handleNumberChange = (field: keyof typeof formData, value: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      [field]: normalizeNumberInput(value),
+    }));
   };
 
   const toggleAmenity = (amenityId: string) => {
@@ -613,8 +630,8 @@ export default function EditPropertyScreen() {
                 <TextInput
                   style={[styles.input, dynamicStyles.input]}
                   placeholder="250000"
-                  value={formData.rent}
-                  onChangeText={(text) => handleChange("rent", text)}
+                  value={formatNumberInput(formData.rent)}
+                  onChangeText={(text) => handleNumberChange("rent", text)}
                   keyboardType="numeric"
                   placeholderTextColor={theme.textSecondary}
                 />
@@ -626,8 +643,10 @@ export default function EditPropertyScreen() {
                 <TextInput
                   style={[styles.input, dynamicStyles.input]}
                   placeholder="25000"
-                  value={formData.serviceFee}
-                  onChangeText={(text) => handleChange("serviceFee", text)}
+                  value={formatNumberInput(formData.serviceFee)}
+                  onChangeText={(text) =>
+                    handleNumberChange("serviceFee", text)
+                  }
                   keyboardType="numeric"
                   placeholderTextColor={theme.textSecondary}
                 />
@@ -976,28 +995,87 @@ export default function EditPropertyScreen() {
 
   return (
     <SafeAreaView style={[styles.container, dynamicStyles.container]}>
-      <View style={styles.header}>
-        <Text style={[styles.headerTitle, dynamicStyles.text]}>
-          Edit Property
-        </Text>
-        <Text style={[styles.stepCounter, dynamicStyles.label]}>
-          {stepTitles[currentStep]}
-        </Text>
-      </View>
-
-      <StepperIndicator
-        currentStep={currentStep}
-        totalSteps={TOTAL_STEPS}
-        theme={theme}
-      />
-
-      <ScrollView
-        style={styles.scrollViewContainer}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
+      <KeyboardAvoidingView
+        style={styles.keyboardAvoiding}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 80 : 0}
       >
-        {renderStepContent()}
-      </ScrollView>
+        <View style={styles.header}>
+          <Text style={[styles.headerTitle, dynamicStyles.text]}>
+            Edit Property
+          </Text>
+          <Text style={[styles.stepCounter, dynamicStyles.label]}>
+            {stepTitles[currentStep]}
+          </Text>
+        </View>
+
+        <StepperIndicator
+          currentStep={currentStep}
+          totalSteps={TOTAL_STEPS}
+          theme={theme}
+        />
+
+        <ScrollView
+          style={styles.scrollViewContainer}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {renderStepContent()}
+        </ScrollView>
+
+        <View style={[styles.bottomNavigation, dynamicStyles.card]}>
+          <TouchableOpacity
+            style={[
+              styles.navButton,
+              styles.cancelButton,
+              { borderColor: theme.primary },
+            ]}
+            onPress={() =>
+              currentStep === 1 ? router.back() : handlePrevious()
+            }
+            disabled={isSaving || isUploadingAnyImage}
+          >
+            <Text style={[styles.navButtonText, { color: theme.primary }]}>
+              {currentStep === 1 ? "Cancel" : "Back"}
+            </Text>
+          </TouchableOpacity>
+
+          {currentStep === TOTAL_STEPS ? (
+            <TouchableOpacity
+              style={[
+                styles.navButton,
+                styles.submitButton,
+                dynamicStyles.button,
+              ]}
+              onPress={handleSubmit}
+              disabled={isSaving || isUploadingAnyImage}
+            >
+              {isSaving || isUploadingAnyImage ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <>
+                  <MaterialIcons name="check" size={20} color="#fff" />
+                  <Text style={styles.submitButtonText}>Update Property</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={[
+                styles.navButton,
+                styles.nextButton,
+                dynamicStyles.button,
+              ]}
+              onPress={handleNext}
+              disabled={isSaving || isUploadingAnyImage}
+            >
+              <Text style={styles.nextButtonText}>Next</Text>
+              <MaterialIcons name="arrow-forward" size={20} color="#fff" />
+            </TouchableOpacity>
+          )}
+        </View>
+      </KeyboardAvoidingView>
 
       <Modal
         visible={galleryVisible}
@@ -1039,52 +1117,6 @@ export default function EditPropertyScreen() {
           </View>
         </SafeAreaView>
       </Modal>
-
-      <View style={[styles.bottomNavigation, dynamicStyles.card]}>
-        <TouchableOpacity
-          style={[
-            styles.navButton,
-            styles.cancelButton,
-            { borderColor: theme.primary },
-          ]}
-          onPress={() => (currentStep === 1 ? router.back() : handlePrevious())}
-          disabled={isSaving || isUploadingAnyImage}
-        >
-          <Text style={[styles.navButtonText, { color: theme.primary }]}>
-            {currentStep === 1 ? "Cancel" : "Back"}
-          </Text>
-        </TouchableOpacity>
-
-        {currentStep === TOTAL_STEPS ? (
-          <TouchableOpacity
-            style={[
-              styles.navButton,
-              styles.submitButton,
-              dynamicStyles.button,
-            ]}
-            onPress={handleSubmit}
-            disabled={isSaving || isUploadingAnyImage}
-          >
-            {isSaving || isUploadingAnyImage ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <>
-                <MaterialIcons name="check" size={20} color="#fff" />
-                <Text style={styles.submitButtonText}>Update Property</Text>
-              </>
-            )}
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            style={[styles.navButton, styles.nextButton, dynamicStyles.button]}
-            onPress={handleNext}
-            disabled={isSaving || isUploadingAnyImage}
-          >
-            <Text style={styles.nextButtonText}>Next</Text>
-            <MaterialIcons name="arrow-forward" size={20} color="#fff" />
-          </TouchableOpacity>
-        )}
-      </View>
     </SafeAreaView>
   );
 }
@@ -1161,6 +1193,9 @@ function StepperIndicator({
 
 const styles = StyleSheet.create({
   container: {
+    flex: 1,
+  },
+  keyboardAvoiding: {
     flex: 1,
   },
   header: {
@@ -1658,7 +1693,7 @@ const styles = StyleSheet.create({
   imagesGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 4,
+    gap: 8,
     justifyContent: "flex-start",
   },
   imageSmallPreviewBadge: {
