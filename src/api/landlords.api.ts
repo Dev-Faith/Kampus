@@ -160,6 +160,8 @@ export const landlordApi = createApi({
      */
     getLandlordStats: builder.query<LandlordStats, void>({
       query: () => "/landlords/stats",
+      transformResponse: (response: any) =>
+        response.data?.data ?? response.data,
       providesTags: ["Stats"],
     }),
   }),

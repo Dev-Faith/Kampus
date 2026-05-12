@@ -23,8 +23,6 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  FlatList,
-  RefreshControl,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -64,45 +62,30 @@ export default function Index() {
   } = useGetLodgesQuery({
     page: 1,
     pageSize: 20,
+    filters: {
+      search: debouncedSearchQuery || undefined,
+      category:
+        category && category.toLowerCase() !== "all" ? category : undefined,
+      minPrice: priceMin,
+      maxPrice: priceMax,
+      sortBy:
+        sortBy === "price-asc"
+          ? "price_asc"
+          : sortBy === "price-desc"
+            ? "price_desc"
+            : sortBy === "newest"
+              ? "new"
+              : "rating",
+    },
   });
 
   const [filteredLodges, setFilteredLodges] = useState<Lodge[]>([]);
 
-  // Filter lodges based on search, category, and price
+  // Keep a small client-side sort pass for deterministic ordering,
+  // but let the backend handle search and filtering.
   useEffect(() => {
     if (lodgesData?.items) {
       let filtered = [...lodgesData.items];
-
-      // Filter by search query
-      if (debouncedSearchQuery) {
-        filtered = filtered.filter(
-          (lodge) =>
-            lodge.title
-              .toLowerCase()
-              .includes(debouncedSearchQuery.toLowerCase()) ||
-            lodge.description
-              .toLowerCase()
-              .includes(debouncedSearchQuery.toLowerCase()) ||
-            lodge.city
-              .toLowerCase()
-              .includes(debouncedSearchQuery.toLowerCase()),
-        );
-      }
-
-      // Filter by category (if not "All")
-      if (category && category.toLowerCase() !== "all") {
-        filtered = filtered.filter(
-          (lodge) => lodge.category.toLowerCase() === category.toLowerCase(),
-        );
-      }
-
-      // Filter by price range
-      if (priceMin !== undefined) {
-        filtered = filtered.filter((lodge) => lodge.rent >= priceMin);
-      }
-      if (priceMax !== undefined) {
-        filtered = filtered.filter((lodge) => lodge.rent <= priceMax);
-      }
 
       // Apply sorting
       switch (sortBy) {
@@ -331,38 +314,27 @@ export default function Index() {
     </View>
   );
 
+  const emptyStateNode = renderEmptyState();
+
   return (
     <SafeAreaView
       style={[styles.container, dynamicStyles.container]}
       edges={["top"]}
     >
-      <FlatList
-        data={[filteredLodges]} // Wrap in array to have one section
-        keyExtractor={() => "lodges"}
-        renderItem={() => (
+      <View style={styles.pageContent}>
+        {renderDashboardHeader()}
+
+        {emptyStateNode ? (
+          emptyStateNode
+        ) : (
           <LodgeListing
             lodges={filteredLodges}
             onLodgePress={handleLodgePress}
-          />
-        )}
-        ListHeaderComponent={renderDashboardHeader()}
-        ListEmptyComponent={renderEmptyState()}
-        scrollEnabled
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
             refreshing={refreshing}
             onRefresh={handleRefresh}
-            colors={["#1D1D1D"]}
-            tintColor="#1D1D1D"
           />
-        }
-        contentContainerStyle={[
-          filteredLodges.length === 0
-            ? styles.emptyListContent
-            : styles.listContent,
-        ]}
-      />
+        )}
+      </View>
 
       <BottomSheetModal
         ref={filterSheetRef}
@@ -627,7 +599,7 @@ const createDynamicStyles = (theme: any) =>
     },
     textColor: {
       color: theme.text,
-    }
+    },
   });
 
 const styles = StyleSheet.create({
@@ -763,13 +735,16 @@ const styles = StyleSheet.create({
     fontFamily: "Atkinson-Regular",
   },
   emptyListContent: {
-    // flexGrow: 1,
-    // justifyContent: "center",
-    // alignItems: "center",
+    flexGrow: 1,
+    justifyContent: "center",
+    alignItems: "center",
   },
   listContent: {
-    // paddingBottom: 80,
+    paddingBottom: 80,
     gap: 20,
+  },
+  pageContent: {
+    flex: 1,
   },
   sheetBackground: {
     backgroundColor: "#fff",

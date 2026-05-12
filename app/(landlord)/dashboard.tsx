@@ -25,6 +25,7 @@ export default function LandlordDashboardScreen() {
   const { data: stats, isLoading } = useGetLandlordStatsQuery();
   const revenueValue = Number(stats?.revenue ?? 0);
   const averageRatingValue = Number(stats?.averageRating ?? 0);
+  const pendingConfirmations = stats?.pendingConfirmations ?? pendingBookings;
 
   // Check if profile setup has basic completion (fullName set)
   useEffect(() => {
@@ -134,7 +135,7 @@ export default function LandlordDashboardScreen() {
           {renderStatCard(
             "pending-actions",
             "Pending",
-            pendingBookings || 0,
+            pendingConfirmations || 0,
             theme.accent,
           )}
         </View>
@@ -175,9 +176,9 @@ export default function LandlordDashboardScreen() {
             <Text style={[styles.actionButtonText, { color: theme.text }]}>
               View Bookings
             </Text>
-            {pendingBookings > 0 && (
+            {pendingConfirmations > 0 && (
               <View style={[styles.badge, dynamicStyles.badgeColor]}>
-                <Text style={styles.badgeText}>{pendingBookings}</Text>
+                <Text style={styles.badgeText}>{pendingConfirmations}</Text>
               </View>
             )}
           </TouchableOpacity>

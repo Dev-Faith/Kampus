@@ -14,9 +14,16 @@ import {
 interface LodgeListingProps {
   lodges: Lodge[];
   onLodgePress?: (lodge: Lodge) => void;
+  refreshing?: boolean;
+  onRefresh?: () => void | Promise<void>;
 }
 
-const LodgeListing = ({ lodges = [], onLodgePress }: LodgeListingProps) => {
+const LodgeListing = ({
+  lodges = [],
+  onLodgePress,
+  refreshing = false,
+  onRefresh,
+}: LodgeListingProps) => {
   const { theme } = useTheme();
   const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
 
@@ -185,11 +192,15 @@ const LodgeListing = ({ lodges = [], onLodgePress }: LodgeListingProps) => {
 
   return (
     <FlatList
+      style={styles.list}
       data={lodges}
       renderItem={renderLodgeCard}
       keyExtractor={(item) => item.id}
-      scrollEnabled={false}
+      scrollEnabled
       contentContainerStyle={styles.listContainer}
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+      showsVerticalScrollIndicator={false}
     />
   );
 };
@@ -269,8 +280,11 @@ const createDynamicStyles = (theme: any) =>
 const styles = StyleSheet.create({
   listContainer: {
     gap: 24,
-    paddingHorizontal: 20,
+    // paddingHorizontal: 20,
     paddingBottom: 20,
+  },
+  list: {
+    flex: 1,
   },
   card: {
     // backgroundColor: "#FFF",
@@ -281,7 +295,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
-    marginBottom: 64,
+    marginBottom: 24,
   },
   imageContainer: {
     position: "relative",

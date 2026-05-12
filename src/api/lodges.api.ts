@@ -6,6 +6,8 @@ import type { Amenity, Lodge, LodgesResponse } from "@/types";
 import { createApi } from "@reduxjs/toolkit/query/react";
 import { baseQueryWithReauth } from "./baseQuery";
 
+const unwrapResponse = (response: any) => response.data?.data ?? response.data;
+
 export const lodgesApi = createApi({
   reducerPath: "lodgesApi",
   baseQuery: baseQueryWithReauth,
@@ -39,6 +41,7 @@ export const lodgesApi = createApi({
 
         return `/lodges?${params.toString()}`;
       },
+      transformResponse: unwrapResponse,
       providesTags: ["Lodges"],
     }),
 
@@ -54,11 +57,13 @@ export const lodgesApi = createApi({
         });
         return `/lodges/search?${params.toString()}`;
       },
+      transformResponse: unwrapResponse,
       providesTags: ["Lodges"],
     }),
 
     getLodgeById: builder.query<Lodge, string>({
       query: (id) => `/lodges/${id}`,
+      transformResponse: unwrapResponse,
       providesTags: (result, error, id) => [{ type: "Lodge", id }],
     }),
 
@@ -101,6 +106,7 @@ export const lodgesApi = createApi({
         });
         return `/lodges/saved?${params.toString()}`;
       },
+      transformResponse: unwrapResponse,
       providesTags: ["Lodges"],
     }),
 
