@@ -53,10 +53,49 @@ export default function Channels() {
     isLoading,
     refetch,
   } = useGetBookingsQuery({
-    status: bookingFilter,
     page: 1,
     pageSize: 20,
   });
+
+  const bookings = useMemo(() => {
+    // Items are nested inside data.items, not at top level
+    const items = bookingsData?.data?.items || [];
+
+    if (bookingFilter === "active") {
+      // Active bookings: PENDING, CONFIRMED, ACTIVE (waiting for landlord or occupying)
+      return items.filter((booking) =>
+        ["pending", "confirmed", "active"].includes(
+          booking.status?.toLowerCase(),
+        ),
+      );
+    }
+
+    // Past/History: COMPLETED, CANCELLED, REJECTED (terminal states)
+    return items.filter((booking) =>
+      ["completed", "cancelled", "rejected"].includes(
+        booking.status?.toLowerCase(),
+      ),
+    );
+  }, [bookingsData?.data?.items, bookingFilter]);
+
+  React.useEffect(() => {
+    if (!bookingsData) {
+      return;
+    }
+
+    console.log("[BookingsScreen] raw bookings response:", bookingsData);
+    console.log("[BookingsScreen] visible bookings:", bookings);
+
+    // Debug: Log actual structure of booking items
+    if (bookingsData?.data?.items && bookingsData.data.items.length > 0) {
+      console.log(
+        "[BookingsScreen] first booking item:",
+        JSON.stringify(bookingsData.data.items[0], null, 2),
+      );
+      const statuses = bookingsData.data.items.map((b: Booking) => b.status);
+      console.log("[BookingsScreen] all booking statuses:", statuses);
+    }
+  }, [bookingsData, bookings]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -244,7 +283,7 @@ export default function Channels() {
       </View>
 
       <FlatList
-        data={bookingsData?.items || []}
+        data={bookings}
         renderItem={renderBookingCard}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}

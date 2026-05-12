@@ -7,11 +7,13 @@ import { StyleSheet } from "react-native";
 export default function TabsLayout() {
   const { theme } = useTheme();
   const { data: bookingsData } = useGetBookingsQuery({
-    status: "active",
     page: 1,
     pageSize: 1,
   });
-  const bookingsCount = bookingsData?.total ?? bookingsData?.items?.length ?? 0;
+  const bookingsCount =
+    bookingsData?.data?.pagination?.total ??
+    bookingsData?.data?.items?.length ??
+    0;
 
   return (
     <Tabs

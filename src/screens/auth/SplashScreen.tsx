@@ -4,10 +4,17 @@
 
 import { useTheme } from "@/contexts/ThemeContext";
 import BiometricService from "@/services/biometric.service";
+import StorageService from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { setBiometricUnlocked } from "@/store/slices/authSlice";
+import {
+  loginSuccess,
+  setBiometricUnlocked,
+  setOnboardingCompleted,
+  setProfileCompleted,
+  setUserRole,
+} from "@/store/slices/authSlice";
 import { MaterialIcons } from "@expo/vector-icons";
-import { BottomSheet, BottomSheetView } from "@gorhom/bottom-sheet";
+import BottomSheet, { BottomSheetView } from "@gorhom/bottom-sheet";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
@@ -26,6 +33,8 @@ const SplashScreen: React.FC = () => {
     useAppSelector((state) => state.auth);
   const { theme } = useTheme();
   const [isUnlocking, setIsUnlocking] = useState(false);
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [showBiometricPrompt, setShowBiometricPrompt] = useState(false);
 
   const goHome = () => {
     router.replace(
@@ -43,8 +52,48 @@ const SplashScreen: React.FC = () => {
       );
 
       if (success) {
-        dispatch(setBiometricUnlocked(true));
-        goHome();
+        // If already authenticated (session active), just unlock
+        if (isAuthenticated) {
+          dispatch(setBiometricUnlocked(true));
+          goHome();
+          return;
+        }
+
+        // If biometric enabled but not authenticated, restore session from storage
+        console.log(
+          "[SplashScreen] Restoring session from storage via biometric...",
+        );
+        const [tokens, storedUser, storedUserRole, profileCompleted] =
+          await Promise.all([
+            StorageService.getTokens(),
+            StorageService.getUser(),
+            StorageService.getUserRole(),
+            StorageService.getProfileCompleted(),
+          ]);
+
+        if (tokens.accessToken && storedUser && storedUserRole) {
+          // Restore session
+          dispatch(
+            loginSuccess({
+              user: storedUser,
+              accessToken: tokens.accessToken,
+              refreshToken: tokens.refreshToken || "",
+              userRole: storedUserRole,
+              profileCompleted,
+              loginMethod: "password",
+            }),
+          );
+
+          console.log("[SplashScreen] Session restored via biometric");
+          dispatch(setBiometricUnlocked(true));
+          goHome();
+        } else {
+          console.warn(
+            "[SplashScreen] No stored session found for biometric login",
+          );
+          setShowBiometricPrompt(false);
+          router.replace("/(auth)/login");
+        }
       }
     } catch (error) {
       console.debug("[SplashScreen] Biometric unlock failed:", error);
@@ -53,46 +102,88 @@ const SplashScreen: React.FC = () => {
     }
   };
 
+  // Decide the startup flow from stored user/session data.
   useEffect(() => {
-    const handleNavigation = async () => {
-      if (isAuthenticated && !biometricUnlocked) {
-        return;
-      }
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
-      // If user is already authenticated, go to home
-      if (isAuthenticated) {
-        goHome();
-        return;
-      }
+    const bootstrapAuthFlow = async () => {
+      try {
+        const [
+          tokens,
+          storedUser,
+          storedUserRole,
+          profileCompleted,
+          enabled,
+          onboardingCompleted,
+        ] = await Promise.all([
+          StorageService.getTokens(),
+          StorageService.getUser(),
+          StorageService.getUserRole(),
+          StorageService.getProfileCompleted(),
+          BiometricService.isBiometricEnabled(),
+          StorageService.getOnboardingCompleted(),
+        ]);
 
-      // Normal flow: check onboarding status
-      if (onboardingCompleted) {
-        // User has already seen onboarding, go directly to role selection
-        router.replace("/(auth)/role-selection");
-      } else {
-        // First time user, show onboarding
-        router.replace("/(auth)/onboarding");
+        setBiometricEnabled(enabled);
+
+        if (storedUserRole) {
+          dispatch(setUserRole(storedUserRole));
+        }
+
+        dispatch(setProfileCompleted(profileCompleted));
+
+        if (onboardingCompleted) {
+          dispatch(setOnboardingCompleted(true));
+        }
+
+        const hasStoredUserSession = Boolean(
+          tokens.accessToken && tokens.refreshToken && storedUser,
+        );
+        const hasKnownUser = Boolean(storedUser || storedUserRole);
+
+        if (hasKnownUser) {
+          if (enabled && hasStoredUserSession) {
+            // If biometric is enabled, show prompt (after a short delay for UI transition)
+            timer = setTimeout(() => {
+              setShowBiometricPrompt(true);
+            }, 400);
+            return;
+          }
+
+          timer = setTimeout(() => {
+            router.replace("/(auth)/login");
+          }, 400);
+          return;
+        }
+
+        timer = setTimeout(() => {
+          if (onboardingCompleted) {
+            router.replace("/(auth)/role-selection");
+          } else {
+            router.replace("/(auth)/onboarding");
+          }
+        }, 400);
+      } catch (error) {
+        console.error(
+          "[SplashScreen] Error checking biometric enabled:",
+          error,
+        );
       }
     };
 
-    const timer = setTimeout(handleNavigation, 2000);
+    bootstrapAuthFlow();
 
-    return () => clearTimeout(timer);
-  }, [biometricUnlocked, goHome, isAuthenticated, onboardingCompleted]);
+    return () => {
+      if (timer) {
+        clearTimeout(timer);
+      }
+    };
+  }, [dispatch, router]);
 
-  useEffect(() => {
-    if (isAuthenticated && !biometricUnlocked) {
-      const timer = setTimeout(() => {
-        unlockWithBiometric();
-      }, 400);
-
-      return () => clearTimeout(timer);
-    }
-
-    return undefined;
-  }, [biometricUnlocked, isAuthenticated]);
-
-  if (isAuthenticated && !biometricUnlocked) {
+  if (
+    (isAuthenticated && !biometricUnlocked) ||
+    (biometricEnabled && showBiometricPrompt)
+  ) {
     return (
       <View style={[styles.container, { backgroundColor: theme.background }]}>
         <View style={styles.lockHero}>
@@ -108,8 +199,8 @@ const SplashScreen: React.FC = () => {
         </View>
 
         <BottomSheet
-          index={0}
-          snapPoints={[260]}
+          index={1}
+          snapPoints={["40%", "100%"]}
           enablePanDownToClose={false}
           backgroundStyle={{ backgroundColor: theme.surface }}
           handleIndicatorStyle={{ backgroundColor: theme.textTertiary }}
@@ -117,26 +208,30 @@ const SplashScreen: React.FC = () => {
           <BottomSheetView
             style={[styles.sheetContainer, { backgroundColor: theme.surface }]}
           >
-            <View style={styles.sheetHeader}>
+            <View style={styles.sheetHeaderCentered}>
               <MaterialIcons
                 name="fingerprint"
-                size={36}
+                size={96}
                 color={theme.primary}
               />
-              <View style={styles.sheetHeaderText}>
-                <Text style={[styles.sheetTitle, { color: theme.text }]}>
-                  Use Fingerprint
-                </Text>
-                <Text
-                  style={[styles.sheetSubtitle, { color: theme.textSecondary }]}
-                >
-                  Tap to verify and continue to your dashboard
-                </Text>
-              </View>
+              <Text style={[styles.sheetTitleCentered, { color: theme.text }]}>
+                Use Fingerprint
+              </Text>
+              <Text
+                style={[
+                  styles.sheetSubtitleCentered,
+                  { color: theme.textSecondary },
+                ]}
+              >
+                Tap to verify and continue to your dashboard
+              </Text>
             </View>
 
             <TouchableOpacity
-              style={[styles.unlockButton, { backgroundColor: theme.primary }]}
+              style={[
+                styles.unlockButtonFullWidth,
+                { backgroundColor: theme.primary },
+              ]}
               onPress={unlockWithBiometric}
               disabled={isUnlocking}
             >
@@ -149,6 +244,21 @@ const SplashScreen: React.FC = () => {
                   Unlock with Fingerprint
                 </Text>
               )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.passwordFallback}
+              onPress={() => {
+                setShowBiometricPrompt(false);
+                setIsUnlocking(false);
+                router.replace("/(auth)/login");
+              }}
+            >
+              <Text
+                style={[styles.passwordFallbackText, { color: theme.primary }]}
+              >
+                Use password instead
+              </Text>
             </TouchableOpacity>
           </BottomSheetView>
         </BottomSheet>
@@ -200,27 +310,34 @@ const styles = StyleSheet.create({
   sheetContainer: {
     flex: 1,
     paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 24,
+    paddingTop: 20,
+    paddingBottom: 28,
     gap: 20,
-  },
-  sheetHeader: {
-    flexDirection: "row",
+    justifyContent: "center",
     alignItems: "center",
-    gap: 14,
+  },
+  sheetHeaderCentered: {
+    alignItems: "center",
+    justifyContent: "center",
+    width: "100%",
+    paddingVertical: 8,
   },
   sheetHeaderText: {
     flex: 1,
   },
-  sheetTitle: {
+  sheetTitleCentered: {
     fontSize: 20,
     fontFamily: "Atkinson-Bold",
-    marginBottom: 4,
+    marginTop: 12,
+    marginBottom: 6,
+    textAlign: "center",
   },
-  sheetSubtitle: {
+  sheetSubtitleCentered: {
     fontSize: 14,
     fontFamily: "Atkinson-Regular",
     lineHeight: 20,
+    textAlign: "center",
+    marginHorizontal: 12,
   },
   unlockButton: {
     height: 52,
@@ -228,7 +345,23 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  unlockButtonFullWidth: {
+    height: 52,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    width: "100%",
+  },
   unlockButtonText: {
+    fontSize: 15,
+    fontFamily: "Atkinson-Bold",
+  },
+  passwordFallback: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 8,
+  },
+  passwordFallbackText: {
     fontSize: 15,
     fontFamily: "Atkinson-Bold",
   },

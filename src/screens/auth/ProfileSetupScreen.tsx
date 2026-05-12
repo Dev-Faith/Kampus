@@ -8,6 +8,7 @@ import {
 } from "@/api/auth.api";
 import { useTheme } from "@/contexts/ThemeContext";
 import { getAuthAccessTokenCache } from "@/services/authTokenCache";
+import BiometricService from "@/services/biometric.service";
 import CloudinaryService from "@/services/cloudinary.service";
 import StorageService from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -50,6 +51,7 @@ const ProfileSetupScreen: React.FC = () => {
   const userRole = useAppSelector((state): any => state.auth.userRole);
   const loginMethod = useAppSelector((state) => state.auth.loginMethod);
   const accessToken = useAppSelector((state) => state.auth.accessToken);
+  const refreshToken = useAppSelector((state) => state.auth.refreshToken);
   const { data: currentUser } = useGetCurrentUserQuery(undefined, {
     skip: !accessToken,
   });
@@ -342,7 +344,12 @@ const ProfileSetupScreen: React.FC = () => {
       // If nothing changed, skip the API call
       if (noTextChanges && noImageChange && noStatusChange) {
         dispatch(setProfileCompleted(requiredFieldsFilled));
-        await StorageService.setProfileCompleted(requiredFieldsFilled);
+        await Promise.all([
+          StorageService.setProfileCompleted(requiredFieldsFilled),
+          // Ensure tokens are persisted to storage
+          StorageService.setAccessToken(token),
+          StorageService.setRefreshToken(refreshToken || ""),
+        ]);
         console.log(
           "[ProfileSetupScreen] No fields changed, skipping profile update",
         );
@@ -351,7 +358,14 @@ const ProfileSetupScreen: React.FC = () => {
           text1: "No Changes",
           text2: "Your profile information is already up to date.",
         });
-        router.push("/(auth)/biometric-setup");
+        const biometricEnabled = await BiometricService.isBiometricEnabled();
+        if (biometricEnabled) {
+          router.replace(
+            userRole === "landlord" ? "/(landlord)/dashboard" : "/(tabs)",
+          );
+        } else {
+          router.push("/(auth)/biometric-setup");
+        }
         return;
       }
 
@@ -402,6 +416,9 @@ const ProfileSetupScreen: React.FC = () => {
       await Promise.all([
         StorageService.setUser(completedUser as any),
         StorageService.setProfileCompleted(requiredFieldsFilled),
+        // Ensure tokens are persisted to storage
+        StorageService.setAccessToken(token),
+        StorageService.setRefreshToken(refreshToken || ""),
       ]);
 
       Toast.show({
@@ -410,9 +427,18 @@ const ProfileSetupScreen: React.FC = () => {
         text2: "Welcome to Kampus!",
       });
 
-      // Navigate to biometric setup (user can optionally enable fingerprint)
-      // After biometric setup screen, they'll be routed to home
-      router.push("/(auth)/biometric-setup");
+      // Check if biometric is already enabled
+      const biometricEnabled = await BiometricService.isBiometricEnabled();
+      if (biometricEnabled) {
+        // Biometric already set up, go directly to home
+        router.replace(
+          userRole === "landlord" ? "/(landlord)/dashboard" : "/(tabs)",
+        );
+      } else {
+        // Navigate to biometric setup (user can optionally enable fingerprint)
+        // After biometric setup screen, they'll be routed to home
+        router.push("/(auth)/biometric-setup");
+      }
     } catch (err: any) {
       // Log raw error for debugging
       console.error(

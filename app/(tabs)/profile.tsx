@@ -2,6 +2,7 @@ import { useGetCurrentUserQuery } from "@/api/auth.api";
 import { useGetSavedLodgesQuery } from "@/api/lodges.api";
 import { useTheme } from "@/contexts/ThemeContext";
 import { clearAuthTokenCache } from "@/services/authTokenCache";
+import BiometricService from "@/services/biometric.service";
 import StorageService from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { logout } from "@/store/slices/authSlice";
@@ -27,8 +28,22 @@ export default function Profile() {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isProfileStatusBannerVisible, setIsProfileStatusBannerVisible] =
     useState(true);
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
   const { isDark, toggleTheme, theme } = useTheme();
   const accessToken = useAppSelector((state) => state.auth?.accessToken);
+
+  // Check if biometric is enabled
+  React.useEffect(() => {
+    const checkBiometric = async () => {
+      try {
+        const enabled = await BiometricService.isBiometricEnabled();
+        setBiometricEnabled(enabled);
+      } catch (error) {
+        console.error("[Profile] Error checking biometric:", error);
+      }
+    };
+    checkBiometric();
+  }, []);
 
   // Fetch fresh user data from backend
   const { data: currentUser, isLoading: isUserLoading } =
@@ -113,6 +128,10 @@ export default function Profile() {
     console.log("Terms of service");
   };
 
+  const handleFingerprintSetup = () => {
+    router.push("/(auth)/biometric-setup");
+  };
+
   const handleLogout = () => {
     Alert.alert("Logout", "Are you sure you want to logout?", [
       {
@@ -145,430 +164,436 @@ export default function Profile() {
       style={[styles.container, dynamicStyles.container]}
       edges={["top"]}
     >
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        scrollEventThrottle={16}
-        contentContainerStyle={styles.scrollContent}
-      >
-        {/* Show skeleton loader while fetching user */}
-        {isUserLoading && !user ? (
-          <View style={[styles.profileHeader, dynamicStyles.profileHeader]}>
+      {/* Show full-screen loading spinner while fetching user data */}
+      {isUserLoading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={theme.primary} />
+          <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
+            Loading profile...
+          </Text>
+        </View>
+      ) : (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          scrollEventThrottle={16}
+          contentContainerStyle={styles.scrollContent}
+        >
+          {user && isProfileStatusBannerVisible ? (
             <View
               style={[
-                styles.avatarContainer,
-                { justifyContent: "center", alignItems: "center" },
+                styles.profileStatusBanner,
+                isProfileComplete
+                  ? dynamicStyles.profileStatusBannerComplete
+                  : dynamicStyles.profileStatusBannerIncomplete,
               ]}
             >
-              <View
-                style={[
-                  styles.avatar,
-                  {
-                    backgroundColor: theme.surfaceVariant,
-                    justifyContent: "center",
-                    alignItems: "center",
-                  },
-                ]}
-              >
-                <ActivityIndicator size="large" color={theme.primary} />
+              <MaterialIcons
+                name={isProfileComplete ? "check-circle" : "warning"}
+                size={22}
+                color={isProfileComplete ? "#4CAF50" : "#FF9800"}
+              />
+              <View style={styles.profileStatusText}>
+                <Text
+                  style={[styles.profileStatusTitle, { color: theme.text }]}
+                >
+                  {isProfileComplete
+                    ? "Profile complete"
+                    : "Profile incomplete"}
+                </Text>
+                <Text
+                  style={[
+                    styles.profileStatusDescription,
+                    { color: theme.textSecondary },
+                  ]}
+                >
+                  {isProfileComplete
+                    ? "All required student fields are filled."
+                    : "Missing required fields are shown as placeholders below."}
+                </Text>
+                {!isProfileComplete ? (
+                  <TouchableOpacity
+                    style={[
+                      styles.profileStatusAction,
+                      { borderColor: theme.primary },
+                    ]}
+                    onPress={handleContinueSetup}
+                    activeOpacity={0.75}
+                  >
+                    <Text
+                      style={[
+                        styles.profileStatusActionText,
+                        { color: theme.primary },
+                      ]}
+                    >
+                      Continue Setup
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
             </View>
-            <View style={styles.profileInfo}>
-              <View
-                style={[
-                  styles.skeletonLoader,
-                  { width: "70%", height: 20, marginBottom: 8 },
-                ]}
-              />
-              <View
-                style={[
-                  styles.skeletonLoader,
-                  { width: "60%", height: 16, marginBottom: 12 },
-                ]}
-              />
-              <View
-                style={[
-                  styles.skeletonLoader,
-                  { width: "80%", height: 14, marginBottom: 8 },
-                ]}
-              />
-              <View
-                style={[styles.skeletonLoader, { width: "75%", height: 14 }]}
-              />
-            </View>
-          </View>
-        ) : null}
+          ) : null}
 
-        {!isUserLoading && user && isProfileStatusBannerVisible ? (
-          <View
-            style={[
-              styles.profileStatusBanner,
-              isProfileComplete
-                ? dynamicStyles.profileStatusBannerComplete
-                : dynamicStyles.profileStatusBannerIncomplete,
-            ]}
-          >
-            <MaterialIcons
-              name={isProfileComplete ? "check-circle" : "warning"}
-              size={22}
-              color={isProfileComplete ? "#4CAF50" : "#FF9800"}
-            />
-            <View style={styles.profileStatusText}>
-              <Text style={[styles.profileStatusTitle, { color: theme.text }]}>
-                {isProfileComplete ? "Profile complete" : "Profile incomplete"}
-              </Text>
-              <Text
-                style={[
-                  styles.profileStatusDescription,
-                  { color: theme.textSecondary },
-                ]}
-              >
-                {isProfileComplete
-                  ? "All required student fields are filled."
-                  : "Missing required fields are shown as placeholders below."}
-              </Text>
-              {!isProfileComplete ? (
-                <TouchableOpacity
-                  style={[
-                    styles.profileStatusAction,
-                    { borderColor: theme.primary },
-                  ]}
-                  onPress={handleContinueSetup}
-                  activeOpacity={0.75}
-                >
-                  <Text
+          {/* Profile Header */}
+          {user ? (
+            <View style={[styles.profileHeader, dynamicStyles.profileHeader]}>
+              <View style={styles.avatarContainer}>
+                {user?.profilePicture ? (
+                  <Image
+                    source={
+                      user.profilePicture != ""
+                        ? { uri: user.profilePicture }
+                        : require("../../assets/img/passport.png")
+                    }
+                    style={styles.avatar}
+                    contentFit="cover"
+                  />
+                ) : (
+                  <View
                     style={[
-                      styles.profileStatusActionText,
-                      { color: theme.primary },
+                      styles.avatar,
+                      styles.avatarPlaceholder,
+                      dynamicStyles.avatarPlaceholder,
                     ]}
                   >
-                    Continue Setup
-                  </Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
-          </View>
-        ) : null}
-
-        {/* Profile Header */}
-        {!isUserLoading && user ? (
-          <View style={[styles.profileHeader, dynamicStyles.profileHeader]}>
-            <View style={styles.avatarContainer}>
-              {user?.profilePicture ? (
-                <Image
-                  source={
-                    user.profilePicture != ""
-                      ? { uri: user.profilePicture }
-                      : require("../../assets/img/passport.png")
-                  }
-                  style={styles.avatar}
-                  contentFit="cover"
-                />
-              ) : (
-                <View
-                  style={[
-                    styles.avatar,
-                    styles.avatarPlaceholder,
-                    dynamicStyles.avatarPlaceholder,
-                  ]}
-                >
+                    <MaterialIcons
+                      name="person"
+                      size={48}
+                      color={theme.avatarPlaceholderIcon}
+                    />
+                  </View>
+                )}
+              </View>
+              <View style={styles.profileInfo}>
+                <Text style={[styles.userName, dynamicStyles.userName]}>
+                  {fullName}
+                </Text>
+                <Text style={[styles.userEmail, dynamicStyles.userEmail]}>
+                  {emailAddress}
+                </Text>
+                <View style={styles.userDetails}>
                   <MaterialIcons
-                    name="person"
-                    size={48}
-                    color={theme.avatarPlaceholderIcon}
+                    name="school"
+                    size={14}
+                    color={theme.textSecondary}
+                  />
+                  <Text style={[styles.detailText, dynamicStyles.detailText]}>
+                    {department}
+                  </Text>
+                </View>
+                <View style={styles.userDetails}>
+                  <MaterialIcons
+                    name="badge"
+                    size={14}
+                    color={theme.textSecondary}
+                  />
+                  <Text style={[styles.detailText, dynamicStyles.detailText]}>
+                    {matricNumber}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          ) : null}
+
+          {/* Show main content when user data is available */}
+          {user ? (
+            <>
+              {/* Edit Profile Button */}
+              <TouchableOpacity
+                style={[styles.editButton, dynamicStyles.editButton]}
+                onPress={handleEditProfile}
+                activeOpacity={0.7}
+              >
+                <MaterialIcons name="edit" size={20} color={theme.text} />
+                <Text
+                  style={[styles.editButtonText, dynamicStyles.editButtonText]}
+                >
+                  {isProfileComplete
+                    ? "Edit Profile"
+                    : "Continue Profile Setup"}
+                </Text>
+              </TouchableOpacity>
+
+              {/* Quick Actions */}
+              <View style={[styles.section, dynamicStyles.section]}>
+                <View style={styles.sectionHeader}>
+                  <MaterialIcons name="favorite" size={20} color={theme.text} />
+                  <Text
+                    style={[styles.sectionTitle, dynamicStyles.sectionTitle]}
+                  >
+                    Saved Lodges
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={[styles.sectionItem, dynamicStyles.sectionItem]}
+                  onPress={handleViewSavedLodges}
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.sectionItemContent}>
+                    <Text
+                      style={[
+                        styles.sectionItemText,
+                        dynamicStyles.sectionItemText,
+                      ]}
+                    >
+                      View Your Saved Lodges
+                    </Text>
+                    <Text
+                      style={[
+                        styles.sectionItemSubtext,
+                        dynamicStyles.sectionItemSubtext,
+                      ]}
+                    >
+                      {savedLodgesCount} properties saved
+                    </Text>
+                  </View>
+                  <MaterialIcons
+                    name="chevron-right"
+                    size={24}
+                    color={theme.textTertiary}
+                  />
+                </TouchableOpacity>
+              </View>
+
+              {/* Account Settings */}
+              <View style={[styles.section, dynamicStyles.section]}>
+                <View style={styles.sectionHeader}>
+                  <MaterialIcons name="settings" size={20} color={theme.text} />
+                  <Text
+                    style={[styles.sectionTitle, dynamicStyles.sectionTitle]}
+                  >
+                    Settings
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.sectionItem, dynamicStyles.sectionItem]}
+                  onPress={handleNotificationSettings}
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.sectionItemContent}>
+                    <Text
+                      style={[
+                        styles.sectionItemText,
+                        dynamicStyles.sectionItemText,
+                      ]}
+                    >
+                      Notifications
+                    </Text>
+                    <Text
+                      style={[
+                        styles.sectionItemSubtext,
+                        dynamicStyles.sectionItemSubtext,
+                      ]}
+                    >
+                      Manage notification preferences
+                    </Text>
+                  </View>
+                  <MaterialIcons
+                    name="chevron-right"
+                    size={24}
+                    color={theme.textTertiary}
+                  />
+                </TouchableOpacity>
+
+                <View style={[styles.divider, dynamicStyles.divider]} />
+
+                {/* Dark Theme Toggle */}
+                <View style={[styles.sectionItem, dynamicStyles.sectionItem]}>
+                  <View style={styles.sectionItemContent}>
+                    <Text
+                      style={[
+                        styles.sectionItemText,
+                        dynamicStyles.sectionItemText,
+                      ]}
+                    >
+                      Dark Theme
+                    </Text>
+                    <Text
+                      style={[
+                        styles.sectionItemSubtext,
+                        dynamicStyles.sectionItemSubtext,
+                      ]}
+                    >
+                      {isDark ? "Enabled" : "Disabled"}
+                    </Text>
+                  </View>
+                  <Switch
+                    value={isDark}
+                    onValueChange={toggleTheme}
+                    trackColor={{ false: "#ccc", true: theme.accent }}
+                    thumbColor={isDark ? theme.accent : "#f4f3f4"}
                   />
                 </View>
-              )}
-            </View>
-            <View style={styles.profileInfo}>
-              <Text style={[styles.userName, dynamicStyles.userName]}>
-                {fullName}
-              </Text>
-              <Text style={[styles.userEmail, dynamicStyles.userEmail]}>
-                {emailAddress}
-              </Text>
-              <View style={styles.userDetails}>
-                <MaterialIcons
-                  name="school"
-                  size={14}
-                  color={theme.textSecondary}
-                />
-                <Text style={[styles.detailText, dynamicStyles.detailText]}>
-                  {department}
-                </Text>
-              </View>
-              <View style={styles.userDetails}>
-                <MaterialIcons
-                  name="badge"
-                  size={14}
-                  color={theme.textSecondary}
-                />
-                <Text style={[styles.detailText, dynamicStyles.detailText]}>
-                  {matricNumber}
-                </Text>
-              </View>
-            </View>
-          </View>
-        ) : null}
 
-        {/* Show main content when user data is available */}
-        {!isUserLoading && user ? (
-          <>
-            {/* Edit Profile Button */}
-            <TouchableOpacity
-              style={[styles.editButton, dynamicStyles.editButton]}
-              onPress={handleEditProfile}
-              activeOpacity={0.7}
-            >
-              <MaterialIcons name="edit" size={20} color={theme.text} />
-              <Text
-                style={[styles.editButtonText, dynamicStyles.editButtonText]}
-              >
-                {isProfileComplete ? "Edit Profile" : "Continue Profile Setup"}
-              </Text>
-            </TouchableOpacity>
+                <View style={[styles.divider, dynamicStyles.divider]} />
 
-            {/* Quick Actions */}
-            <View style={[styles.section, dynamicStyles.section]}>
-              <View style={styles.sectionHeader}>
-                <MaterialIcons name="favorite" size={20} color={theme.text} />
-                <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
-                  Saved Lodges
-                </Text>
+                <TouchableOpacity
+                  style={[styles.sectionItem, dynamicStyles.sectionItem]}
+                  onPress={handleFingerprintSetup}
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.sectionItemContent}>
+                    <Text
+                      style={[
+                        styles.sectionItemText,
+                        dynamicStyles.sectionItemText,
+                      ]}
+                    >
+                      Fingerprint Authentication
+                    </Text>
+                    <Text
+                      style={[
+                        styles.sectionItemSubtext,
+                        dynamicStyles.sectionItemSubtext,
+                      ]}
+                    >
+                      {biometricEnabled ? "Enabled" : "Tap to set up"}
+                    </Text>
+                  </View>
+                  <MaterialIcons
+                    name="chevron-right"
+                    size={24}
+                    color={theme.textTertiary}
+                  />
+                </TouchableOpacity>
+
+                <View style={[styles.divider, dynamicStyles.divider]} />
+
+                <TouchableOpacity
+                  style={[styles.sectionItem, dynamicStyles.sectionItem]}
+                  onPress={handlePrivacyPolicy}
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.sectionItemContent}>
+                    <Text
+                      style={[
+                        styles.sectionItemText,
+                        dynamicStyles.sectionItemText,
+                      ]}
+                    >
+                      Privacy Policy
+                    </Text>
+                    <Text
+                      style={[
+                        styles.sectionItemSubtext,
+                        dynamicStyles.sectionItemSubtext,
+                      ]}
+                    >
+                      How we protect your data
+                    </Text>
+                  </View>
+                  <MaterialIcons
+                    name="chevron-right"
+                    size={24}
+                    color={theme.textTertiary}
+                  />
+                </TouchableOpacity>
+
+                <View style={[styles.divider, dynamicStyles.divider]} />
+
+                <TouchableOpacity
+                  style={[styles.sectionItem, dynamicStyles.sectionItem]}
+                  onPress={handleTermsOfService}
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.sectionItemContent}>
+                    <Text
+                      style={[
+                        styles.sectionItemText,
+                        dynamicStyles.sectionItemText,
+                      ]}
+                    >
+                      Terms of Service
+                    </Text>
+                    <Text
+                      style={[
+                        styles.sectionItemSubtext,
+                        dynamicStyles.sectionItemSubtext,
+                      ]}
+                    >
+                      Our terms and conditions
+                    </Text>
+                  </View>
+                  <MaterialIcons
+                    name="chevron-right"
+                    size={24}
+                    color={theme.textTertiary}
+                  />
+                </TouchableOpacity>
               </View>
+
+              {/* Account Info */}
+              <View style={[styles.section, dynamicStyles.section]}>
+                <View style={styles.sectionHeader}>
+                  <MaterialIcons name="info" size={20} color={theme.text} />
+                  <Text
+                    style={[styles.sectionTitle, dynamicStyles.sectionTitle]}
+                  >
+                    Account
+                  </Text>
+                </View>
+
+                <View style={[styles.infoBox, dynamicStyles.infoBox]}>
+                  <View style={styles.infoRow}>
+                    <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>
+                      Phone Number
+                    </Text>
+                    <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
+                      {phoneNumber}
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.infoRow,
+                      {
+                        borderTopWidth: 1,
+                        borderTopColor: theme.border,
+                        paddingTop: 12,
+                        marginTop: 12,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>
+                      Member Since
+                    </Text>
+                    <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
+                      {profileRoot?.createdAt
+                        ? new Date(profileRoot.createdAt).toLocaleDateString(
+                            "en-NG",
+                            {
+                              month: "short",
+                              year: "numeric",
+                            },
+                          )
+                        : "Yet to be filled"}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              {/* Logout Button */}
               <TouchableOpacity
-                style={[styles.sectionItem, dynamicStyles.sectionItem]}
-                onPress={handleViewSavedLodges}
+                style={[styles.logoutButton, dynamicStyles.logoutButton]}
+                onPress={handleLogout}
+                disabled={isLoggingOut}
                 activeOpacity={0.7}
               >
-                <View style={styles.sectionItemContent}>
-                  <Text
-                    style={[
-                      styles.sectionItemText,
-                      dynamicStyles.sectionItemText,
-                    ]}
-                  >
-                    View Your Saved Lodges
-                  </Text>
-                  <Text
-                    style={[
-                      styles.sectionItemSubtext,
-                      dynamicStyles.sectionItemSubtext,
-                    ]}
-                  >
-                    {savedLodgesCount} properties saved
-                  </Text>
-                </View>
-                <MaterialIcons
-                  name="chevron-right"
-                  size={24}
-                  color={theme.textTertiary}
-                />
-              </TouchableOpacity>
-            </View>
-
-            {/* Account Settings */}
-            <View style={[styles.section, dynamicStyles.section]}>
-              <View style={styles.sectionHeader}>
-                <MaterialIcons name="settings" size={20} color={theme.text} />
-                <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
-                  Settings
-                </Text>
-              </View>
-
-              <TouchableOpacity
-                style={[styles.sectionItem, dynamicStyles.sectionItem]}
-                onPress={handleNotificationSettings}
-                activeOpacity={0.7}
-              >
-                <View style={styles.sectionItemContent}>
-                  <Text
-                    style={[
-                      styles.sectionItemText,
-                      dynamicStyles.sectionItemText,
-                    ]}
-                  >
-                    Notifications
-                  </Text>
-                  <Text
-                    style={[
-                      styles.sectionItemSubtext,
-                      dynamicStyles.sectionItemSubtext,
-                    ]}
-                  >
-                    Manage notification preferences
-                  </Text>
-                </View>
-                <MaterialIcons
-                  name="chevron-right"
-                  size={24}
-                  color={theme.textTertiary}
-                />
-              </TouchableOpacity>
-
-              <View style={[styles.divider, dynamicStyles.divider]} />
-
-              {/* Dark Theme Toggle */}
-              <View style={[styles.sectionItem, dynamicStyles.sectionItem]}>
-                <View style={styles.sectionItemContent}>
-                  <Text
-                    style={[
-                      styles.sectionItemText,
-                      dynamicStyles.sectionItemText,
-                    ]}
-                  >
-                    Dark Theme
-                  </Text>
-                  <Text
-                    style={[
-                      styles.sectionItemSubtext,
-                      dynamicStyles.sectionItemSubtext,
-                    ]}
-                  >
-                    {isDark ? "Enabled" : "Disabled"}
-                  </Text>
-                </View>
-                <Switch
-                  value={isDark}
-                  onValueChange={toggleTheme}
-                  trackColor={{ false: "#ccc", true: theme.accent }}
-                  thumbColor={isDark ? theme.accent : "#f4f3f4"}
-                />
-              </View>
-
-              <View style={[styles.divider, dynamicStyles.divider]} />
-
-              <TouchableOpacity
-                style={[styles.sectionItem, dynamicStyles.sectionItem]}
-                onPress={handlePrivacyPolicy}
-                activeOpacity={0.7}
-              >
-                <View style={styles.sectionItemContent}>
-                  <Text
-                    style={[
-                      styles.sectionItemText,
-                      dynamicStyles.sectionItemText,
-                    ]}
-                  >
-                    Privacy Policy
-                  </Text>
-                  <Text
-                    style={[
-                      styles.sectionItemSubtext,
-                      dynamicStyles.sectionItemSubtext,
-                    ]}
-                  >
-                    How we protect your data
-                  </Text>
-                </View>
-                <MaterialIcons
-                  name="chevron-right"
-                  size={24}
-                  color={theme.textTertiary}
-                />
-              </TouchableOpacity>
-
-              <View style={[styles.divider, dynamicStyles.divider]} />
-
-              <TouchableOpacity
-                style={[styles.sectionItem, dynamicStyles.sectionItem]}
-                onPress={handleTermsOfService}
-                activeOpacity={0.7}
-              >
-                <View style={styles.sectionItemContent}>
-                  <Text
-                    style={[
-                      styles.sectionItemText,
-                      dynamicStyles.sectionItemText,
-                    ]}
-                  >
-                    Terms of Service
-                  </Text>
-                  <Text
-                    style={[
-                      styles.sectionItemSubtext,
-                      dynamicStyles.sectionItemSubtext,
-                    ]}
-                  >
-                    Our terms and conditions
-                  </Text>
-                </View>
-                <MaterialIcons
-                  name="chevron-right"
-                  size={24}
-                  color={theme.textTertiary}
-                />
-              </TouchableOpacity>
-            </View>
-
-            {/* Account Info */}
-            <View style={[styles.section, dynamicStyles.section]}>
-              <View style={styles.sectionHeader}>
-                <MaterialIcons name="info" size={20} color={theme.text} />
-                <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
-                  Account
-                </Text>
-              </View>
-
-              <View style={[styles.infoBox, dynamicStyles.infoBox]}>
-                <View style={styles.infoRow}>
-                  <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>
-                    Phone Number
-                  </Text>
-                  <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
-                    {phoneNumber}
-                  </Text>
-                </View>
-                <View
+                <MaterialIcons name="logout" size={20} color="#F44336" />
+                <Text
                   style={[
-                    styles.infoRow,
-                    {
-                      borderTopWidth: 1,
-                      borderTopColor: theme.border,
-                      paddingTop: 12,
-                      marginTop: 12,
-                    },
+                    styles.logoutButtonText,
+                    dynamicStyles.logoutButtonText,
                   ]}
                 >
-                  <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>
-                    Member Since
-                  </Text>
-                  <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
-                    {profileRoot?.createdAt
-                      ? new Date(profileRoot.createdAt).toLocaleDateString(
-                          "en-NG",
-                          {
-                            month: "short",
-                            year: "numeric",
-                          },
-                        )
-                      : "Yet to be filled"}
-                  </Text>
-                </View>
-              </View>
-            </View>
+                  {isLoggingOut ? "Logging out..." : "Logout"}
+                </Text>
+              </TouchableOpacity>
+            </>
+          ) : null}
 
-            {/* Logout Button */}
-            <TouchableOpacity
-              style={[styles.logoutButton, dynamicStyles.logoutButton]}
-              onPress={handleLogout}
-              disabled={isLoggingOut}
-              activeOpacity={0.7}
-            >
-              <MaterialIcons name="logout" size={20} color="#F44336" />
-              <Text
-                style={[
-                  styles.logoutButtonText,
-                  dynamicStyles.logoutButtonText,
-                ]}
-              >
-                {isLoggingOut ? "Logging out..." : "Logout"}
-              </Text>
-            </TouchableOpacity>
-          </>
-        ) : null}
-
-        <View style={styles.spacer} />
-      </ScrollView>
+          <View style={styles.spacer} />
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
@@ -878,5 +903,15 @@ const styles = StyleSheet.create({
   skeletonLoader: {
     backgroundColor: "#E0E0E0",
     borderRadius: 8,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 16,
+  },
+  loadingText: {
+    fontSize: 16,
+    fontFamily: "Atkinson-Regular",
   },
 });

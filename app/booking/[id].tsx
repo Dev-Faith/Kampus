@@ -2,7 +2,6 @@ import {
   useCancelBookingMutation,
   useGetBookingByIdQuery,
 } from "@/api/bookings.api";
-import { useTheme } from "@/contexts/ThemeContext";
 import { formatCurrency, formatDate } from "@/utils/formatters";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -24,11 +23,6 @@ export default function BookingDetailScreen() {
   const [showPaymentDetails, setShowPaymentDetails] = React.useState(false);
   const [cancelBooking, { isLoading: isCancelling }] =
     useCancelBookingMutation();
-  const { theme } = useTheme();
-  const dynamicStyles = React.useMemo(
-    () => createDynamicStyles(theme),
-    [theme],
-  );
 
   const {
     data: booking,
@@ -40,7 +34,7 @@ export default function BookingDetailScreen() {
   });
 
   const handleCancel = () => {
-    if (!booking) {
+    if (!bookingData) {
       return;
     }
 
@@ -54,7 +48,7 @@ export default function BookingDetailScreen() {
           style: "destructive",
           onPress: async () => {
             try {
-              await cancelBooking(booking.id).unwrap();
+              await cancelBooking(bookingData.id).unwrap();
               await refetch();
               router.replace("/(tabs)/bookings");
             } catch {
@@ -70,7 +64,8 @@ export default function BookingDetailScreen() {
   };
 
   const statusColor = (status: string) => {
-    switch (status) {
+    const lowerStatus = status?.toLowerCase() || "";
+    switch (lowerStatus) {
       case "confirmed":
       case "active":
         return "#2E7D32";
@@ -91,11 +86,9 @@ export default function BookingDetailScreen() {
       <SafeAreaView style={styles.container} edges={["top"]}>
         <View style={styles.centerState}>
           <MaterialIcons name="error-outline" size={48} color="#D32F2F" />
-          <Text style={[styles.stateTitle, dynamicStyles.stateTitle]}>
-            Missing booking
-          </Text>
+          <Text style={styles.stateTitle}>Missing booking</Text>
           <TouchableOpacity
-            style={[styles.primaryButton, dynamicStyles.primaryButton]}
+            style={styles.primaryButton}
             onPress={() => router.back()}
           >
             <Text style={styles.primaryButtonText}>Go back</Text>
@@ -134,253 +127,174 @@ export default function BookingDetailScreen() {
   }
 
   const canCancel =
-    booking.status === "pending" ||
-    booking.status === "confirmed" ||
-    booking.status === "active";
+    booking?.data?.status === "PENDING" ||
+    booking?.data?.status === "CONFIRMED" ||
+    booking?.data?.status === "ACTIVE";
+
+  // Extract the booking data from the nested response
+  const bookingData = booking?.data;
+
+  if (!bookingData) {
+    return (
+      <SafeAreaView style={styles.container} edges={["top"]}>
+        <View style={styles.centerState}>
+          <MaterialIcons name="error-outline" size={48} color="#D32F2F" />
+          <Text style={styles.stateTitle}>Unable to load booking</Text>
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={() => router.back()}
+          >
+            <Text style={styles.primaryButtonText}>Go back</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
-    <SafeAreaView
-      style={[styles.container, dynamicStyles.container]}
-      edges={["top"]}
-    >
+    <SafeAreaView style={styles.container} edges={["top"]}>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.topBar}>
           <TouchableOpacity
-            style={[styles.iconButton, dynamicStyles.iconButton]}
+            style={styles.iconButton}
             onPress={() => router.back()}
           >
-            <MaterialIcons name="chevron-left" size={26} color={theme.text} />
+            <MaterialIcons name="chevron-left" size={26} color="#1D1D1D" />
           </TouchableOpacity>
-          <Text style={[styles.headerTitle, dynamicStyles.headerTitle]}>
-            Booking details
-          </Text>
+          <Text style={styles.headerTitle}>Booking details</Text>
           <View style={styles.iconButtonSpacer} />
         </View>
 
-        <View style={[styles.heroCard, dynamicStyles.heroCard]}>
+        <View style={styles.heroCard}>
           <View style={styles.heroHeader}>
             <View style={styles.heroTitleGroup}>
-              <Text style={[styles.lodgeTitle, dynamicStyles.lodgeTitle]}>
-                {booking.lodge.title}
+              <Text style={styles.lodgeTitle}>
+                {bookingData.lodge?.title || "Lodge"}
               </Text>
-              <Text style={[styles.bookingId, dynamicStyles.bookingId]}>
+              <Text style={styles.bookingId}>
                 Booking{" "}
                 <Text
                   style={{ fontFamily: "Atkinson-Regular", fontWeight: "bold" }}
                 >
-                  #{booking.id}
+                  #{bookingData.id}
                 </Text>
               </Text>
             </View>
             <View
               style={[
                 styles.statusBadge,
-                { backgroundColor: statusColor(booking.status) },
+                { backgroundColor: statusColor(bookingData.status) },
               ]}
             >
-              <Text style={[styles.statusText]}>
-                {booking.status.replace(/_/g, " ")}
+              <Text style={styles.statusText}>
+                {bookingData.status?.replace(/_/g, " ") || "Unknown"}
               </Text>
             </View>
           </View>
         </View>
 
-        <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
-            Payment summary
-          </Text>
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>Payment summary</Text>
           <View style={styles.summaryRow}>
-            <Text style={[styles.summaryLabel, dynamicStyles.summaryLabel]}>
-              Rent
-            </Text>
-            <Text style={[styles.summaryValue, dynamicStyles.summaryValue]}>
-              {formatCurrency(booking.rent)}
+            <Text style={styles.summaryLabel}>Rent</Text>
+            <Text style={styles.summaryValue}>
+              {formatCurrency(bookingData.rent)}
             </Text>
           </View>
           <View style={styles.summaryRow}>
-            <Text style={[styles.summaryLabel, dynamicStyles.summaryLabel]}>
-              Service fee
-            </Text>
-            <Text style={[styles.summaryValue, dynamicStyles.summaryValue]}>
-              {formatCurrency(booking.serviceFee)}
+            <Text style={styles.summaryLabel}>Service fee</Text>
+            <Text style={styles.summaryValue}>
+              {formatCurrency(bookingData.serviceFee)}
             </Text>
           </View>
-          <View style={[styles.divider, dynamicStyles.divider]} />
+          <View style={styles.divider} />
           <View style={styles.summaryRow}>
-            <Text style={[styles.totalLabel, dynamicStyles.totalLabel]}>
-              Total amount
-            </Text>
-            <Text style={[styles.totalValue, dynamicStyles.totalValue]}>
-              {formatCurrency(booking.totalAmount)}
+            <Text style={styles.totalLabel}>Total amount</Text>
+            <Text style={styles.totalValue}>
+              {formatCurrency(bookingData.totalAmount)}
             </Text>
           </View>
         </View>
 
-        <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
-            Payment status
-          </Text>
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>Payment status</Text>
           <View style={styles.statusIndicator}>
             <View
               style={[
                 styles.statusDot,
                 {
-                  backgroundColor: booking.paymentReference
+                  backgroundColor: bookingData.paymentReference
                     ? "#2E7D32"
                     : "#F57C00",
                 },
               ]}
             />
             <View style={styles.statusContent}>
-              <Text style={[styles.statusLabel, dynamicStyles.statusLabel]}>
-                {booking.paymentReference
+              <Text style={styles.statusLabel}>
+                {bookingData.paymentReference
                   ? "Payment received"
                   : "Awaiting payment"}
               </Text>
-              <Text
-                style={[
-                  styles.statusDescription,
-                  dynamicStyles.statusDescription,
-                ]}
-              >
-                {booking.paymentReference
-                  ? `Ref: ${booking.paymentReference}`
+              <Text style={styles.statusDescription}>
+                {bookingData.paymentReference
+                  ? `Ref: ${bookingData.paymentReference}`
                   : "Please transfer funds to the escrow account below"}
               </Text>
             </View>
           </View>
 
-          {!booking.paymentReference && (
+          {!bookingData.paymentReference && (
             <TouchableOpacity
               style={styles.expandButton}
               onPress={() => setShowPaymentDetails(!showPaymentDetails)}
               activeOpacity={0.8}
             >
-              <Text
-                style={[
-                  styles.expandButtonText,
-                  dynamicStyles.expandButtonText,
-                ]}
-              >
+              <Text style={styles.expandButtonText}>
                 {showPaymentDetails ? "Hide" : "Show"} payment details
               </Text>
               <MaterialIcons
                 name={showPaymentDetails ? "expand-less" : "expand-more"}
                 size={20}
-                color={theme.text}
+                color="#1D1D1D"
               />
             </TouchableOpacity>
           )}
 
           {showPaymentDetails && (
-            <View
-              style={[
-                styles.paymentDetailsBox,
-                dynamicStyles.paymentDetailsBox,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.paymentDetailsTitle,
-                  dynamicStyles.paymentDetailsTitle,
-                ]}
-              >
+            <View style={styles.paymentDetailsBox}>
+              <Text style={styles.paymentDetailsTitle}>
                 Transfer to escrow account
               </Text>
               <View style={styles.paymentDetail}>
-                <Text
-                  style={[
-                    styles.paymentDetailLabel,
-                    dynamicStyles.paymentDetailLabel,
-                  ]}
-                >
-                  Bank
-                </Text>
-                <Text
-                  style={[
-                    styles.paymentDetailValue,
-                    dynamicStyles.paymentDetailValue,
-                  ]}
-                >
+                <Text style={styles.paymentDetailLabel}>Bank</Text>
+                <Text style={styles.paymentDetailValue}>
                   Kampus Escrow Bank
                 </Text>
               </View>
               <View style={styles.paymentDetail}>
-                <Text
-                  style={[
-                    styles.paymentDetailLabel,
-                    dynamicStyles.paymentDetailLabel,
-                  ]}
-                >
-                  Account number
-                </Text>
-                <Text
-                  style={[
-                    styles.paymentDetailValue,
-                    dynamicStyles.paymentDetailValue,
-                  ]}
-                >
-                  0123456789
-                </Text>
+                <Text style={styles.paymentDetailLabel}>Account number</Text>
+                <Text style={styles.paymentDetailValue}>0123456789</Text>
               </View>
               <View style={styles.paymentDetail}>
-                <Text
-                  style={[
-                    styles.paymentDetailLabel,
-                    dynamicStyles.paymentDetailLabel,
-                  ]}
-                >
-                  Account name
-                </Text>
-                <Text
-                  style={[
-                    styles.paymentDetailValue,
-                    dynamicStyles.paymentDetailValue,
-                  ]}
-                >
+                <Text style={styles.paymentDetailLabel}>Account name</Text>
+                <Text style={styles.paymentDetailValue}>
                   Kampus Escrow Service
                 </Text>
               </View>
               <View style={styles.paymentDetail}>
-                <Text
-                  style={[
-                    styles.paymentDetailLabel,
-                    dynamicStyles.paymentDetailLabel,
-                  ]}
-                >
-                  Amount
-                </Text>
-                <Text
-                  style={[
-                    styles.paymentDetailValue,
-                    dynamicStyles.paymentDetailValue,
-                  ]}
-                >
-                  {formatCurrency(booking.totalAmount)}
+                <Text style={styles.paymentDetailLabel}>Amount</Text>
+                <Text style={styles.paymentDetailValue}>
+                  {formatCurrency(bookingData.totalAmount)}
                 </Text>
               </View>
               <View style={styles.paymentDetail}>
-                <Text
-                  style={[
-                    styles.paymentDetailLabel,
-                    dynamicStyles.paymentDetailLabel,
-                  ]}
-                >
-                  Reference
-                </Text>
-                <Text
-                  style={[
-                    styles.paymentDetailValue,
-                    dynamicStyles.paymentDetailValue,
-                  ]}
-                >
-                  {booking.id}
-                </Text>
+                <Text style={styles.paymentDetailLabel}>Reference</Text>
+                <Text style={styles.paymentDetailValue}>{bookingData.id}</Text>
               </View>
-              <Text style={[styles.paymentNote, dynamicStyles.paymentNote]}>
+              <Text style={styles.paymentNote}>
                 Include your booking ID as the transfer reference so we can
                 track your payment automatically.
               </Text>
@@ -388,256 +302,166 @@ export default function BookingDetailScreen() {
           )}
         </View>
 
-        <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
-            Booking details
-          </Text>
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>Booking details</Text>
           <View style={styles.detailRow}>
-            <Text style={[styles.detailLabel, dynamicStyles.detailLabel]}>
-              Move-in date
-            </Text>
-            <Text style={[styles.detailValue, dynamicStyles.detailValue]}>
-              {formatDate(booking.moveInDate)}
+            <Text style={styles.detailLabel}>Move-in date</Text>
+            <Text style={styles.detailValue}>
+              {formatDate(bookingData.moveInDate)}
             </Text>
           </View>
           <View style={styles.detailRow}>
-            <Text style={[styles.detailLabel, dynamicStyles.detailLabel]}>
-              Escrow status
-            </Text>
-            <Text style={[styles.detailValue, dynamicStyles.detailValue]}>
-              {booking.escrow.status}
+            <Text style={styles.detailLabel}>Escrow status</Text>
+            <Text style={styles.detailValue}>
+              {bookingData.escrow?.status || "N/A"}
             </Text>
           </View>
           <View style={styles.detailRow}>
-            <Text style={[styles.detailLabel, dynamicStyles.detailLabel]}>
-              Inspection code
-            </Text>
-            <Text style={[styles.detailValue, dynamicStyles.detailValue]}>
-              {booking.escrow.inspectionCode}
+            <Text style={styles.detailLabel}>Inspection code</Text>
+            <Text style={styles.detailValue}>
+              {bookingData.escrow?.inspectionCode || "N/A"}
             </Text>
           </View>
           <View style={styles.detailRow}>
-            <Text style={[styles.detailLabel, dynamicStyles.detailLabel]}>
-              Inspection deadline
-            </Text>
-            <Text style={[styles.detailValue, dynamicStyles.detailValue]}>
-              {formatDate(booking.escrow.inspectionDeadline)}
+            <Text style={styles.detailLabel}>Inspection deadline</Text>
+            <Text style={styles.detailValue}>
+              {bookingData.escrow?.inspectionDeadline
+                ? formatDate(bookingData.escrow.inspectionDeadline)
+                : "N/A"}
             </Text>
           </View>
-          {booking.paymentReference ? (
+          {bookingData.paymentReference ? (
             <View style={styles.detailRow}>
-              <Text style={[styles.detailLabel, dynamicStyles.detailLabel]}>
-                Payment reference
-              </Text>
-              <Text style={[styles.detailValue, dynamicStyles.detailValue]}>
-                {booking.paymentReference}
+              <Text style={styles.detailLabel}>Payment reference</Text>
+              <Text style={styles.detailValue}>
+                {bookingData.paymentReference}
               </Text>
             </View>
           ) : null}
         </View>
 
-        {booking.escrow.status === "held" && !booking.escrow.isInspected && (
-          <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
-            <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
-              Complete inspection
-            </Text>
-            <View style={styles.inspectionBox}>
-              <View style={styles.inspectionStep}>
-                <View style={[styles.stepNumber, dynamicStyles.stepNumber]}>
-                  <Text
-                    style={[
-                      styles.stepNumberText,
-                      dynamicStyles.stepNumberText,
-                    ]}
-                  >
-                    1
-                  </Text>
-                </View>
-                <View style={styles.stepContent}>
-                  <Text style={[styles.stepTitle, dynamicStyles.stepTitle]}>
-                    Verify the property
-                  </Text>
-                  <Text
-                    style={[
-                      styles.stepDescription,
-                      dynamicStyles.stepDescription,
-                    ]}
-                  >
-                    Confirm that the lodge matches the description and is in
-                    good condition.
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.inspectionStep}>
-                <View style={[styles.stepNumber, dynamicStyles.stepNumber]}>
-                  <Text
-                    style={[
-                      styles.stepNumberText,
-                      dynamicStyles.stepNumberText,
-                    ]}
-                  >
-                    2
-                  </Text>
-                </View>
-                <View style={styles.stepContent}>
-                  <Text style={[styles.stepTitle, dynamicStyles.stepTitle]}>
-                    Enter inspection code
-                  </Text>
-                  <Text
-                    style={[
-                      styles.stepDescription,
-                      dynamicStyles.stepDescription,
-                    ]}
-                  >
-                    Use code:{" "}
-                    <Text
-                      style={[
-                        styles.codeHighlight,
-                        dynamicStyles.codeHighlight,
-                      ]}
-                    >
-                      {booking.escrow.inspectionCode}
+        {bookingData.escrow?.status === "held" &&
+          !bookingData.escrow?.isInspected && (
+            <View style={styles.sectionCard}>
+              <Text style={styles.sectionTitle}>Complete inspection</Text>
+              <View style={styles.inspectionBox}>
+                <View style={styles.inspectionStep}>
+                  <View style={styles.stepNumber}>
+                    <Text style={styles.stepNumberText}>1</Text>
+                  </View>
+                  <View style={styles.stepContent}>
+                    <Text style={styles.stepTitle}>Verify the property</Text>
+                    <Text style={styles.stepDescription}>
+                      Confirm that the lodge matches the description and is in
+                      good condition.
                     </Text>
-                  </Text>
+                  </View>
+                </View>
+
+                <View style={styles.inspectionStep}>
+                  <View style={styles.stepNumber}>
+                    <Text style={styles.stepNumberText}>2</Text>
+                  </View>
+                  <View style={styles.stepContent}>
+                    <Text style={styles.stepTitle}>Enter inspection code</Text>
+                    <Text style={styles.stepDescription}>
+                      Use code:{" "}
+                      <Text style={styles.codeHighlight}>
+                        {bookingData.escrow?.inspectionCode || "N/A"}
+                      </Text>
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.inspectionStep}>
+                  <View style={styles.stepNumber}>
+                    <Text style={styles.stepNumberText}>3</Text>
+                  </View>
+                  <View style={styles.stepContent}>
+                    <Text style={styles.stepTitle}>Confirm with landlord</Text>
+                    <Text style={styles.stepDescription}>
+                      Landlord must also confirm the property inspection.
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.inspectionStep}>
+                  <View style={styles.stepNumber}>
+                    <Text style={styles.stepNumberText}>4</Text>
+                  </View>
+                  <View style={styles.stepContent}>
+                    <Text style={styles.stepTitle}>Funds released</Text>
+                    <Text style={styles.stepDescription}>
+                      Payment ({formatCurrency(bookingData.rent)}) transfers to
+                      landlord account.
+                    </Text>
+                  </View>
                 </View>
               </View>
 
-              <View style={styles.inspectionStep}>
-                <View style={[styles.stepNumber, dynamicStyles.stepNumber]}>
-                  <Text
-                    style={[
-                      styles.stepNumberText,
-                      dynamicStyles.stepNumberText,
-                    ]}
-                  >
-                    3
-                  </Text>
-                </View>
-                <View style={styles.stepContent}>
-                  <Text style={[styles.stepTitle, dynamicStyles.stepTitle]}>
-                    Confirm with landlord
-                  </Text>
-                  <Text
-                    style={[
-                      styles.stepDescription,
-                      dynamicStyles.stepDescription,
-                    ]}
-                  >
-                    Landlord must also confirm the property inspection.
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.inspectionStep}>
-                <View style={[styles.stepNumber, dynamicStyles.stepNumber]}>
-                  <Text
-                    style={[
-                      styles.stepNumberText,
-                      dynamicStyles.stepNumberText,
-                    ]}
-                  >
-                    4
-                  </Text>
-                </View>
-                <View style={styles.stepContent}>
-                  <Text style={[styles.stepTitle, dynamicStyles.stepTitle]}>
-                    Funds released
-                  </Text>
-                  <Text
-                    style={[
-                      styles.stepDescription,
-                      dynamicStyles.stepDescription,
-                    ]}
-                  >
-                    Payment ({formatCurrency(booking.rent)}) transfers to
-                    landlord account.
-                  </Text>
-                </View>
-              </View>
-            </View>
-
-            <TouchableOpacity
-              style={[styles.primaryButton, dynamicStyles.primaryButton]}
-              onPress={() => {
-                Alert.alert(
-                  "Submit inspection",
-                  `Enter inspection code: ${booking.escrow.inspectionCode}`,
-                  [
-                    { text: "Cancel", style: "cancel" },
-                    {
-                      text: "Confirm",
-                      onPress: () => {
-                        Alert.alert(
-                          "Inspection submitted",
-                          "Your inspection has been recorded. Waiting for landlord confirmation.",
-                        );
+              <TouchableOpacity
+                style={styles.primaryButton}
+                onPress={() => {
+                  Alert.alert(
+                    "Submit inspection",
+                    `Enter inspection code: ${bookingData.escrow?.inspectionCode || "N/A"}`,
+                    [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Confirm",
+                        onPress: () => {
+                          Alert.alert(
+                            "Inspection submitted",
+                            "Your inspection has been recorded. Waiting for landlord confirmation.",
+                          );
+                        },
                       },
-                    },
-                  ],
-                );
-              }}
-              activeOpacity={0.8}
-            >
-              <Text style={[styles.primaryButtonText, dynamicStyles.primaryButtonText]}>
-                Submit inspection confirmation
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {booking.escrow.isInspected && (
-          <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
-            <View style={styles.inspectionCompleteBadge}>
-              <MaterialIcons
-                name="check-circle"
-                size={24}
-                color={theme.success}
-              />
-              <Text
-                style={[
-                  styles.inspectionCompleteText,
-                  dynamicStyles.inspectionCompleteText,
-                ]}
+                    ],
+                  );
+                }}
+                activeOpacity={0.8}
               >
+                <Text style={styles.primaryButtonText}>
+                  Submit inspection confirmation
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+        {bookingData.escrow?.isInspected && (
+          <View style={styles.sectionCard}>
+            <View style={styles.inspectionCompleteBadge}>
+              <MaterialIcons name="check-circle" size={24} color="#2E7D32" />
+              <Text style={styles.inspectionCompleteText}>
                 Inspection completed
               </Text>
             </View>
-            <Text
-              style={[
-                styles.inspectionCompleteDescription,
-                dynamicStyles.inspectionCompleteDescription,
-              ]}
-            >
+            <Text style={styles.inspectionCompleteDescription}>
               Your inspection has been confirmed. Waiting for landlord
               confirmation before funds are released.
             </Text>
           </View>
         )}
 
-        <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
-            Special requests
-          </Text>
-          <Text style={[styles.requestText, dynamicStyles.requestText]}>
-            {booking.specialRequests ||
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>Special requests</Text>
+          <Text style={styles.requestText}>
+            {bookingData.specialRequests ||
               "No special requests were added for this booking."}
           </Text>
         </View>
 
-        <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
-            Escrow safety
-          </Text>
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>Escrow safety</Text>
           <View style={styles.bulletRow}>
-            <MaterialIcons name="shield" size={18} color={theme.text} />
-            <Text style={[styles.bulletText, dynamicStyles.bulletText]}>
+            <MaterialIcons name="shield" size={18} color="#1D1D1D" />
+            <Text style={styles.bulletText}>
               Funds are held until inspection is confirmed.
             </Text>
           </View>
           <View style={styles.bulletRow}>
-            <MaterialIcons name="verified-user" size={18} color={theme.text} />
-            <Text style={[styles.bulletText, dynamicStyles.bulletText]}>
+            <MaterialIcons name="verified-user" size={18} color="#1D1D1D" />
+            <Text style={styles.bulletText}>
               The booking can be tracked from the bookings tab.
             </Text>
           </View>
@@ -645,11 +469,10 @@ export default function BookingDetailScreen() {
       </ScrollView>
 
       {canCancel ? (
-        <View style={[styles.footer, dynamicStyles.footer]}>
+        <View style={styles.footer}>
           <TouchableOpacity
             style={[
               styles.primaryButton,
-              dynamicStyles.primaryButton,
               styles.destructiveButton,
               isCancelling && styles.primaryButtonDisabled,
             ]}
@@ -658,15 +481,9 @@ export default function BookingDetailScreen() {
             activeOpacity={0.8}
           >
             {isCancelling ? (
-              <ActivityIndicator color={theme.buttonText} />
+              <ActivityIndicator color="#fff" />
             ) : (
-              <Text
-                style={[
-                  styles.primaryButtonText,
-                ]}
-              >
-                Cancel booking
-              </Text>
+              <Text style={styles.primaryButtonText}>Cancel booking</Text>
             )}
           </TouchableOpacity>
         </View>
@@ -1009,126 +826,3 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
 });
-
-const createDynamicStyles = (theme: ReturnType<typeof useTheme>["theme"]) =>
-  StyleSheet.create({
-    container: {
-      backgroundColor: theme.background,
-    },
-    iconButton: {
-      backgroundColor: theme.surface,
-      borderColor: theme.border,
-    },
-    headerTitle: {
-      color: theme.text,
-    },
-    heroCard: {
-      backgroundColor: theme.surface,
-      borderColor: theme.border,
-    },
-    lodgeTitle: {
-      color: theme.text,
-    },
-    bookingId: {
-      color: theme.textSecondary,
-    },
-    statusText: {
-      color: theme.text,
-    },
-    sectionCard: {
-      backgroundColor: theme.surface,
-      borderColor: theme.border,
-    },
-    sectionTitle: {
-      color: theme.text,
-    },
-    summaryLabel: {
-      color: theme.textSecondary,
-    },
-    summaryValue: {
-      color: theme.text,
-    },
-    divider: {
-      backgroundColor: theme.border,
-    },
-    totalLabel: {
-      color: theme.text,
-    },
-    totalValue: {
-      color: theme.text,
-    },
-    detailLabel: {
-      color: theme.textSecondary,
-    },
-    detailValue: {
-      color: theme.text,
-    },
-    requestText: {
-      color: theme.textSecondary,
-    },
-    bulletText: {
-      color: theme.textSecondary,
-    },
-    footer: {
-      backgroundColor: theme.surface,
-      borderTopColor: theme.border,
-    },
-    primaryButton: {
-      backgroundColor: theme.primary,
-    },
-    destructiveButton: {
-      backgroundColor: theme.error,
-    },
-    primaryButtonText: {
-      color: theme.textOn,
-    },
-    stateTitle: {
-      color: theme.text,
-    },
-    statusLabel: {
-      color: theme.text,
-    },
-    statusDescription: {
-      color: theme.textSecondary,
-    },
-    expandButtonText: {
-      color: theme.text,
-    },
-    paymentDetailsBox: {
-      backgroundColor: theme.surfaceVariant,
-    },
-    paymentDetailsTitle: {
-      color: theme.text,
-    },
-    paymentDetailLabel: {
-      color: theme.textSecondary,
-    },
-    paymentDetailValue: {
-      color: theme.text,
-    },
-    paymentNote: {
-      color: theme.textSecondary,
-    },
-    stepNumber: {
-      backgroundColor: theme.primary,
-    },
-    stepNumberText: {
-      color: theme.buttonText,
-    },
-    stepTitle: {
-      color: theme.text,
-    },
-    stepDescription: {
-      color: theme.textSecondary,
-    },
-    codeHighlight: {
-      backgroundColor: theme.surfaceVariant,
-      color: theme.text,
-    },
-    inspectionCompleteText: {
-      color: theme.success,
-    },
-    inspectionCompleteDescription: {
-      color: theme.textSecondary,
-    },
-  });

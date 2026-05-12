@@ -3,12 +3,12 @@
  */
 
 import { ThemeProvider } from "@/contexts/ThemeContext";
-import { setAuthTokenCache } from "@/services/authTokenCache";
 import StorageService from "@/services/storage.service";
 import {
-  restoreSession,
   setBiometricUnlocked,
   setOnboardingCompleted,
+  setProfileCompleted,
+  setUserRole,
 } from "@/store/slices/authSlice";
 import { setDarkTheme } from "@/store/slices/uiSlice";
 import { store } from "@/store/store";
@@ -81,27 +81,16 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
           userRole,
         );
 
-        if (tokens.accessToken && user && tokens.refreshToken) {
-          setAuthTokenCache({
-            accessToken: tokens.accessToken,
-            refreshToken: tokens.refreshToken,
-          });
-          console.log(
-            "[RootProvider] Restoring session with userRole:",
-            userRole,
-          );
-          store.dispatch(
-            restoreSession({
-              user,
-              accessToken: tokens.accessToken,
-              refreshToken: tokens.refreshToken,
-              userRole,
-              profileCompleted,
-              onboardingCompleted,
-            }),
-          );
-          store.dispatch(setBiometricUnlocked(!biometricEnabled));
+        if (userRole) {
+          store.dispatch(setUserRole(userRole));
         }
+
+        if (profileCompleted !== undefined) {
+          store.dispatch(setProfileCompleted(profileCompleted));
+        }
+
+        // Keep biometric lock state available for routing, but do not auto-authenticate.
+        store.dispatch(setBiometricUnlocked(!biometricEnabled));
 
         // Restore onboarding status even if user isn't logged in
         if (onboardingCompleted) {

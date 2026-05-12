@@ -30,23 +30,41 @@ export const bookingsApi = createApi({
     }),
 
     getBookings: builder.query<
-      { items: Booking[]; total: number },
-      { status?: "active" | "past"; page?: number; pageSize?: number }
+      {
+        data: {
+          items: Booking[];
+          pagination: {
+            page: number;
+            pageSize: number;
+            total: number;
+            totalPages: number;
+          };
+        };
+        message: string;
+        statusCode: number;
+        success: boolean;
+      },
+      { page?: number; pageSize?: number }
     >({
-      query: ({ status, page = 1, pageSize = 20 }) => {
+      query: ({ page = 1, pageSize = 20 }) => {
         const params = new URLSearchParams({
           page: String(page),
           pageSize: String(pageSize),
         });
-        if (status) {
-          params.append("status", status);
-        }
         return `/bookings?${params.toString()}`;
       },
       providesTags: ["Bookings"],
     }),
 
-    getBookingById: builder.query<Booking, string>({
+    getBookingById: builder.query<
+      {
+        data: Booking;
+        message: string;
+        statusCode: number;
+        success: boolean;
+      },
+      string
+    >({
       query: (id) => `/bookings/${id}`,
       providesTags: (result, error, id) => [{ type: "Booking", id }],
     }),

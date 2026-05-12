@@ -53,6 +53,16 @@ const formatDateForInput = (date: Date) => {
   return `${year}-${month}-${day}`;
 };
 
+const formatOccupancyStatus = (status: string | undefined): string => {
+  if (!status) return "N/A";
+  // Convert all-caps status to title case (e.g., "AVAILABLE" -> "Available")
+  return status
+    .toLowerCase()
+    .split("_")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+};
+
 export default function PropertyDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -128,6 +138,17 @@ export default function PropertyDetailScreen() {
 
   const primaryImage =
     lodge.images?.find((img) => img.isPrimary) || lodge.images?.[0];
+  const occupancyStatusRaw = lodge.occupancyStatus ?? lodge.status;
+  const occupancyStatus =
+    typeof occupancyStatusRaw === "string"
+      ? occupancyStatusRaw.toLowerCase()
+      : undefined;
+  // Only unavailable if status explicitly indicates unavailability
+  const isAvailable = !occupancyStatus?.includes("unavailable") ?? true;
+
+  console.log("[PropertyDetail] occupancyStatusRaw:", occupancyStatusRaw);
+  console.log("[PropertyDetail] occupancyStatus (lowercase):", occupancyStatus);
+  console.log("[PropertyDetail] isAvailable:", isAvailable);
 
   const handleSaveLodge = () => {
     // Optimistic update
@@ -158,7 +179,7 @@ export default function PropertyDetailScreen() {
   };
 
   const handleCreateBooking = async () => {
-    if (lodge.status !== "available") {
+    if (!isAvailable) {
       Alert.alert("Not available", "This lodge is currently unavailable.");
       return;
     }
@@ -296,7 +317,7 @@ export default function PropertyDetailScreen() {
         </View>
         <View style={styles.badge}>
           <Text style={[styles.badgeText, dynamicStyles.badgeText]}>
-            ID: {lodge.id}
+            {formatOccupancyStatus(occupancyStatusRaw as string)}
           </Text>
         </View>
         {lodge.landlord?.isVerified && (
@@ -312,16 +333,24 @@ export default function PropertyDetailScreen() {
         <View style={styles.statItem}>
           <MaterialIcons name="door-front" size={20} color={theme.text} />
           <Text style={[styles.statLabel, dynamicStyles.statLabel]}>Rooms</Text>
-          <Text style={[styles.statValue, dynamicStyles.statValue]}>{lodge.numberOfRooms}</Text>
+          <Text style={[styles.statValue, dynamicStyles.statValue]}>
+            {lodge.numberOfRooms}
+          </Text>
         </View>
         <View style={styles.statItem}>
           <MaterialIcons name="people" size={20} color={theme.text} />
-          <Text style={[styles.statLabel, dynamicStyles.statLabel]}>Capacity</Text>
-          <Text style={[styles.statValue, dynamicStyles.statValue]}>{lodge.capacity}</Text>
+          <Text style={[styles.statLabel, dynamicStyles.statLabel]}>
+            Capacity
+          </Text>
+          <Text style={[styles.statValue, dynamicStyles.statValue]}>
+            {lodge.capacity}
+          </Text>
         </View>
         <View style={styles.statItem}>
           <MaterialIcons name="location-on" size={20} color={theme.text} />
-          <Text style={[styles.statLabel, dynamicStyles.statLabel]}>Distance</Text>
+          <Text style={[styles.statLabel, dynamicStyles.statLabel]}>
+            Distance
+          </Text>
           <Text style={[styles.statValue, dynamicStyles.statValue]}>
             {lodge.distanceToCampus?.toFixed(1) || "N/A"} km
           </Text>
@@ -332,8 +361,12 @@ export default function PropertyDetailScreen() {
 
   const renderDescription = () => (
     <View style={styles.descriptionSection}>
-      <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>About this property</Text>
-      <Text style={[styles.description, dynamicStyles.description]}>{lodge.description}</Text>
+      <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
+        About this property
+      </Text>
+      <Text style={[styles.description, dynamicStyles.description]}>
+        {lodge.description}
+      </Text>
     </View>
   );
 
@@ -343,10 +376,14 @@ export default function PropertyDetailScreen() {
 
   const renderBookingSection = () => (
     <View style={styles.bookingSection}>
-      <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Book this lodge</Text>
+      <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
+        Book this lodge
+      </Text>
 
       <View style={[styles.bookingCard, dynamicStyles.bookingCard]}>
-        <Text style={[styles.bookingLabel, dynamicStyles.bookingLabel]}>Move-in date</Text>
+        <Text style={[styles.bookingLabel, dynamicStyles.bookingLabel]}>
+          Move-in date
+        </Text>
         <TextInput
           value={moveInDate}
           onChangeText={setMoveInDate}
@@ -359,13 +396,17 @@ export default function PropertyDetailScreen() {
 
         <View style={[styles.bookingSummaryRow]}>
           <View style={[styles.summaryItem, dynamicStyles.summaryItem]}>
-            <Text style={[styles.summaryLabel, dynamicStyles.summaryLabel]}>Rent</Text>
+            <Text style={[styles.summaryLabel, dynamicStyles.summaryLabel]}>
+              Rent
+            </Text>
             <Text style={[styles.summaryValue, dynamicStyles.summaryValue]}>
               ₦{lodge.rent.toLocaleString()}
             </Text>
           </View>
           <View style={[styles.summaryItem, dynamicStyles.summaryItem]}>
-            <Text style={[styles.summaryLabel, dynamicStyles.summaryLabel]}>Service fee</Text>
+            <Text style={[styles.summaryLabel, dynamicStyles.summaryLabel]}>
+              Service fee
+            </Text>
             <Text style={[styles.summaryValue, dynamicStyles.summaryValue]}>
               ₦{serviceFee.toLocaleString()}
             </Text>
@@ -373,13 +414,17 @@ export default function PropertyDetailScreen() {
         </View>
 
         <View style={[styles.totalRow, dynamicStyles.totalRow]}>
-          <Text style={[styles.totalLabel, dynamicStyles.totalLabel]}>Estimated total</Text>
+          <Text style={[styles.totalLabel, dynamicStyles.totalLabel]}>
+            Estimated total
+          </Text>
           <Text style={[styles.totalValue, dynamicStyles.totalValue]}>
             ₦{totalEstimate.toLocaleString()}
           </Text>
         </View>
 
-        <Text style={[styles.bookingLabel, dynamicStyles.bookingLabel]}>Special requests</Text>
+        <Text style={[styles.bookingLabel, dynamicStyles.bookingLabel]}>
+          Special requests
+        </Text>
         <TextInput
           value={specialRequests}
           onChangeText={setSpecialRequests}
@@ -395,16 +440,14 @@ export default function PropertyDetailScreen() {
           style={[
             styles.bookButton,
             dynamicStyles.bookButton,
-            lodge.status !== "available" && styles.bookButtonDisabled,
+            !isAvailable && styles.bookButtonDisabled,
           ]}
           onPress={handleCreateBooking}
-          disabled={lodge.status !== "available"}
+          disabled={!isAvailable}
           activeOpacity={0.8}
         >
           <Text style={[styles.bookButtonText, dynamicStyles.bookButtonText]}>
-            {lodge.status === "available"
-              ? "Continue to checkout"
-              : "Unavailable"}
+            {isAvailable ? "Continue to checkout" : "Unavailable"}
           </Text>
         </TouchableOpacity>
       </View>
@@ -418,10 +461,15 @@ export default function PropertyDetailScreen() {
 
     return (
       <View style={styles.amenitiesSection}>
-        <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Amenities</Text>
+        <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
+          Amenities
+        </Text>
         <View style={styles.amenitiesGrid}>
           {lodge.amenities.map((amenity: Amenity) => (
-            <View key={amenity.id} style={[styles.amenityItem, dynamicStyles.amenityItem]}>
+            <View
+              key={amenity.id}
+              style={[styles.amenityItem, dynamicStyles.amenityItem]}
+            >
               <View style={[styles.amenityIconContainer]}>
                 <MaterialIcons
                   name={getAmenityIcon(amenity.icon)}
@@ -429,7 +477,10 @@ export default function PropertyDetailScreen() {
                   color={theme.text}
                 />
               </View>
-              <Text style={[styles.amenityName, dynamicStyles.amenityName]} numberOfLines={2}>
+              <Text
+                style={[styles.amenityName, dynamicStyles.amenityName]}
+                numberOfLines={2}
+              >
                 {amenity.name}
               </Text>
             </View>
@@ -439,64 +490,104 @@ export default function PropertyDetailScreen() {
     );
   };
 
-  const renderLandlordInfo = () => (
-    <View style={[styles.landlordSection, dynamicStyles.landlordSection]}>
-      <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>Property Owner</Text>
-      <View style={[styles.landlordCard, dynamicStyles.landlordCard]}>
-        <View style={[styles.landlordHeader]}>
-          <View style={[styles.landlordAvatarContainer]}>
-            {lodge.landlord?.profilePicture ? (
-              <Image
-                source={lodge.landlord.profilePicture}
-                style={styles.landlordAvatar}
-                contentFit="cover"
-              />
-            ) : (
-              <View style={[styles.landlordAvatar, styles.avatarPlaceholder]}>
-                <MaterialIcons name="person" size={32} color={theme.textSecondary} />
-              </View>
-            )}
-            {lodge.landlord?.isVerified && (
-              <View style={styles.verifiedBadgeSmall}>
-                <MaterialIcons name="verified" size={16} color="#fff" />
-              </View>
-            )}
-          </View>
-          <View style={styles.landlordInfo}>
-            <Text style={[styles.landlordName, dynamicStyles.landlordName]}>
-              {lodge.landlord?.fullName}
-            </Text>
-            <Text style={[styles.landlordStatus, dynamicStyles.landlordStatus]}>
-              {lodge.landlord?.isVerified ? "Verified Landlord" : "Landlord"}
-            </Text>
-            {lodge.landlord?.rating && (
-              <View style={styles.ratingRow}>
-                <MaterialIcons name="star" size={16} color="#FFB800" />
-                <Text style={[styles.rating, dynamicStyles.rating]}>
-                  {lodge.landlord?.rating} ({lodge.landlord?.reviewCount || 0})
-                </Text>
-              </View>
-            )}
-          </View>
-        </View>
+  const renderLandlordInfo = () => {
+    if (!lodge.landlord) {
+      return null;
+    }
 
-        <View style={styles.landlordDetails}>
-          <View style={styles.detailRow}>
-            <MaterialIcons name="email" size={18} color={theme.textSecondary} />
-            <Text style={[styles.detailText, dynamicStyles.detailText]}>
-              {lodge.landlord?.email}
-            </Text>
+    const landlordName =
+      typeof lodge.landlord.fullName === "string"
+        ? lodge.landlord.fullName
+        : "Property Owner";
+    const landlordEmail =
+      typeof lodge.landlord.email === "string" ? lodge.landlord.email : "N/A";
+    const landlordPhone =
+      typeof lodge.landlord.phone === "string" ? lodge.landlord.phone : "N/A";
+    const landlordRating =
+      typeof lodge.landlord.rating === "number" ? lodge.landlord.rating : null;
+    const landlordReviewCount =
+      typeof lodge.landlord.reviewCount === "number"
+        ? lodge.landlord.reviewCount
+        : 0;
+
+    return (
+      <View style={[styles.landlordSection, dynamicStyles.landlordSection]}>
+        <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
+          Property Owner
+        </Text>
+        <View style={[styles.landlordCard, dynamicStyles.landlordCard]}>
+          <View style={[styles.landlordHeader]}>
+            <View style={[styles.landlordAvatarContainer]}>
+              {lodge.landlord?.profilePicture ? (
+                <Image
+                  source={lodge.landlord.profilePicture}
+                  style={styles.landlordAvatar}
+                  contentFit="cover"
+                />
+              ) : (
+                <View style={[styles.landlordAvatar, styles.avatarPlaceholder]}>
+                  <MaterialIcons
+                    name="person"
+                    size={32}
+                    color={theme.textSecondary}
+                  />
+                </View>
+              )}
+              {lodge.landlord?.isVerified && (
+                <View style={styles.verifiedBadgeSmall}>
+                  <MaterialIcons name="verified" size={16} color="#fff" />
+                </View>
+              )}
+            </View>
+            <View style={styles.landlordInfo}>
+              <Text
+                style={[styles.landlordName, dynamicStyles.landlordName]}
+                numberOfLines={1}
+              >
+                {landlordName}
+              </Text>
+              <Text
+                style={[styles.landlordStatus, dynamicStyles.landlordStatus]}
+              >
+                {lodge.landlord?.isVerified ? "Verified Landlord" : "Landlord"}
+              </Text>
+              {landlordRating ? (
+                <View style={styles.ratingRow}>
+                  <MaterialIcons name="star" size={16} color="#FFB800" />
+                  <Text style={[styles.rating, dynamicStyles.rating]}>
+                    {landlordRating} ({landlordReviewCount})
+                  </Text>
+                </View>
+              ) : null}
+            </View>
           </View>
-          <View style={styles.detailRow}>
-            <MaterialIcons name="phone" size={18} color={theme.textSecondary} />
-            <Text style={[styles.detailText, dynamicStyles.detailText]}>
-              {lodge.landlord?.phone}
-            </Text>
+
+          <View style={styles.landlordDetails}>
+            <View style={styles.detailRow}>
+              <MaterialIcons
+                name="email"
+                size={18}
+                color={theme.textSecondary}
+              />
+              <Text style={[styles.detailText, dynamicStyles.detailText]}>
+                {landlordEmail}
+              </Text>
+            </View>
+            <View style={styles.detailRow}>
+              <MaterialIcons
+                name="phone"
+                size={18}
+                color={theme.textSecondary}
+              />
+              <Text style={[styles.detailText, dynamicStyles.detailText]}>
+                {landlordPhone}
+              </Text>
+            </View>
           </View>
         </View>
       </View>
-    </View>
-  );
+    );
+  };
 
   const renderContactButtons = () => (
     <View style={[styles.contactSection, dynamicStyles.contactSection]}>
@@ -513,7 +604,11 @@ export default function PropertyDetailScreen() {
         </Text>
       </TouchableOpacity>
       <TouchableOpacity
-        style={[styles.contactButton, styles.messageButton, dynamicStyles.messageButton]}
+        style={[
+          styles.contactButton,
+          styles.messageButton,
+          dynamicStyles.messageButton,
+        ]}
         onPress={() => {
           /* TODO: Open message screen */
           console.log("Message landlord");
@@ -521,7 +616,9 @@ export default function PropertyDetailScreen() {
         activeOpacity={0.8}
       >
         <MaterialIcons name="mail" size={20} color="#1D1D1D" />
-        <Text style={[styles.messageButtonText, dynamicStyles.messageButtonText]}>
+        <Text
+          style={[styles.messageButtonText, dynamicStyles.messageButtonText]}
+        >
           Send Message
         </Text>
       </TouchableOpacity>

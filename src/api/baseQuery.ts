@@ -139,24 +139,33 @@ export const baseQueryWithReauth: BaseQueryFn<
           );
 
           if (refreshResult.data) {
+            const refreshPayload =
+              (refreshResult.data as any)?.data ?? refreshResult.data;
             const { accessToken, refreshToken: newRefreshToken } =
-              refreshResult.data as any;
+              refreshPayload ?? {};
 
-            // Store new tokens
-            await AsyncStorage.setItem("@kampus_access_token", accessToken);
-            await AsyncStorage.setItem(
-              "@kampus_refresh_token",
-              newRefreshToken,
-            );
-            setAuthTokenCache({
-              accessToken,
-              refreshToken: newRefreshToken,
-            });
-            api.dispatch(setAccessToken(accessToken));
-            api.dispatch(setRefreshToken(newRefreshToken));
+            if (!accessToken || !newRefreshToken) {
+              console.debug(
+                "[baseQuery] Refresh response missing token pair, skipping retry",
+                refreshPayload,
+              );
+            } else {
+              // Store new tokens
+              await AsyncStorage.setItem("@kampus_access_token", accessToken);
+              await AsyncStorage.setItem(
+                "@kampus_refresh_token",
+                newRefreshToken,
+              );
+              setAuthTokenCache({
+                accessToken,
+                refreshToken: newRefreshToken,
+              });
+              api.dispatch(setAccessToken(accessToken));
+              api.dispatch(setRefreshToken(newRefreshToken));
 
-            // Retry original request
-            result = await baseQuery(args, api, extraOptions);
+              // Retry original request
+              result = await baseQuery(args, api, extraOptions);
+            }
           }
         }
       } catch (error) {
