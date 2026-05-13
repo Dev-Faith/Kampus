@@ -77,7 +77,9 @@ export const authSlice = createSlice({
       state.error = null;
       // Preserve userRole if provided, otherwise keep existing role
       if (action.payload.userRole) {
-        state.userRole = action.payload.userRole;
+        state.userRole = String(action.payload.userRole).toLowerCase() as
+          | "student"
+          | "landlord";
       }
       state.profileCompleted =
         action.payload.profileCompleted ??
@@ -105,7 +107,9 @@ export const authSlice = createSlice({
       state.user = action.payload;
     },
     setUserRole: (state, action: PayloadAction<"student" | "landlord">) => {
-      state.userRole = action.payload;
+      state.userRole = String(action.payload).toLowerCase() as
+        | "student"
+        | "landlord";
     },
     setProfileCompleted: (state, action: PayloadAction<boolean>) => {
       state.profileCompleted = action.payload;
@@ -148,7 +152,11 @@ export const authSlice = createSlice({
       state.isLoading = false;
       // Restore userRole - use the provided value even if it's null
       if (action.payload.userRole !== undefined) {
-        state.userRole = action.payload.userRole;
+        state.userRole = action.payload.userRole
+          ? (String(action.payload.userRole).toLowerCase() as
+              | "student"
+              | "landlord")
+          : null;
       }
       state.profileCompleted =
         action.payload.profileCompleted ??

@@ -4,7 +4,7 @@
 
 import { useTheme } from "@/contexts/ThemeContext";
 import BiometricService from "@/services/biometric.service";
-import StorageService from "@/services/storage.service";
+import { StorageService } from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   loginSuccess,
@@ -42,6 +42,21 @@ const SplashScreen: React.FC = () => {
     );
   };
 
+  const clearStaleBiometricSession = async () => {
+    try {
+      await Promise.all([
+        StorageService.disableBiometric(),
+        StorageService.clearBiometricUserId(),
+        StorageService.clearAuthData(),
+      ]);
+    } catch (error) {
+      console.warn(
+        "[SplashScreen] Failed to clear stale biometric session:",
+        error,
+      );
+    }
+  };
+
   const unlockWithBiometric = async () => {
     if (isUnlocking) return;
 
@@ -63,22 +78,86 @@ const SplashScreen: React.FC = () => {
         console.log(
           "[SplashScreen] Restoring session from storage via biometric...",
         );
-        const [tokens, storedUser, storedUserRole, profileCompleted] =
-          await Promise.all([
-            StorageService.getTokens(),
-            StorageService.getUser(),
-            StorageService.getUserRole(),
-            StorageService.getProfileCompleted(),
-          ]);
 
-        if (tokens.accessToken && storedUser && storedUserRole) {
+        let tokens: any = { accessToken: null, refreshToken: null };
+        let storedUser: any = null;
+        let storedUserRole: any = null;
+        let profileCompleted = false;
+
+        try {
+          tokens = (await StorageService.getTokens()) || tokens;
+        } catch (err) {
+          console.warn(
+            "[SplashScreen] Failed to read tokens from storage:",
+            err,
+          );
+        }
+
+        try {
+          storedUser = await StorageService.getUser();
+        } catch (err) {
+          console.warn("[SplashScreen] Failed to read user from storage:", err);
+        }
+
+        try {
+          storedUserRole = await StorageService.getUserRole();
+        } catch (err) {
+          console.warn(
+            "[SplashScreen] Failed to read user role from storage:",
+            err,
+          );
+        }
+
+        const biometricUserId = await StorageService.getBiometricUserId().catch(
+          (err) => {
+            console.warn(
+              "[SplashScreen] Failed to read biometric user id from storage:",
+              err,
+            );
+            return null;
+          },
+        );
+
+        const storedRoleForUser = storedUser?.id
+          ? await StorageService.getUserRoleFor(storedUser.id)
+          : null;
+        const resolvedRole = storedRoleForUser ?? storedUserRole ?? null;
+
+        if (
+          biometricUserId &&
+          storedUser?.id &&
+          biometricUserId !== storedUser.id
+        ) {
+          console.log(
+            "[SplashScreen] Biometric user mismatch detected during bootstrap. Expected:",
+            biometricUserId,
+            "Actual:",
+            storedUser.id,
+          );
+          await clearStaleBiometricSession();
+          timer = setTimeout(() => {
+            router.replace("/(auth)/login");
+          }, 400);
+          return;
+        }
+
+        try {
+          profileCompleted = await StorageService.getProfileCompleted();
+        } catch (err) {
+          console.warn(
+            "[SplashScreen] Failed to read profileCompleted from storage:",
+            err,
+          );
+        }
+
+        if (tokens?.accessToken && storedUser && resolvedRole) {
           // Restore session
           dispatch(
             loginSuccess({
               user: storedUser,
               accessToken: tokens.accessToken,
               refreshToken: tokens.refreshToken || "",
-              userRole: storedUserRole,
+              userRole: resolvedRole,
               profileCompleted,
               loginMethod: "password",
             }),
@@ -107,39 +186,117 @@ const SplashScreen: React.FC = () => {
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const bootstrapAuthFlow = async () => {
+      let tokens: any = { accessToken: null, refreshToken: null };
+      let storedUser: any = null;
+      let storedUserRole: any = null;
+      let biometricUserId: string | null = null;
+      let resolvedRole: "student" | "landlord" | null = null;
+      let profileCompleted = false;
+      let enabled = false;
+      let onboardingDone = false;
+
       try {
-        const [
-          tokens,
-          storedUser,
-          storedUserRole,
-          profileCompleted,
-          enabled,
-          onboardingCompleted,
-        ] = await Promise.all([
-          StorageService.getTokens(),
-          StorageService.getUser(),
-          StorageService.getUserRole(),
-          StorageService.getProfileCompleted(),
-          BiometricService.isBiometricEnabled(),
-          StorageService.getOnboardingCompleted(),
-        ]);
+        try {
+          tokens = (await StorageService.getTokens()) || tokens;
+        } catch (err) {
+          console.warn(
+            "[SplashScreen] Failed to read tokens from storage:",
+            err,
+          );
+        }
+
+        try {
+          storedUser = await StorageService.getUser();
+        } catch (err) {
+          console.warn("[SplashScreen] Failed to read user from storage:", err);
+        }
+
+        try {
+          storedUserRole = await StorageService.getUserRole();
+        } catch (err) {
+          console.warn(
+            "[SplashScreen] Failed to read user role from storage:",
+            err,
+          );
+        }
+
+        try {
+          profileCompleted = await StorageService.getProfileCompleted();
+        } catch (err) {
+          console.warn(
+            "[SplashScreen] Failed to read profileCompleted from storage:",
+            err,
+          );
+        }
+
+        try {
+          enabled = await BiometricService.isBiometricEnabled();
+        } catch (err) {
+          console.warn(
+            "[SplashScreen] Failed to read biometric enabled state:",
+            err,
+          );
+          enabled = false;
+        }
+
+        try {
+          onboardingDone = await StorageService.getOnboardingCompleted();
+        } catch (err) {
+          console.warn(
+            "[SplashScreen] Failed to read onboarding flag from storage:",
+            err,
+          );
+        }
 
         setBiometricEnabled(enabled);
 
-        if (storedUserRole) {
-          dispatch(setUserRole(storedUserRole));
+        biometricUserId = await StorageService.getBiometricUserId().catch(
+          (err) => {
+            console.warn(
+              "[SplashScreen] Failed to read biometric user id from storage:",
+              err,
+            );
+            return null;
+          },
+        );
+
+        const storedRoleForUser = storedUser?.id
+          ? await StorageService.getUserRoleFor(storedUser.id)
+          : null;
+        resolvedRole = storedRoleForUser ?? storedUserRole ?? null;
+
+        if (
+          biometricUserId &&
+          storedUser?.id &&
+          biometricUserId !== storedUser.id
+        ) {
+          console.log(
+            "[SplashScreen] Biometric user mismatch detected during bootstrap. Expected:",
+            biometricUserId,
+            "Actual:",
+            storedUser.id,
+          );
+          await clearStaleBiometricSession();
+          timer = setTimeout(() => {
+            router.replace("/(auth)/login");
+          }, 400);
+          return;
+        }
+
+        if (resolvedRole) {
+          dispatch(setUserRole(resolvedRole));
         }
 
         dispatch(setProfileCompleted(profileCompleted));
 
-        if (onboardingCompleted) {
+        if (onboardingDone) {
           dispatch(setOnboardingCompleted(true));
         }
 
         const hasStoredUserSession = Boolean(
-          tokens.accessToken && tokens.refreshToken && storedUser,
+          tokens?.accessToken && tokens?.refreshToken && storedUser,
         );
-        const hasKnownUser = Boolean(storedUser || storedUserRole);
+        const hasKnownUser = Boolean(storedUser || resolvedRole);
 
         if (hasKnownUser) {
           if (enabled && hasStoredUserSession) {
@@ -157,17 +314,14 @@ const SplashScreen: React.FC = () => {
         }
 
         timer = setTimeout(() => {
-          if (onboardingCompleted) {
+          if (onboardingDone) {
             router.replace("/(auth)/role-selection");
           } else {
             router.replace("/(auth)/onboarding");
           }
         }, 400);
       } catch (error) {
-        console.error(
-          "[SplashScreen] Error checking biometric enabled:",
-          error,
-        );
+        console.error("[SplashScreen] Error during bootstrapAuthFlow:", error);
       }
     };
 

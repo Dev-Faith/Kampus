@@ -69,6 +69,7 @@ export interface AuthUser {
 export interface LoginRequest {
   emailOrPhone: string;
   password: string;
+  role?: "STUDENT" | "LANDLORD";
 }
 
 export interface LoginResponse {

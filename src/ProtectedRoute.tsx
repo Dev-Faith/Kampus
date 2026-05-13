@@ -2,7 +2,7 @@
  * Protected Route Wrapper - Redirects to auth if not authenticated
  */
 
-import StorageService from "@/services/storage.service";
+import { StorageService } from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { restoreSession } from "@/store/slices/authSlice";
 import { useRouter, useSegments } from "expo-router";

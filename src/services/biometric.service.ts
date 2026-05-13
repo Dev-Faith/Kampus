@@ -3,7 +3,7 @@
  * Handles fingerprint/face recognition authentication using expo-local-authentication
  */
 
-import StorageService from "@/services/storage.service";
+import { StorageService } from "@/services/storage.service";
 import * as LocalAuthentication from "expo-local-authentication";
 
 export interface BiometricAvailability {

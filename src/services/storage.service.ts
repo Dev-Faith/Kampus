@@ -80,17 +80,59 @@ export class StorageService {
 
   static async setUserRole(role: "student" | "landlord"): Promise<void> {
     await this.withRetry(async () => {
-      await AsyncStorage.setItem(STORAGE_KEYS.USER_ROLE, role);
+      await AsyncStorage.setItem(
+        STORAGE_KEYS.USER_ROLE,
+        String(role).toLowerCase(),
+      );
     }, undefined);
   }
 
   static async getUserRole(): Promise<"student" | "landlord" | null> {
     return this.withRetry(async () => {
-      return (await AsyncStorage.getItem(STORAGE_KEYS.USER_ROLE)) as
+      const stored = await AsyncStorage.getItem(STORAGE_KEYS.USER_ROLE);
+      if (!stored) return null;
+      const normalized = String(stored).toLowerCase();
+      return (normalized === "landlord" ? "landlord" : "student") as
         | "student"
         | "landlord"
         | null;
     }, null);
+  }
+
+  // Per-user role storage: stores role keyed by user id so multiple users
+  // on the same device can have their preferred role persisted.
+  static async setUserRoleFor(
+    userId: string,
+    role: "student" | "landlord",
+  ): Promise<void> {
+    await this.withRetry(async () => {
+      await AsyncStorage.setItem(
+        `${STORAGE_KEYS.USER_ROLE}:${userId}`,
+        String(role).toLowerCase(),
+      );
+    }, undefined);
+  }
+
+  static async getUserRoleFor(
+    userId: string,
+  ): Promise<"student" | "landlord" | null> {
+    return this.withRetry(async () => {
+      const stored = await AsyncStorage.getItem(
+        `${STORAGE_KEYS.USER_ROLE}:${userId}`,
+      );
+      if (!stored) return null;
+      const normalized = String(stored).toLowerCase();
+      return (normalized === "landlord" ? "landlord" : "student") as
+        | "student"
+        | "landlord"
+        | null;
+    }, null);
+  }
+
+  static async clearUserRoleFor(userId: string): Promise<void> {
+    await this.withRetry(async () => {
+      await AsyncStorage.removeItem(`${STORAGE_KEYS.USER_ROLE}:${userId}`);
+    }, undefined);
   }
 
   static async setOnboardingCompleted(completed: boolean): Promise<void> {
@@ -137,6 +179,7 @@ export class StorageService {
         AsyncStorage.removeItem(STORAGE_KEYS.USER),
         AsyncStorage.removeItem(STORAGE_KEYS.USER_ROLE),
         AsyncStorage.removeItem(STORAGE_KEYS.PROFILE_COMPLETED),
+        AsyncStorage.removeItem(STORAGE_KEYS.BIOMETRIC_USER_ID),
       ]);
     }, undefined);
   }
@@ -228,6 +271,23 @@ export class StorageService {
       await AsyncStorage.removeItem(STORAGE_KEYS.BIOMETRIC_ENROLLED);
     }, undefined);
   }
-}
 
-export default StorageService;
+  static async setBiometricUserId(userId: string): Promise<void> {
+    await this.withRetry(async () => {
+      await AsyncStorage.setItem(STORAGE_KEYS.BIOMETRIC_USER_ID, userId);
+    }, undefined);
+  }
+
+  static async getBiometricUserId(): Promise<string | null> {
+    return this.withRetry(
+      () => AsyncStorage.getItem(STORAGE_KEYS.BIOMETRIC_USER_ID),
+      null,
+    );
+  }
+
+  static async clearBiometricUserId(): Promise<void> {
+    await this.withRetry(async () => {
+      await AsyncStorage.removeItem(STORAGE_KEYS.BIOMETRIC_USER_ID);
+    }, undefined);
+  }
+}

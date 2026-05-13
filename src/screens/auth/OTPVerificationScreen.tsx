@@ -13,7 +13,7 @@ import {
   setAuthTokenCache,
 } from "@/services/authTokenCache";
 import BiometricService from "@/services/biometric.service";
-import StorageService from "@/services/storage.service";
+import { StorageService } from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { loginSuccess } from "@/store/slices/authSlice";
 import { validateOTP } from "@/utils/validators";
@@ -210,6 +210,60 @@ const OTPVerificationScreen: React.FC = () => {
         StorageService.setProfileCompleted(profileIsComplete),
       ]);
 
+      // Persist role for this specific user so it can be recalled later
+      try {
+        const curId = (currentUserResult as any)?.id;
+        if (curId && userRole) {
+          await StorageService.setUserRoleFor(
+            curId,
+            userRole as "student" | "landlord",
+          );
+          console.log(
+            "[OTPVerificationScreen] Saved per-user role to storage for user:",
+            curId,
+          );
+        }
+      } catch (err) {
+        console.debug("Failed to save per-user role:", err);
+      }
+
+      // Check if logged-in user is the same as the one who set up biometric
+      console.log(
+        "[OTPVerificationScreen] Checking biometric user consistency...",
+      );
+      const storedBiometricUserId = await StorageService.getBiometricUserId();
+      const currentUserId = (currentUserResult as any)?.id;
+      const isBiometricEnabled = await BiometricService.isBiometricEnabled();
+
+      if (isBiometricEnabled && storedBiometricUserId && currentUserId) {
+        if (storedBiometricUserId !== currentUserId) {
+          console.log(
+            "[OTPVerificationScreen] Different user logged in, disabling biometric. Previous user:",
+            storedBiometricUserId,
+            "Current user:",
+            currentUserId,
+          );
+          // Disable biometric for this device since a different user logged in
+          await StorageService.disableBiometric();
+          await StorageService.clearBiometricUserId();
+        } else {
+          console.log(
+            "[OTPVerificationScreen] Same user logged in, biometric remains enabled",
+          );
+        }
+      } else if (
+        isBiometricEnabled &&
+        !storedBiometricUserId &&
+        currentUserId
+      ) {
+        // Store the current user ID as the biometric user ID if not already set
+        console.log(
+          "[OTPVerificationScreen] Setting biometric user ID for first time:",
+          currentUserId,
+        );
+        await StorageService.setBiometricUserId(currentUserId);
+      }
+
       // First-time users must complete profile setup before biometric enrollment.
       if (!profileIsComplete) {
         router.replace(
@@ -243,9 +297,9 @@ const OTPVerificationScreen: React.FC = () => {
     try {
       if (!phone) return;
 
-      const resolvedUserType = userRole?.toUpperCase();
+      const resolvedRole = userRole?.toUpperCase();
 
-      if (!resolvedUserType) {
+      if (!resolvedRole) {
         Toast.show({
           type: "error",
           text1: "Role Missing",
@@ -256,7 +310,7 @@ const OTPVerificationScreen: React.FC = () => {
 
       await sendOTP({
         phone,
-        userType: resolvedUserType as "STUDENT" | "LANDLORD",
+        role: resolvedRole as "STUDENT" | "LANDLORD",
       }).unwrap();
       setCountdown(60);
       setCanResend(false);

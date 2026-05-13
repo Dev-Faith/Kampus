@@ -3,7 +3,7 @@ import { useGetSavedLodgesQuery } from "@/api/lodges.api";
 import { useTheme } from "@/contexts/ThemeContext";
 import { clearAuthTokenCache } from "@/services/authTokenCache";
 import BiometricService from "@/services/biometric.service";
-import StorageService from "@/services/storage.service";
+import { StorageService } from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { logout } from "@/store/slices/authSlice";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -88,7 +88,7 @@ export default function Profile() {
     setIsProfileStatusBannerVisible(true);
     const hideBannerTimer = setTimeout(() => {
       setIsProfileStatusBannerVisible(false);
-    }, 30000);
+    }, 15000);
 
     return () => clearTimeout(hideBannerTimer);
   }, [isProfileComplete]);

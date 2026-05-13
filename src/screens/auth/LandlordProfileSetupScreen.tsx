@@ -10,7 +10,7 @@ import {
   setAuthTokenCache,
 } from "@/services/authTokenCache";
 import CloudinaryService from "@/services/cloudinary.service";
-import StorageService from "@/services/storage.service";
+import { StorageService } from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { setProfileCompleted, setUser } from "@/store/slices/authSlice";
 import { MaterialIcons } from "@expo/vector-icons";

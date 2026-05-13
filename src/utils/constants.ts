@@ -60,4 +60,5 @@ export const STORAGE_KEYS = {
   PROFILE_COMPLETED: "@kampus_profile_completed",
   BIOMETRIC_ENABLED: "@kampus_biometric_enabled",
   BIOMETRIC_ENROLLED: "@kampus_biometric_enrolled",
+  BIOMETRIC_USER_ID: "@kampus_biometric_user_id",
 };

@@ -10,9 +10,9 @@ import {
 import { useTheme } from "@/contexts/ThemeContext";
 import { setAuthTokenCache } from "@/services/authTokenCache";
 import BiometricService from "@/services/biometric.service";
-import StorageService from "@/services/storage.service";
+import { StorageService } from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { loginSuccess } from "@/store/slices/authSlice";
+import { loginSuccess, setUserRole } from "@/store/slices/authSlice";
 import {
   formatPhoneToInternational,
   validateEmail,
@@ -82,6 +82,9 @@ const LoginScreen: React.FC = () => {
 
   const [usePasswordless, setUsePasswordless] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [selectedPasswordRole, setSelectedPasswordRole] = useState<
+    "student" | "landlord" | null
+  >(userRole);
   const [sendOTP, { isLoading: isSendingOTP }] = useSendOTPMutation();
   const [login, { isLoading: isLoggingIn }] = useLoginMutation();
   const isLoading = isSendingOTP || isLoggingIn;
@@ -123,7 +126,7 @@ const LoginScreen: React.FC = () => {
 
         await sendOTP({
           phone: formatPhoneToInternational(data.emailOrPhone),
-          userType: userRole.toUpperCase() as "STUDENT" | "LANDLORD",
+          role: userRole.toUpperCase() as "STUDENT" | "LANDLORD",
         }).unwrap();
         const formattedPhone = formatPhoneToInternational(data.emailOrPhone);
         router.push({
@@ -136,114 +139,17 @@ const LoginScreen: React.FC = () => {
           ? formatPhoneToInternational(data.emailOrPhone)
           : data.emailOrPhone;
 
-        console.log("[LoginScreen] Password login payload:", {
-          emailOrPhone: loginIdentifier,
-          password: data.password || "",
-        });
-
-        const result = await login({
-          emailOrPhone: loginIdentifier,
-          password: data.password || "",
-        }).unwrap();
-
-        const accessToken = result.accessToken;
-        if (!accessToken) {
-          throw new Error("Login did not return an access token");
+        if (!selectedPasswordRole) {
+          Toast.show({
+            type: "error",
+            text1: "Select Role",
+            text2: "Choose student or landlord to continue with password login",
+          });
+          return;
         }
 
-        console.log(
-          "[LoginScreen] Password login successful, userRole:",
-          userRole,
-        );
-
-        dispatch(
-          loginSuccess({
-            user: result.user,
-            accessToken,
-            refreshToken: result.refreshToken,
-            userRole, // Include the selected role from Redux
-            profileCompleted: isProfileComplete(result.user, userRole),
-            loginMethod: "password", // Track that user logged in via password
-          }),
-        );
-        setAuthTokenCache({
-          accessToken,
-          refreshToken: result.refreshToken,
-        });
-
-        // Save auth data to storage
-        try {
-          console.log("[LoginScreen] Saving auth data to storage...");
-          await Promise.all([
-            StorageService.setAccessToken(accessToken),
-            StorageService.setRefreshToken(result.refreshToken),
-            StorageService.setUser(result.user),
-            StorageService.setProfileCompleted(
-              isProfileComplete(result.user, userRole),
-            ),
-            userRole ? StorageService.setUserRole(userRole) : Promise.resolve(),
-          ]);
-          console.log("[LoginScreen] Auth data saved");
-        } catch (error) {
-          console.debug("Storage save error (continuing anyway):", error);
-        }
-
-        const currentUserResult = await fetchCurrentUser(accessToken).unwrap();
-        const profileIsComplete = isProfileComplete(
-          currentUserResult,
-          userRole,
-        );
-
-        dispatch(
-          loginSuccess({
-            user: currentUserResult,
-            accessToken: result.accessToken,
-            refreshToken: result.refreshToken,
-            userRole,
-            profileCompleted: profileIsComplete,
-            loginMethod: "password",
-          }),
-        );
-
-        await Promise.all([
-          StorageService.setUser(currentUserResult),
-          StorageService.setProfileCompleted(profileIsComplete),
-        ]);
-
-        console.log(
-          "[LoginScreen] Checking if profile is complete for backend user:",
-          currentUserResult,
-        );
-        const profileStatus =
-          currentUserResult?.profileStatus ??
-          (profileIsComplete ? "completed" : "uncompleted");
-        console.log("[LoginScreen] Backend profileStatus:", profileStatus);
-        if (profileIsComplete) {
-          const biometricEnabled = await BiometricService.isBiometricEnabled();
-          console.log(
-            "[LoginScreen] Profile already complete, biometric enabled:",
-            biometricEnabled,
-          );
-          if (biometricEnabled) {
-            router.replace(
-              userRole === "landlord" ? "/(landlord)/dashboard" : "/(tabs)",
-            );
-          } else {
-            router.push("/(auth)/biometric-setup");
-          }
-        } else {
-          if (userRole === "landlord") {
-            console.log(
-              "[LoginScreen] Profile incomplete, routing to landlord-profile-setup",
-            );
-            router.push("/(auth)/landlord-profile-setup");
-          } else {
-            console.log(
-              "[LoginScreen] Profile incomplete, routing to student profile-setup",
-            );
-            router.push("/(auth)/profile-setup");
-          }
-        }
+        // Proceed with password login
+        await performPasswordLogin(data, loginIdentifier, selectedPasswordRole);
       }
     } catch (error: any) {
       console.log(
@@ -267,6 +173,176 @@ const LoginScreen: React.FC = () => {
         text2: errorMessage,
       });
     }
+  };
+
+  /**
+   * Perform password-based login
+   */
+  const performPasswordLogin = async (
+    data: LoginFormData,
+    loginIdentifier: string,
+    role: string,
+  ) => {
+    console.log("[LoginScreen] Password login payload:", {
+      emailOrPhone: loginIdentifier,
+      password: data.password || "",
+    });
+
+    const result = await login({
+      emailOrPhone: loginIdentifier,
+      password: data.password || "",
+      role: String(role).toUpperCase() as "STUDENT" | "LANDLORD",
+    }).unwrap();
+
+    const accessToken = result.accessToken;
+    if (!accessToken) {
+      throw new Error("Login did not return an access token");
+    }
+
+    console.log("[LoginScreen] Password login successful, userRole:", role);
+
+    dispatch(
+      loginSuccess({
+        user: result.user,
+        accessToken,
+        refreshToken: result.refreshToken,
+        userRole: role as "student" | "landlord",
+        profileCompleted: isProfileComplete(result.user, role),
+        loginMethod: "password",
+      }),
+    );
+    setAuthTokenCache({
+      accessToken,
+      refreshToken: result.refreshToken,
+    });
+
+    // Save auth data to storage
+    try {
+      console.log("[LoginScreen] Saving auth data to storage...");
+      await Promise.all([
+        StorageService.setAccessToken(accessToken),
+        StorageService.setRefreshToken(result.refreshToken),
+        StorageService.setUser(result.user),
+        StorageService.setProfileCompleted(
+          isProfileComplete(result.user, role),
+        ),
+        StorageService.setUserRole(role),
+      ]);
+      console.log("[LoginScreen] Auth data saved");
+    } catch (error) {
+      console.debug("Storage save error (continuing anyway):", error);
+    }
+
+    const currentUserResult = await fetchCurrentUser(accessToken).unwrap();
+    const profileIsComplete = isProfileComplete(currentUserResult, role);
+
+    dispatch(
+      loginSuccess({
+        user: currentUserResult,
+        accessToken: result.accessToken,
+        refreshToken: result.refreshToken,
+        userRole: role as "student" | "landlord",
+        profileCompleted: profileIsComplete,
+        loginMethod: "password",
+      }),
+    );
+
+    await Promise.all([
+      StorageService.setUser(currentUserResult),
+      StorageService.setProfileCompleted(profileIsComplete),
+    ]);
+
+    // Persist role for this specific user so it can be recalled later
+    try {
+      if (currentUserResult?.id) {
+        await StorageService.setUserRoleFor(
+          currentUserResult.id,
+          role as "student" | "landlord",
+        );
+        console.log(
+          "[LoginScreen] Saved per-user role to storage for user:",
+          currentUserResult.id,
+        );
+      }
+    } catch (err) {
+      console.debug("Failed to save per-user role:", err);
+    }
+
+    // Check if logged-in user is the same as the one who set up biometric
+    console.log("[LoginScreen] Checking biometric user consistency...");
+    const storedBiometricUserId = await StorageService.getBiometricUserId();
+    const currentUserId = currentUserResult?.id;
+    const biometricEnabled = await BiometricService.isBiometricEnabled();
+
+    if (biometricEnabled && storedBiometricUserId && currentUserId) {
+      if (storedBiometricUserId !== currentUserId) {
+        console.log(
+          "[LoginScreen] Different user logged in, disabling biometric. Previous user:",
+          storedBiometricUserId,
+          "Current user:",
+          currentUserId,
+        );
+        // Disable biometric for this device since a different user logged in
+        await StorageService.disableBiometric();
+        await StorageService.clearBiometricUserId();
+      } else {
+        console.log(
+          "[LoginScreen] Same user logged in, biometric remains enabled",
+        );
+      }
+    } else if (biometricEnabled && !storedBiometricUserId && currentUserId) {
+      // Store the current user ID as the biometric user ID if not already set
+      console.log(
+        "[LoginScreen] Setting biometric user ID for first time:",
+        currentUserId,
+      );
+      await StorageService.setBiometricUserId(currentUserId);
+    }
+
+    console.log(
+      "[LoginScreen] Checking if profile is complete for backend user:",
+      currentUserResult,
+    );
+    const profileStatus =
+      currentUserResult?.profileStatus ??
+      (profileIsComplete ? "completed" : "uncompleted");
+    console.log("[LoginScreen] Backend profileStatus:", profileStatus);
+    if (profileIsComplete) {
+      const isBiometricEnabled = await BiometricService.isBiometricEnabled();
+      console.log(
+        "[LoginScreen] Profile already complete, biometric enabled:",
+        isBiometricEnabled,
+      );
+      if (isBiometricEnabled) {
+        router.replace(
+          role === "landlord" ? "/(landlord)/dashboard" : "/(tabs)",
+        );
+      } else {
+        router.push("/(auth)/biometric-setup");
+      }
+    } else {
+      if (role === "landlord") {
+        console.log(
+          "[LoginScreen] Profile incomplete, routing to landlord-profile-setup",
+        );
+        router.push("/(auth)/landlord-profile-setup");
+      } else {
+        console.log(
+          "[LoginScreen] Profile incomplete, routing to student profile-setup",
+        );
+        router.push("/(auth)/profile-setup");
+      }
+    }
+  };
+
+  /**
+   * Handle role selection for password login
+   */
+  const handleRoleSelection = async (selectedRole: "student" | "landlord") => {
+    console.log("[LoginScreen] Role selected:", selectedRole);
+
+    setSelectedPasswordRole(selectedRole);
+    dispatch(setUserRole(selectedRole));
   };
 
   return (
@@ -293,6 +369,95 @@ const LoginScreen: React.FC = () => {
           </View>
 
           <View style={[styles.formContainer, dynamicStyles.formContainer]}>
+            {!usePasswordless && (
+              <View style={styles.inputGroup}>
+                <Text style={[styles.label, dynamicStyles.label]}>
+                  Select Role
+                </Text>
+                <Text style={[styles.roleHint, dynamicStyles.subtitle]}>
+                  Required for password login and saved for this account.
+                </Text>
+
+                <View style={styles.roleRow}>
+                  <TouchableOpacity
+                    style={[
+                      styles.roleOption,
+                      dynamicStyles.roleOption,
+                      selectedPasswordRole === "student" &&
+                        styles.roleOptionActive,
+                      selectedPasswordRole === "student" &&
+                        dynamicStyles.roleOptionActive,
+                    ]}
+                    onPress={() => handleRoleSelection("student")}
+                    activeOpacity={0.8}
+                    disabled={isLoading}
+                  >
+                    <MaterialIcons
+                      name="school"
+                      size={24}
+                      color={
+                        selectedPasswordRole === "student"
+                          ? theme.textOn
+                          : theme.text
+                      }
+                    />
+                    <Text
+                      style={[
+                        styles.roleOptionText,
+                        selectedPasswordRole === "student" &&
+                          styles.roleOptionTextActive,
+                        selectedPasswordRole === "student" &&
+                          dynamicStyles.roleOptionTextActive,
+                      ]}
+                    >
+                      Student
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.roleOption,
+                      dynamicStyles.roleOption,
+                      selectedPasswordRole === "landlord" &&
+                        styles.roleOptionActive,
+                      selectedPasswordRole === "landlord" &&
+                        dynamicStyles.roleOptionActive,
+                    ]}
+                    onPress={() => handleRoleSelection("landlord")}
+                    activeOpacity={0.8}
+                    disabled={isLoading}
+                  >
+                    <MaterialIcons
+                      name="home"
+                      size={24}
+                      color={
+                        selectedPasswordRole === "landlord"
+                          ? theme.textOn
+                          : theme.text
+                      }
+                    />
+                    <Text
+                      style={[
+                        styles.roleOptionText,
+                        selectedPasswordRole === "landlord" &&
+                          styles.roleOptionTextActive,
+                        selectedPasswordRole === "landlord" &&
+                          dynamicStyles.roleOptionTextActive,
+                      ]}
+                    >
+                      Landlord
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {!selectedPasswordRole && (
+                  <Text style={styles.roleRequiredError}>
+                    Please choose a role before logging in.
+                  </Text>
+                )}
+              </View>
+            )}
+
             <Controller
               control={control}
               name="emailOrPhone"
@@ -466,6 +631,43 @@ const styles = StyleSheet.create({
   inputGroup: {
     marginBottom: 12,
   },
+  roleHint: {
+    fontSize: 13,
+    marginBottom: 10,
+    fontFamily: "Atkinson-Regular",
+  },
+  roleRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  roleOption: {
+    flex: 1,
+    minHeight: 52,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#D8D8D8",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+  },
+  roleOptionActive: {
+    borderColor: "transparent",
+  },
+  roleOptionText: {
+    fontSize: 14,
+    fontFamily: "Atkinson-Bold",
+  },
+  roleOptionTextActive: {
+    color: "#FFFFFF",
+  },
+  roleRequiredError: {
+    color: "#E53935",
+    fontSize: 12,
+    marginTop: 8,
+    fontFamily: "Atkinson-Regular",
+  },
   label: {
     fontSize: 14,
     fontFamily: "Atkinson-Bold",
@@ -566,6 +768,19 @@ const createDynamicStyles = (theme: any) =>
     formContainer: {
       backgroundColor: theme.surface,
       borderColor: theme.border,
+    },
+    roleHint: {
+      color: theme.textSecondary,
+    },
+    roleOption: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+    roleOptionActive: {
+      backgroundColor: theme.primary,
+    },
+    roleOptionTextActive: {
+      color: theme.textOn,
     },
     label: {
       color: theme.text,

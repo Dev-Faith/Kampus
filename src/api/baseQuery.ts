@@ -9,7 +9,7 @@ import {
   getAuthRefreshTokenCache,
   setAuthTokenCache,
 } from "@/services/authTokenCache";
-import StorageService from "@/services/storage.service";
+import { StorageService } from "@/services/storage.service";
 import {
   logout,
   setAccessToken,

@@ -3,7 +3,7 @@ import {
   useUpdateProfileMutation,
 } from "@/api/landlords.api";
 import { useTheme } from "@/contexts/ThemeContext";
-import StorageService from "@/services/storage.service";
+import { StorageService } from "@/services/storage.service";
 import { useAppDispatch } from "@/store/hooks";
 import { logout } from "@/store/slices/authSlice";
 import { MaterialIcons } from "@expo/vector-icons";

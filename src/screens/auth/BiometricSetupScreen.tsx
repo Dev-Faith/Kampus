@@ -7,7 +7,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import BiometricService, {
   BiometricAvailability,
 } from "@/services/biometric.service";
-import StorageService from "@/services/storage.service";
+import { StorageService } from "@/services/storage.service";
 import { useAppSelector } from "@/store/hooks";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -151,6 +151,12 @@ const BiometricSetupScreen: React.FC = () => {
       if (success) {
         // Enable biometric for future logins
         await BiometricService.enableBiometric();
+
+        // Store the current user ID as the biometric user
+        if (user?.id) {
+          await StorageService.setBiometricUserId(user.id);
+          console.log("[BiometricSetup] Stored biometric user ID:", user.id);
+        }
 
         Toast.show({
           type: "success",

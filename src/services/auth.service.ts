@@ -10,7 +10,7 @@ import type {
   Student,
 } from "@/types";
 import { apiClient } from "./api-client";
-import StorageService from "./storage.service";
+import { StorageService } from "./storage.service";
 
 export class AuthService {
   static async login(credentials: LoginRequest): Promise<LoginResponse> {

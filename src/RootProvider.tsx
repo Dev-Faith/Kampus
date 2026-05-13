@@ -3,7 +3,7 @@
  */
 
 import { ThemeProvider } from "@/contexts/ThemeContext";
-import StorageService from "@/services/storage.service";
+import { StorageService } from "@/services/storage.service";
 import {
   setBiometricUnlocked,
   setOnboardingCompleted,

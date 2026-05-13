@@ -4,7 +4,7 @@
 
 import { useSendOTPMutation } from "@/api/auth.api";
 import { useTheme } from "@/contexts/ThemeContext";
-import StorageService from "@/services/storage.service";
+import { StorageService } from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { setUserRole } from "@/store/slices/authSlice";
 import { formatPhoneToInternational, validatePhone } from "@/utils/validators";
@@ -95,7 +95,7 @@ const SignupScreen: React.FC = () => {
 
       await sendOTP({
         phone: formattedPhone,
-        userType: selectedRole.toUpperCase() as "STUDENT" | "LANDLORD",
+        role: selectedRole.toUpperCase() as "STUDENT" | "LANDLORD",
       }).unwrap();
 
       router.push({
