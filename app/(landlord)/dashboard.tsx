@@ -59,8 +59,14 @@ export default function LandlordDashboardScreen() {
     label: string,
     value: number | string,
     color: string,
+    onPress?: () => void,
   ) => (
-    <View style={[styles.statCard, dynamicStyles.card]}>
+    <TouchableOpacity
+      style={[styles.statCard, dynamicStyles.card]}
+      activeOpacity={onPress ? 0.8 : 1}
+      onPress={onPress}
+      disabled={!onPress}
+    >
       <View style={[styles.statIconContainer, { backgroundColor: color }]}>
         <MaterialIcons name={icon as any} size={24} color="#fff" />
       </View>
@@ -70,7 +76,7 @@ export default function LandlordDashboardScreen() {
           {value}
         </Text>
       </View>
-    </View>
+    </TouchableOpacity>
   );
 
   if (isLoading) {
@@ -119,24 +125,40 @@ export default function LandlordDashboardScreen() {
             "Total Properties",
             stats?.totalProperties || 0,
             theme.primary,
+            () => router.push("/(landlord)/properties"),
           )}
           {renderStatCard(
             "check-circle",
             "Available",
             stats?.availableProperties || 0,
             "#4CAF50",
+            () =>
+              router.push({
+                pathname: "/(landlord)/properties",
+                params: { status: "available" },
+              }),
           )}
           {renderStatCard(
             "event-busy",
             "Booked",
             stats?.bookedProperties || 0,
             "#FF9800",
+            () =>
+              router.push({
+                pathname: "/(landlord)/properties",
+                params: { status: "booked" },
+              }),
           )}
           {renderStatCard(
             "pending-actions",
             "Pending",
             pendingConfirmations || 0,
             theme.accent,
+            () =>
+              router.push({
+                pathname: "/(landlord)/bookings",
+                params: { status: "pending" },
+              }),
           )}
         </View>
 
@@ -169,7 +191,12 @@ export default function LandlordDashboardScreen() {
                 borderColor: theme.border,
               },
             ]}
-            onPress={() => router.push("/(landlord)/bookings")}
+            onPress={() =>
+              router.push({
+                pathname: "/(landlord)/bookings",
+                params: { status: "pending" },
+              })
+            }
             activeOpacity={0.8}
           >
             <MaterialIcons name="calendar-today" size={20} color={theme.text} />

@@ -1,10 +1,12 @@
 import {
   useConfirmBookingMutation,
   useGetLandlordBookingsQuery,
+  useGetLandlordBookingsSummaryQuery,
   useRejectBookingMutation,
 } from "@/api/landlords.api";
 import { useTheme } from "@/contexts/ThemeContext";
 import { MaterialIcons } from "@expo/vector-icons";
+import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import {
   ActivityIndicator,
@@ -20,22 +22,72 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 type BookingStatus = "pending" | "confirmed" | "rejected";
 
+const normalizeBookingStatus = (status: string) =>
+  String(status).toLowerCase() as BookingStatus;
+
 export default function BookingsScreen() {
   const { theme } = useTheme();
-  const [activeTab, setActiveTab] = useState<BookingStatus>("pending");
+  const params = useLocalSearchParams<{ status?: string }>();
+  const normalizedParamStatus = String(params.status ?? "").toLowerCase();
+  const initialStatus =
+    normalizedParamStatus === "confirmed" ||
+    normalizedParamStatus === "rejected" ||
+    normalizedParamStatus === "pending"
+      ? (normalizedParamStatus as BookingStatus)
+      : "pending";
+  const [activeTab, setActiveTab] = useState<BookingStatus>(initialStatus);
   const [refreshing, setRefreshing] = useState(false);
+  const [actioningBookingId, setActioningBookingId] = useState<string | null>(
+    null,
+  );
+  const [actioningType, setActioningType] = useState<
+    "confirm" | "reject" | null
+  >(null);
 
-  const {
-    data: bookingsData,
-    isLoading,
-    refetch,
-  } = useGetLandlordBookingsQuery({
-    status: activeTab,
+  const pendingQuery = useGetLandlordBookingsQuery({
+    status: "PENDING",
+    page: 1,
+    pageSize: 20,
   });
+  const confirmedQuery = useGetLandlordBookingsQuery({
+    status: "CONFIRMED",
+    page: 1,
+    pageSize: 20,
+  });
+  const rejectedQuery = useGetLandlordBookingsQuery({
+    status: "REJECTED",
+    page: 1,
+    pageSize: 20,
+  });
+
+  const statusQueries: Record<BookingStatus, any> = {
+    pending: pendingQuery,
+    confirmed: confirmedQuery,
+    rejected: rejectedQuery,
+  };
+
+  const activeQuery = statusQueries[activeTab];
+  const bookingsData = activeQuery.data;
+  const isLoading = activeQuery.isLoading;
+  const refetchActive = activeQuery.refetch;
   const [confirmBooking] = useConfirmBookingMutation();
   const [rejectBooking] = useRejectBookingMutation();
 
   const bookings = bookingsData?.items || [];
+  const isTabLoading = isLoading || refreshing;
+  const pendingLoading = pendingQuery.isLoading;
+  const confirmedLoading = confirmedQuery.isLoading;
+  const rejectedLoading = rejectedQuery.isLoading;
+
+  const { data: bookingsSummary } = useGetLandlordBookingsSummaryQuery();
+  const pendingCount = bookingsSummary?.pending ?? 0;
+  const confirmedCount = bookingsSummary?.confirmed ?? 0;
+  const rejectedCount = bookingsSummary?.rejected ?? 0;
+
+  // Filter bookings by active tab status (client-side fallback)
+  const filteredBookings = bookings.filter(
+    (booking) => normalizeBookingStatus(booking.status) === activeTab,
+  );
 
   const dynamicStyles = {
     container: { backgroundColor: theme.background },
@@ -51,7 +103,11 @@ export default function BookingsScreen() {
 
   const handleRefresh = async () => {
     setRefreshing(true);
-    await refetch();
+    await Promise.all([
+      pendingQuery.refetch(),
+      confirmedQuery.refetch(),
+      rejectedQuery.refetch(),
+    ]);
     setRefreshing(false);
   };
 
@@ -61,14 +117,24 @@ export default function BookingsScreen() {
       {
         text: "Confirm",
         onPress: async () => {
+          setActioningBookingId(bookingId);
+          setActioningType("confirm");
           try {
             await confirmBooking({
               bookingId,
               action: "confirm",
             }).unwrap();
+            await Promise.all([
+              pendingQuery.refetch(),
+              confirmedQuery.refetch(),
+              rejectedQuery.refetch(),
+            ]);
             Alert.alert("Success", "Booking confirmed");
           } catch (error) {
             Alert.alert("Error", "Failed to confirm booking");
+          } finally {
+            setActioningBookingId(null);
+            setActioningType(null);
           }
         },
         style: "default",
@@ -82,14 +148,24 @@ export default function BookingsScreen() {
       {
         text: "Reject",
         onPress: async () => {
+          setActioningBookingId(bookingId);
+          setActioningType("reject");
           try {
             await rejectBooking({
               bookingId,
               action: "reject",
             }).unwrap();
+            await Promise.all([
+              pendingQuery.refetch(),
+              confirmedQuery.refetch(),
+              rejectedQuery.refetch(),
+            ]);
             Alert.alert("Success", "Booking rejected");
           } catch (error) {
             Alert.alert("Error", "Failed to reject booking");
+          } finally {
+            setActioningBookingId(null);
+            setActioningType(null);
           }
         },
         style: "destructive",
@@ -98,7 +174,7 @@ export default function BookingsScreen() {
   };
 
   const getStatusColor = (status: string) => {
-    switch (status) {
+    switch (normalizeBookingStatus(status)) {
       case "pending":
         return "#FF9800";
       case "confirmed":
@@ -112,171 +188,220 @@ export default function BookingsScreen() {
 
   const renderBookingCard = ({ item: booking }: any) => (
     <View style={[styles.bookingCard, dynamicStyles.card]}>
-      {/* Status Badge */}
-      <View
-        style={[
-          styles.statusBadge,
-          { backgroundColor: getStatusColor(booking.status) },
-        ]}
-      >
-        <Text style={styles.statusText}>
-          {booking.status.charAt(0).toUpperCase() + booking.status.slice(1)}
-        </Text>
-      </View>
+      {(() => {
+        const bookingStatus = normalizeBookingStatus(booking.status);
+        const tenantName = booking.tenantName ?? "Unknown tenant";
+        const tenantEmail = booking.tenantEmail ?? "No email provided";
+        const tenantPhone = booking.tenantPhone ?? "No phone provided";
+        const specialRequests = booking.specialRequests ?? null;
+        const estimatedRent = booking.estimatedRent ?? 0;
+        const serviceFee = booking.serviceFee ?? 0;
+        const totalPrice = booking.totalPrice ?? 0;
 
-      {/* Tenant Info */}
-      <View style={styles.section}>
-        <Text style={[styles.sectionTitle, dynamicStyles.headerText]}>
-          Tenant Information
-        </Text>
-        <View style={styles.tenantInfo}>
-          <View style={styles.tenantAvatarContainer}>
-            <Text style={styles.tenantAvatarText}>
-              {booking.tenantName
-                .split(" ")
-                .map((n: string) => n[0])
-                .join("")}
-            </Text>
-          </View>
-          <View style={styles.tenantDetails}>
-            <Text style={[styles.tenantName, dynamicStyles.headerText]}>
-              {booking.tenantName}
-            </Text>
-            <View style={styles.contactRow}>
-              <MaterialIcons
-                name="email"
-                size={14}
-                color={theme.textSecondary}
-              />
-              <Text style={[styles.contactText, dynamicStyles.subtitleText]}>
-                {booking.tenantEmail}
+        return (
+          <>
+            {/* Status Badge */}
+            <View
+              style={[
+                styles.statusBadge,
+                { backgroundColor: getStatusColor(bookingStatus) },
+              ]}
+            >
+              <Text style={styles.statusText}>
+                {bookingStatus.charAt(0).toUpperCase() + bookingStatus.slice(1)}
               </Text>
             </View>
-            <View style={styles.contactRow}>
-              <MaterialIcons
-                name="phone"
-                size={14}
-                color={theme.textSecondary}
-              />
-              <Text style={[styles.contactText, dynamicStyles.subtitleText]}>
-                {booking.tenantPhone}
+
+            {/* Tenant Info */}
+            <View style={styles.section}>
+              <Text style={[styles.sectionTitle, dynamicStyles.headerText]}>
+                Tenant Information
               </Text>
+              <View style={styles.tenantInfo}>
+                <View style={styles.tenantAvatarContainer}>
+                  <Text style={styles.tenantAvatarText}>
+                    {tenantName
+                      .split(" ")
+                      .map((n: string) => n[0])
+                      .join("")}
+                  </Text>
+                </View>
+                <View style={styles.tenantDetails}>
+                  <Text style={[styles.tenantName, dynamicStyles.headerText]}>
+                    {tenantName}
+                  </Text>
+                  <View style={styles.contactRow}>
+                    <MaterialIcons
+                      name="email"
+                      size={14}
+                      color={theme.textSecondary}
+                    />
+                    <Text
+                      style={[styles.contactText, dynamicStyles.subtitleText]}
+                    >
+                      {tenantEmail}
+                    </Text>
+                  </View>
+                  <View style={styles.contactRow}>
+                    <MaterialIcons
+                      name="phone"
+                      size={14}
+                      color={theme.textSecondary}
+                    />
+                    <Text
+                      style={[styles.contactText, dynamicStyles.subtitleText]}
+                    >
+                      {tenantPhone}
+                    </Text>
+                  </View>
+                </View>
+              </View>
             </View>
-          </View>
-        </View>
-      </View>
 
-      {/* Booking Details */}
-      <View style={styles.section}>
-        <Text style={[styles.sectionTitle, dynamicStyles.headerText]}>
-          Booking Details
-        </Text>
-        <View style={styles.detailsGrid}>
-          <View style={styles.detailItem}>
-            <Text style={[styles.detailLabel, dynamicStyles.subtitleText]}>
-              Move-in Date
-            </Text>
-            <Text style={[styles.detailValue, dynamicStyles.headerText]}>
-              {new Date(booking.moveInDate).toLocaleDateString()}
-            </Text>
-          </View>
-          <View style={styles.detailItem}>
-            <Text style={[styles.detailLabel, dynamicStyles.subtitleText]}>
-              Duration
-            </Text>
-            <Text style={[styles.detailValue, dynamicStyles.headerText]}>
-              12 months
-            </Text>
-          </View>
-        </View>
+            {/* Booking Details */}
+            <View style={styles.section}>
+              <Text style={[styles.sectionTitle, dynamicStyles.headerText]}>
+                Booking Details
+              </Text>
+              <View style={styles.detailsGrid}>
+                <View style={styles.detailItem}>
+                  <Text
+                    style={[styles.detailLabel, dynamicStyles.subtitleText]}
+                  >
+                    Move-in Date
+                  </Text>
+                  <Text style={[styles.detailValue, dynamicStyles.headerText]}>
+                    {new Date(booking.moveInDate).toLocaleDateString()}
+                  </Text>
+                </View>
+                <View style={styles.detailItem}>
+                  <Text
+                    style={[styles.detailLabel, dynamicStyles.subtitleText]}
+                  >
+                    Duration
+                  </Text>
+                  <Text style={[styles.detailValue, dynamicStyles.headerText]}>
+                    12 months
+                  </Text>
+                </View>
+              </View>
 
-        {booking.specialRequests && (
-          <View style={styles.requestsContainer}>
-            <Text style={[styles.requestsLabel, dynamicStyles.subtitleText]}>
-              Special Requests
-            </Text>
-            <Text style={[styles.requestsText, dynamicStyles.headerText]}>
-              {booking.specialRequests}
-            </Text>
-          </View>
-        )}
-      </View>
+              {specialRequests && (
+                <View style={styles.requestsContainer}>
+                  <Text
+                    style={[styles.requestsLabel, dynamicStyles.subtitleText]}
+                  >
+                    Special Requests
+                  </Text>
+                  <Text style={[styles.requestsText, dynamicStyles.headerText]}>
+                    {specialRequests}
+                  </Text>
+                </View>
+              )}
+            </View>
 
-      {/* Pricing */}
-      <View style={[styles.pricingSection, dynamicStyles.card]}>
-        <View style={styles.priceRow}>
-          <Text style={[styles.priceLabel, dynamicStyles.subtitleText]}>
-            Rent
-          </Text>
-          <Text style={[styles.priceValue, dynamicStyles.headerText]}>
-            ₦{booking.estimatedRent.toLocaleString()}
-          </Text>
-        </View>
-        <View style={styles.divider} />
-        <View style={styles.priceRow}>
-          <Text style={[styles.priceLabel, dynamicStyles.subtitleText]}>
-            Service Fee
-          </Text>
-          <Text style={[styles.priceValue, dynamicStyles.headerText]}>
-            ₦{booking.serviceFee.toLocaleString()}
-          </Text>
-        </View>
-        <View style={styles.divider} />
-        <View style={styles.priceRow}>
-          <Text style={[styles.priceLabel, dynamicStyles.headerText]}>
-            Total
-          </Text>
-          <Text style={[styles.totalPrice, { color: theme.accent }]}>
-            ₦{booking.totalPrice.toLocaleString()}
-          </Text>
-        </View>
-      </View>
+            {/* Pricing */}
+            <View style={[styles.pricingSection, dynamicStyles.card]}>
+              <View style={styles.priceRow}>
+                <Text style={[styles.priceLabel, dynamicStyles.subtitleText]}>
+                  Rent
+                </Text>
+                <Text style={[styles.priceValue, dynamicStyles.headerText]}>
+                  ₦{estimatedRent.toLocaleString()}
+                </Text>
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.priceRow}>
+                <Text style={[styles.priceLabel, dynamicStyles.subtitleText]}>
+                  Service Fee
+                </Text>
+                <Text style={[styles.priceValue, dynamicStyles.headerText]}>
+                  ₦{serviceFee.toLocaleString()}
+                </Text>
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.priceRow}>
+                <Text style={[styles.priceLabel, dynamicStyles.headerText]}>
+                  Total
+                </Text>
+                <Text style={[styles.totalPrice, { color: theme.accent }]}>
+                  ₦{totalPrice.toLocaleString()}
+                </Text>
+              </View>
+            </View>
 
-      {/* Action Buttons */}
-      {booking.status === "pending" && (
-        <View style={styles.actionButtons}>
-          <TouchableOpacity
-            style={[styles.rejectButton]}
-            onPress={() => handleRejectBooking(booking.id)}
-            activeOpacity={0.8}
-          >
-            <MaterialIcons name="close" size={18} color="#F44336" />
-            <Text style={styles.rejectButtonText}>Reject</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.confirmButton, dynamicStyles.button]}
-            onPress={() => handleConfirmBooking(booking.id)}
-            activeOpacity={0.8}
-          >
-            <MaterialIcons
-              name="check"
-              size={18}
-              color={dynamicStyles.buttonText.color}
-            />
-            <Text style={[styles.confirmButtonText, dynamicStyles.buttonText]}>
-              Confirm
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
+            {/* Action Buttons */}
+            {bookingStatus === "pending" && (
+              <View style={styles.actionButtons}>
+                <TouchableOpacity
+                  style={[styles.rejectButton]}
+                  onPress={() => handleRejectBooking(booking.id)}
+                  disabled={actioningBookingId === booking.id}
+                  activeOpacity={0.8}
+                >
+                  {actioningBookingId === booking.id &&
+                  actioningType === "reject" ? (
+                    <ActivityIndicator size="small" color="#F44336" />
+                  ) : (
+                    <>
+                      <MaterialIcons name="close" size={18} color="#F44336" />
+                      <Text style={styles.rejectButtonText}>Reject</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.confirmButton, dynamicStyles.button]}
+                  onPress={() => handleConfirmBooking(booking.id)}
+                  disabled={actioningBookingId === booking.id}
+                  activeOpacity={0.8}
+                >
+                  {actioningBookingId === booking.id &&
+                  actioningType === "confirm" ? (
+                    <ActivityIndicator
+                      size="small"
+                      color={dynamicStyles.buttonText.color}
+                    />
+                  ) : (
+                    <>
+                      <MaterialIcons
+                        name="check"
+                        size={18}
+                        color={dynamicStyles.buttonText.color}
+                      />
+                      <Text
+                        style={[
+                          styles.confirmButtonText,
+                          dynamicStyles.buttonText,
+                        ]}
+                      >
+                        Confirm
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              </View>
+            )}
 
-      {booking.status === "confirmed" && (
-        <View style={styles.confirmedBadgeContainer}>
-          <MaterialIcons name="check-circle" size={20} color="#4CAF50" />
-          <Text style={{ color: "#4CAF50", fontFamily: "Atkinson-Bold" }}>
-            Booking Confirmed
-          </Text>
-        </View>
-      )}
+            {bookingStatus === "confirmed" && (
+              <View style={styles.confirmedBadgeContainer}>
+                <MaterialIcons name="check-circle" size={20} color="#4CAF50" />
+                <Text style={{ color: "#4CAF50", fontFamily: "Atkinson-Bold" }}>
+                  Booking Confirmed
+                </Text>
+              </View>
+            )}
 
-      {booking.status === "rejected" && (
-        <View style={styles.rejectedBadgeContainer}>
-          <MaterialIcons name="cancel" size={20} color="#F44336" />
-          <Text style={{ color: "#F44336", fontFamily: "Atkinson-Bold" }}>
-            Booking Rejected
-          </Text>
-        </View>
-      )}
+            {bookingStatus === "rejected" && (
+              <View style={styles.rejectedBadgeContainer}>
+                <MaterialIcons name="cancel" size={20} color="#F44336" />
+                <Text style={{ color: "#F44336", fontFamily: "Atkinson-Bold" }}>
+                  Booking Rejected
+                </Text>
+              </View>
+            )}
+          </>
+        );
+      })()}
     </View>
   );
 
@@ -317,6 +442,14 @@ export default function BookingsScreen() {
 
       {/* Tabs */}
       <View style={styles.tabsContainer}>
+        {isTabLoading && (
+          <View style={styles.tabsLoadingContainer}>
+            <ActivityIndicator size="small" color={theme.primary} />
+            <Text style={[styles.tabsLoadingText, dynamicStyles.subtitleText]}>
+              Loading {activeTab} bookings
+            </Text>
+          </View>
+        )}
         {(["pending", "confirmed", "rejected"] as BookingStatus[]).map(
           (tab) => (
             <TouchableOpacity
@@ -331,28 +464,59 @@ export default function BookingsScreen() {
               onPress={() => setActiveTab(tab)}
               activeOpacity={0.7}
             >
-              <Text
-                style={[
-                  styles.tabLabel,
-                  {
-                    color:
-                      activeTab === tab ? theme.primary : theme.textSecondary,
-                  },
-                ]}
-              >
-                {tab.charAt(0).toUpperCase() + tab.slice(1)}
-              </Text>
+              <View style={styles.tabLabelRow}>
+                <Text
+                  style={[
+                    styles.tabLabel,
+                    {
+                      color:
+                        activeTab === tab ? theme.primary : theme.textSecondary,
+                    },
+                  ]}
+                >
+                  {tab.charAt(0).toUpperCase() + tab.slice(1)}
+                </Text>
+                <View style={styles.tabCountBadge}>
+                  <Text style={styles.tabCountText}>
+                    {tab === "pending"
+                      ? pendingCount
+                      : tab === "confirmed"
+                        ? confirmedCount
+                        : rejectedCount}
+                  </Text>
+                </View>
+                {/* per-tab loader */}
+                {(tab === "pending" && pendingLoading) ||
+                (tab === "confirmed" && confirmedLoading) ||
+                (tab === "rejected" && rejectedLoading) ? (
+                  <ActivityIndicator
+                    size="small"
+                    color={theme.primary}
+                    style={styles.tabLoader}
+                  />
+                ) : activeTab === tab && isTabLoading ? (
+                  <ActivityIndicator
+                    size="small"
+                    color={theme.primary}
+                    style={styles.tabLoader}
+                  />
+                ) : null}
+              </View>
             </TouchableOpacity>
           ),
         )}
       </View>
 
       {/* Bookings List */}
-      {bookings.length === 0 ? (
+      {isTabLoading && filteredBookings.length === 0 ? (
+        <View style={styles.centerContainer}>
+          <ActivityIndicator size="large" color={theme.primary} />
+        </View>
+      ) : filteredBookings.length === 0 ? (
         renderEmptyState()
       ) : (
         <FlatList
-          data={bookings}
+          data={filteredBookings}
           renderItem={renderBookingCard}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
@@ -394,6 +558,20 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#E0E0E0",
   },
+  tabsLoadingContainer: {
+    position: "absolute",
+    right: 12,
+    top: 0,
+    bottom: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    zIndex: 1,
+  },
+  tabsLoadingText: {
+    fontSize: 11,
+    fontFamily: "Atkinson-Bold",
+  },
   tab: {
     flex: 1,
     paddingVertical: 12,
@@ -402,6 +580,28 @@ const styles = StyleSheet.create({
   },
   tabLabel: {
     fontSize: 14,
+    fontFamily: "Atkinson-Bold",
+  },
+  tabLabelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tabLoader: {
+    marginLeft: 6,
+  },
+  tabCountBadge: {
+    minWidth: 26,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: "#E0E0E0",
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: 6,
+    paddingHorizontal: 6,
+  },
+  tabCountText: {
+    fontSize: 12,
     fontFamily: "Atkinson-Bold",
   },
   listContent: {
@@ -508,7 +708,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   pricingSection: {
-    marginHorizontal: 16,
+    marginTop: 16,
     marginBottom: 16,
     padding: 12,
     borderRadius: 8,

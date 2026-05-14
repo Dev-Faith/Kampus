@@ -2,6 +2,8 @@ import {
   BookingConfirmationRequest,
   ConfirmBookingRequest,
   CreatePropertyRequest,
+  LandlordBookingSummaryResponse,
+  LandlordBookingsResponse,
   LandlordProperty,
   LandlordStats,
   LandlordUser,
@@ -115,19 +117,27 @@ export const landlordApi = createApi({
      * Booking Confirmation Endpoints
      */
     getLandlordBookings: builder.query<
+      LandlordBookingsResponse,
       {
-        items: BookingConfirmationRequest[];
-        total: number;
-        pendingCount: number;
-      },
-      {
-        status?: "pending" | "confirmed" | "rejected";
+        status?: "PENDING" | "CONFIRMED" | "REJECTED";
         page?: number;
         pageSize?: number;
       }
     >({
-      query: ({ status = "pending", page = 1, pageSize = 20 }) =>
+      query: ({ status = "PENDING", page = 1, pageSize = 20 }) =>
         `/landlords/bookings?status=${status}&page=${page}&pageSize=${pageSize}`,
+      transformResponse: (response: any) =>
+        response.data?.data ?? response.data,
+      providesTags: ["Bookings"],
+    }),
+
+    getLandlordBookingsSummary: builder.query<
+      LandlordBookingSummaryResponse,
+      void
+    >({
+      query: () => "/landlords/bookings/summary",
+      transformResponse: (response: any) =>
+        response.data?.data ?? response.data,
       providesTags: ["Bookings"],
     }),
 
@@ -180,6 +190,7 @@ export const {
   useDeletePropertyMutation,
   // Bookings hooks
   useGetLandlordBookingsQuery,
+  useGetLandlordBookingsSummaryQuery,
   useConfirmBookingMutation,
   useRejectBookingMutation,
   // Stats hooks

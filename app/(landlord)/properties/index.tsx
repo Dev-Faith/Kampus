@@ -6,7 +6,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import { Image } from "expo-image";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
@@ -23,7 +23,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function PropertiesScreen() {
   const { theme } = useTheme();
   const router = useRouter();
+  const params = useLocalSearchParams<{ status?: string }>();
   const [refreshing, setRefreshing] = useState(false);
+
+  const statusFilter =
+    params.status === "available" ||
+    params.status === "booked" ||
+    params.status === "maintenance"
+      ? params.status
+      : undefined;
 
   const {
     data: propertiesData,
@@ -33,10 +41,35 @@ export default function PropertiesScreen() {
   } = useGetMyPropertiesQuery({
     page: 1,
     pageSize: 20,
+    status: statusFilter,
   });
   const [deleteProperty] = useDeletePropertyMutation();
 
   const properties = propertiesData?.items || [];
+  const normalizeStatus = (
+    value: any,
+  ): "available" | "booked" | "maintenance" | "unknown" => {
+    const raw = String(value ?? "")
+      .trim()
+      .toLowerCase();
+    if (raw === "available") return "available";
+    if (raw === "booked" || raw === "occupied") return "booked";
+    if (raw === "maintenance") return "maintenance";
+    return "unknown";
+  };
+
+  const filteredProperties = statusFilter
+    ? properties.filter(
+        (property: any) => normalizeStatus(property?.status) === statusFilter,
+      )
+    : properties;
+
+  const listHeaderTitle = statusFilter
+    ? `${statusFilter.charAt(0).toUpperCase() + statusFilter.slice(1)} Properties`
+    : "My Properties";
+  const listHeaderSubtitle = statusFilter
+    ? `Showing only ${statusFilter} properties from your dashboard selection`
+    : "Browse and manage all of your properties";
 
   const dynamicStyles = {
     container: { backgroundColor: theme.background },
@@ -85,7 +118,7 @@ export default function PropertiesScreen() {
   };
 
   const getStatusColor = (status: string) => {
-    switch (status) {
+    switch (normalizeStatus(status)) {
       case "available":
         return "#4CAF50";
       case "booked":
@@ -141,7 +174,8 @@ export default function PropertiesScreen() {
           ]}
         >
           <Text style={styles.statusText}>
-            {property.status.charAt(0).toUpperCase() + property.status.slice(1)}
+            {normalizeStatus(property.status).charAt(0).toUpperCase() +
+              normalizeStatus(property.status).slice(1)}
           </Text>
         </View>
 
@@ -221,10 +255,14 @@ export default function PropertiesScreen() {
     <View style={styles.emptyContainer}>
       <MaterialIcons name="apartment" size={64} color={theme.textSecondary} />
       <Text style={[styles.emptyTitle, dynamicStyles.headerText]}>
-        No Properties Yet
+        {statusFilter
+          ? `No ${statusFilter.charAt(0).toUpperCase() + statusFilter.slice(1)} Properties`
+          : "No Properties Yet"}
       </Text>
       <Text style={[styles.emptySubtitle, dynamicStyles.subtitleText]}>
-        Create your first property to get started
+        {statusFilter
+          ? `No ${statusFilter} properties matched this filter.`
+          : "Create your first property to get started"}
       </Text>
       <TouchableOpacity
         style={[styles.createButton, dynamicStyles.button]}
@@ -257,9 +295,14 @@ export default function PropertiesScreen() {
     <SafeAreaView style={[styles.container, dynamicStyles.container]}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={[styles.headerTitle, dynamicStyles.headerText]}>
-          My Properties
-        </Text>
+        <View>
+          <Text style={[styles.headerTitle, dynamicStyles.headerText]}>
+            {listHeaderTitle}
+          </Text>
+          <Text style={[styles.headerSubtitle, dynamicStyles.subtitleText]}>
+            {listHeaderSubtitle}
+          </Text>
+        </View>
         <TouchableOpacity
           style={[styles.createPropertyBtn, dynamicStyles.button]}
           onPress={() => router.push("properties/create" as any)}
@@ -282,11 +325,11 @@ export default function PropertiesScreen() {
         </View>
       ) : null}
 
-      {properties.length === 0 ? (
+      {filteredProperties.length === 0 ? (
         renderEmptyState()
       ) : (
         <FlatList
-          data={properties}
+          data={filteredProperties}
           renderItem={renderPropertyCard}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
@@ -325,6 +368,12 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 20,
     fontFamily: "Atkinson-Bold",
+  },
+  headerSubtitle: {
+    fontSize: 12,
+    fontFamily: "Atkinson-Regular",
+    marginTop: 4,
+    maxWidth: 260,
   },
   createPropertyBtn: {
     width: 44,

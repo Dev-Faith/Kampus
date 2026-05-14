@@ -23,7 +23,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function LandlordProfileScreen() {
-  const { theme } = useTheme();
+  const { theme, isDark, setTheme } = useTheme();
   const router = useRouter();
   const dispatch = useAppDispatch();
 
@@ -614,6 +614,60 @@ export default function LandlordProfileScreen() {
               color={theme.textSecondary}
             />
           </TouchableOpacity>
+
+          <View
+            style={[
+              styles.settingItem,
+              dynamicStyles.card,
+              {
+                opacity: 0.6,
+                justifyContent: "space-between",
+              },
+            ]}
+          >
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                flex: 1,
+              }}
+            >
+              <MaterialIcons name="dark-mode" size={20} color={theme.primary} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.settingLabel, dynamicStyles.headerText]}>
+                  Dark Mode
+                </Text>
+                <Text
+                  style={[
+                    styles.settingItemSubtext,
+                    dynamicStyles.subtitleText,
+                    { fontSize: 12, marginTop: 4 },
+                  ]}
+                >
+                  Coming soon
+                </Text>
+              </View>
+            </View>
+            <View
+              style={{
+                backgroundColor: theme.primary + "20",
+                paddingVertical: 4,
+                paddingHorizontal: 10,
+                borderRadius: 12,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontFamily: "Atkinson-Bold",
+                  color: theme.primary,
+                }}
+              >
+                Soon
+              </Text>
+            </View>
+          </View>
         </View>
 
         {/* Logout Button */}

@@ -38,14 +38,16 @@ interface RootProviderProps {
 
 export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
   const systemColorScheme = useColorScheme();
-  const [isDarkTheme, setIsDarkTheme] = useState(systemColorScheme === "dark");
+  // Feature flag: Set EXPO_PUBLIC_ENABLE_DARK_MODE=true in .env to enable dark mode for development
+  const DARK_MODE_ENABLED = process.env.EXPO_PUBLIC_ENABLE_DARK_MODE === "true";
+  const [isDarkTheme, setIsDarkTheme] = useState(false);
   const [hasStoredTheme, setHasStoredTheme] = useState(false);
 
   useEffect(() => {
-    if (!hasStoredTheme) {
+    if (!hasStoredTheme && DARK_MODE_ENABLED) {
       setIsDarkTheme(systemColorScheme === "dark");
     }
-  }, [hasStoredTheme, systemColorScheme]);
+  }, [hasStoredTheme, systemColorScheme, DARK_MODE_ENABLED]);
 
   useEffect(() => {
     // Delay session restoration to allow AsyncStorage native module to initialize
@@ -56,16 +58,24 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
 
         // Restore theme preference
         const storedTheme = await StorageService.getItem("theme_preference");
-        if (storedTheme === "dark" || storedTheme === "light") {
-          const isDark = storedTheme === "dark";
-          setHasStoredTheme(true);
-          setIsDarkTheme(isDark);
-          store.dispatch(setDarkTheme(isDark));
+        if (DARK_MODE_ENABLED) {
+          // Only restore if dark mode is enabled
+          if (storedTheme === "dark" || storedTheme === "light") {
+            const isDark = storedTheme === "dark";
+            setHasStoredTheme(true);
+            setIsDarkTheme(isDark);
+            store.dispatch(setDarkTheme(isDark));
+          } else {
+            setHasStoredTheme(false);
+            const isDark = systemColorScheme === "dark";
+            setIsDarkTheme(isDark);
+            store.dispatch(setDarkTheme(isDark));
+          }
         } else {
-          setHasStoredTheme(false);
-          const isDark = systemColorScheme === "dark";
-          setIsDarkTheme(isDark);
-          store.dispatch(setDarkTheme(isDark));
+          // Dark mode disabled - always use light mode
+          setHasStoredTheme(true);
+          setIsDarkTheme(false);
+          store.dispatch(setDarkTheme(false));
         }
 
         const tokens = await StorageService.getTokens();
@@ -107,15 +117,16 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
   }, [systemColorScheme]);
 
   const handleToggleTheme = () => {
-    setIsDarkTheme((prev) => !prev);
-    store.dispatch(setDarkTheme(!isDarkTheme));
-    StorageService.setItem("theme_preference", isDarkTheme ? "light" : "dark");
+    if (!DARK_MODE_ENABLED) return; // Disabled for beta
+    const newTheme = !isDarkTheme;
+    setIsDarkTheme(newTheme);
+    store.dispatch(setDarkTheme(newTheme));
   };
 
   const handleSetTheme = (isDark: boolean) => {
+    if (!DARK_MODE_ENABLED) return; // Disabled for beta
     setIsDarkTheme(isDark);
     store.dispatch(setDarkTheme(isDark));
-    StorageService.setItem("theme_preference", isDark ? "dark" : "light");
   };
 
   return (

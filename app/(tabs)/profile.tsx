@@ -15,7 +15,6 @@ import {
   Alert,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TouchableOpacity,
   View,
@@ -397,31 +396,63 @@ export default function Profile() {
 
                 <View style={[styles.divider, dynamicStyles.divider]} />
 
-                {/* Dark Theme Toggle */}
-                <View style={[styles.sectionItem, dynamicStyles.sectionItem]}>
+                {/* Dark Mode Coming Soon */}
+                <View
+                  style={[
+                    styles.sectionItem,
+                    dynamicStyles.sectionItem,
+                    { opacity: 0.6 },
+                  ]}
+                >
                   <View style={styles.sectionItemContent}>
-                    <Text
-                      style={[
-                        styles.sectionItemText,
-                        dynamicStyles.sectionItemText,
-                      ]}
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 8,
+                        marginBottom: 4,
+                      }}
                     >
-                      Dark Theme
-                    </Text>
+                      <Text
+                        style={[
+                          styles.sectionItemText,
+                          dynamicStyles.sectionItemText,
+                        ]}
+                      >
+                        Dark Mode
+                      </Text>
+                      <View
+                        style={{
+                          backgroundColor: theme.accent + "20",
+                          paddingVertical: 2,
+                          paddingHorizontal: 8,
+                          borderRadius: 8,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 10,
+                            fontFamily: "Atkinson-Bold",
+                            color: theme.accent,
+                          }}
+                        >
+                          Soon
+                        </Text>
+                      </View>
+                    </View>
                     <Text
                       style={[
                         styles.sectionItemSubtext,
                         dynamicStyles.sectionItemSubtext,
                       ]}
                     >
-                      {isDark ? "Enabled" : "Disabled"}
+                      Full dark mode support launching later
                     </Text>
                   </View>
-                  <Switch
-                    value={isDark}
-                    onValueChange={toggleTheme}
-                    trackColor={{ false: "#ccc", true: theme.accent }}
-                    thumbColor={isDark ? theme.accent : "#f4f3f4"}
+                  <MaterialIcons
+                    name="lock"
+                    size={20}
+                    color={theme.textTertiary}
                   />
                 </View>
 

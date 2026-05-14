@@ -94,6 +94,32 @@ export interface LandlordStats {
   reviewCount: number;
 }
 
+export type LandlordBookingStatus =
+  | "PENDING"
+  | "CONFIRMED"
+  | "ACTIVE"
+  | "COMPLETED"
+  | "CANCELLED"
+  | "REJECTED";
+
+export interface LandlordBookingsPagination {
+  page: number;
+  pageSize: number;
+  total: number;
+  pendingCount: number;
+}
+
+export interface LandlordBookingsResponse {
+  items: BookingConfirmationRequest[];
+  pagination: LandlordBookingsPagination;
+}
+
+export interface LandlordBookingSummaryResponse {
+  pending: number;
+  confirmed: number;
+  rejected: number;
+}
+
 /**
  * Booking Confirmation Request (from tenant)
  */
@@ -101,15 +127,15 @@ export interface BookingConfirmationRequest {
   id: string;
   lodgeId: string;
   tenantId: string;
-  tenantName: string;
-  tenantEmail: string;
-  tenantPhone: string;
+  tenantName: string | null;
+  tenantEmail: string | null;
+  tenantPhone: string | null;
   moveInDate: string;
-  specialRequests?: string;
-  estimatedRent: number;
-  serviceFee: number;
-  totalPrice: number;
-  status: "pending" | "confirmed" | "rejected";
+  specialRequests: string | null;
+  estimatedRent: number | null;
+  serviceFee: number | null;
+  totalPrice: number | null;
+  status: LandlordBookingStatus;
   createdAt: string;
 }
 
