@@ -1,15 +1,27 @@
 import { useGetBookingsQuery } from "@/api/bookings.api";
 import { useTheme } from "@/contexts/ThemeContext";
+import { useAppSelector } from "@/store/hooks";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import { StyleSheet } from "react-native";
+import { skipToken } from "@reduxjs/toolkit/query";
 
 export default function TabsLayout() {
   const { theme } = useTheme();
-  const { data: bookingsData } = useGetBookingsQuery({
-    page: 1,
-    pageSize: 1,
-  });
+  const isSessionRestored = useAppSelector(
+    (state) => state.auth.isSessionRestored,
+  );
+  const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
+  const biometricUnlocked = useAppSelector(
+    (state) => state.auth.biometricUnlocked,
+  );
+  const accessToken = useAppSelector((state) => state.auth.accessToken);
+  const shouldFetchBookBadge =
+    isSessionRestored && isAuthenticated && biometricUnlocked && !!accessToken;
+
+  const { data: bookingsData } = useGetBookingsQuery(
+    shouldFetchBookBadge ? { page: 1, pageSize: 1 } : skipToken,
+  );
   const bookingsCount =
     bookingsData?.data?.pagination?.total ??
     bookingsData?.data?.items?.length ??

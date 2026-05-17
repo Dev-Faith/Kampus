@@ -114,6 +114,7 @@ export interface AuthState {
   userRole: "student" | "landlord" | null;
   profileCompleted: boolean;
   biometricUnlocked: boolean;
+  isSessionRestored: boolean;
   isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;

@@ -41,6 +41,7 @@ const initialState: AuthState = {
   userRole: null,
   profileCompleted: false,
   biometricUnlocked: true,
+  isSessionRestored: false,
   isAuthenticated: false,
   isLoading: false,
   error: null,
@@ -88,6 +89,7 @@ export const authSlice = createSlice({
           action.payload.userRole ?? state.userRole,
         );
       state.biometricUnlocked = true;
+      state.isSessionRestored = true;
       // Set loginMethod if provided
       if (action.payload.loginMethod) {
         state.loginMethod = action.payload.loginMethod;
@@ -132,6 +134,7 @@ export const authSlice = createSlice({
       state.loginMethod = null;
       state.profileCompleted = false;
       state.biometricUnlocked = true;
+      state.isSessionRestored = true;
     },
     restoreSession: (
       state,
@@ -165,12 +168,16 @@ export const authSlice = createSlice({
           action.payload.userRole ?? state.userRole,
         );
       state.biometricUnlocked = true;
+      state.isSessionRestored = true;
       if (action.payload.onboardingCompleted !== undefined) {
         state.onboardingCompleted = action.payload.onboardingCompleted;
       }
       if (action.payload.loginMethod !== undefined) {
         state.loginMethod = action.payload.loginMethod;
       }
+    },
+    setSessionRestored: (state, action: PayloadAction<boolean>) => {
+      state.isSessionRestored = action.payload;
     },
     clearError: (state) => {
       state.error = null;
@@ -190,6 +197,7 @@ export const {
   setProfileCompleted,
   setBiometricUnlocked,
   setOnboardingCompleted,
+  setSessionRestored,
   logout,
   restoreSession,
   clearError,

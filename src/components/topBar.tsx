@@ -5,16 +5,23 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import React, { useMemo } from "react";
+import { skipToken } from "@reduxjs/toolkit/query";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 const TopBar = () => {
   const { user } = useAppSelector((state: any) => state.auth);
+  const isSessionRestored = useAppSelector(
+    (state) => state.auth.isSessionRestored,
+  );
+  const accessToken = useAppSelector((state) => state.auth.accessToken);
   const { theme } = useTheme();
   const firstName = user?.fullName ? user.fullName.split(" ")[0] : "Guest";
   const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
 
   // Fetch notifications from API
-  const { data: notificationsData } = useGetNotificationsQuery();
+  const { data: notificationsData } = useGetNotificationsQuery(
+    isSessionRestored && !!accessToken ? undefined : skipToken,
+  );
   const notificationCount = notificationsData?.unreadCount ?? 0;
 
   const router = useRouter();

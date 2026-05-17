@@ -8,6 +8,7 @@ import {
   setBiometricUnlocked,
   setOnboardingCompleted,
   setProfileCompleted,
+  setSessionRestored,
   setUserRole,
 } from "@/store/slices/authSlice";
 import { setDarkTheme } from "@/store/slices/uiSlice";
@@ -110,6 +111,8 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
         // AsyncStorage errors are expected on first app launch
         // The session will remain null and user will see auth screens
         console.debug("Session restoration info:", error);
+      } finally {
+        store.dispatch(setSessionRestored(true));
       }
     };
 
