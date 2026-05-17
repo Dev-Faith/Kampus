@@ -2,9 +2,9 @@ import { useGetBookingsQuery } from "@/api/bookings.api";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAppSelector } from "@/store/hooks";
 import { MaterialIcons } from "@expo/vector-icons";
+import { skipToken } from "@reduxjs/toolkit/query";
 import { Tabs } from "expo-router";
 import { StyleSheet } from "react-native";
-import { skipToken } from "@reduxjs/toolkit/query";
 
 export default function TabsLayout() {
   const { theme } = useTheme();

@@ -2,10 +2,10 @@ import { useGetNotificationsQuery } from "@/api/notifications.api";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAppSelector } from "@/store/hooks";
 import { MaterialIcons } from "@expo/vector-icons";
+import { skipToken } from "@reduxjs/toolkit/query";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import React, { useMemo } from "react";
-import { skipToken } from "@reduxjs/toolkit/query";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 const TopBar = () => {
