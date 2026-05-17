@@ -21,7 +21,9 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const segments = useSegments();
-  const { isAuthenticated, isLoading } = useAppSelector((state) => state.auth);
+  const { isAuthenticated, isLoading, userRole } = useAppSelector(
+    (state) => state.auth,
+  );
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
 
   useEffect(() => {
@@ -67,7 +69,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
       if (!isAuthenticated && !inAuthGroup) {
         router.replace("/(auth)");
       } else if (isAuthenticated && inAuthGroup) {
-        router.replace("/(app)");
+        router.replace(userRole === "landlord" ? "/(landlord)" : "/(tabs)");
       }
     }
   }, [isAuthenticated, isCheckingAuth, isLoading]);

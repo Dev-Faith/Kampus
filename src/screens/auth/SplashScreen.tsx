@@ -342,7 +342,7 @@ const SplashScreen: React.FC = () => {
       <View style={[styles.container, { backgroundColor: theme.background }]}>
         <View style={styles.lockHero}>
           <Image
-            source={require("../../../assets/images/icon.png")}
+            source={require("../../../assets/img/logo.png")}
             style={styles.logo}
             resizeMode="contain"
           />

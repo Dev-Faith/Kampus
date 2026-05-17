@@ -26,6 +26,7 @@
     },
     "plugins": [
       "expo-router",
+      // "@expo/ui",
       [
         "expo-splash-screen",
         {

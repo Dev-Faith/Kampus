@@ -629,7 +629,7 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   inputGroup: {
-    marginBottom: 12,
+    marginBottom: 24,
   },
   roleHint: {
     fontSize: 13,
