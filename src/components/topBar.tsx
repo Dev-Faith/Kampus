@@ -1,8 +1,6 @@
-import { useGetNotificationsQuery } from "@/api/notifications.api";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAppSelector } from "@/store/hooks";
 import { MaterialIcons } from "@expo/vector-icons";
-import { skipToken } from "@reduxjs/toolkit/query";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import React, { useMemo } from "react";
@@ -10,19 +8,11 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 const TopBar = () => {
   const { user } = useAppSelector((state: any) => state.auth);
-  const isSessionRestored = useAppSelector(
-    (state) => state.auth.isSessionRestored,
-  );
-  const accessToken = useAppSelector((state) => state.auth.accessToken);
   const { theme } = useTheme();
   const firstName = user?.fullName ? user.fullName.split(" ")[0] : "Guest";
   const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
 
-  // Fetch notifications from API
-  const { data: notificationsData } = useGetNotificationsQuery(
-    isSessionRestored && !!accessToken ? undefined : skipToken,
-  );
-  const notificationCount = notificationsData?.unreadCount ?? 0;
+  const notificationCount = 0;
 
   const router = useRouter();
 
@@ -97,13 +87,13 @@ export default TopBar;
 const createDynamicStyles = (theme: any) =>
   StyleSheet.create({
     container: {
-      backgroundColor: theme.background,
+      backgroundColor: theme.surface,
     },
     leftItems: {
       // backgroundColor: theme.surface,
     },
     rightItems: {
-      backgroundColor: theme.surfaceBackground,
+      backgroundColor: theme.surfaceVariant,
     },
     greeting: {
       color: theme.text,
@@ -144,7 +134,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 10,
     alignItems: "center",
-    backgroundColor: "white",
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 100,

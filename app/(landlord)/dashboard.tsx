@@ -52,6 +52,7 @@ export default function LandlordDashboardScreen() {
     button: { backgroundColor: theme.button },
     buttonText: { color: theme.buttonText },
     badgeColor: { backgroundColor: theme.accent },
+    divider: { backgroundColor: theme.border },
   };
 
   const renderStatCard = (
@@ -261,7 +262,7 @@ export default function LandlordDashboardScreen() {
                 </View>
               </View>
 
-              <View style={styles.divider} />
+              <View style={[styles.divider, dynamicStyles.divider]} />
 
               <View style={styles.performanceItem}>
                 <View style={styles.performanceIconContainer}>
@@ -336,6 +337,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "flex-start",
     marginBottom: 24,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
   },
   greeting: {
     fontSize: 14,

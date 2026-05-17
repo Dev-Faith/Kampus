@@ -20,6 +20,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function BookingDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const theme = useTheme();
   const [showPaymentDetails, setShowPaymentDetails] = React.useState(false);
   const [cancelBooking, { isLoading: isCancelling }] =
     useCancelBookingMutation();
@@ -151,20 +152,35 @@ export default function BookingDetailScreen() {
     );
   }
 
+  const dynamicStyles = {
+    topBar: {
+      backgroundColor: theme.surface,
+    },
+    iconButton: {
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
+    },
+    headerTitle: {
+      color: theme.text,
+    },
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.topBar}>
+        <View style={[styles.topBar, dynamicStyles.topBar]}>
           <TouchableOpacity
-            style={styles.iconButton}
+            style={[styles.iconButton, dynamicStyles.iconButton]}
             onPress={() => router.back()}
           >
-            <MaterialIcons name="chevron-left" size={26} color="#1D1D1D" />
+            <MaterialIcons name="chevron-left" size={26} color={theme.text} />
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Booking details</Text>
+          <Text style={[styles.headerTitle, dynamicStyles.headerTitle]}>
+            Booking details
+          </Text>
           <View style={styles.iconButtonSpacer} />
         </View>
 

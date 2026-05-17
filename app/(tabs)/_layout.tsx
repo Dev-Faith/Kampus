@@ -16,12 +16,14 @@ export default function TabsLayout() {
     (state) => state.auth.biometricUnlocked,
   );
   const accessToken = useAppSelector((state) => state.auth.accessToken);
-  const shouldFetchBookBadge =
+
+  const shouldFetchBookingsBadge =
     isSessionRestored && isAuthenticated && biometricUnlocked && !!accessToken;
 
   const { data: bookingsData } = useGetBookingsQuery(
-    shouldFetchBookBadge ? { page: 1, pageSize: 1 } : skipToken,
+    shouldFetchBookingsBadge ? { page: 1, pageSize: 1 } : skipToken,
   );
+
   const bookingsCount =
     bookingsData?.data?.pagination?.total ??
     bookingsData?.data?.items?.length ??

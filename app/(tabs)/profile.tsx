@@ -707,7 +707,6 @@ const createDynamicStyles = (theme: any) =>
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FFF",
   },
   scrollContent: {
     paddingBottom: 20,
@@ -716,7 +715,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 20,
     borderBottomWidth: 1,
-    borderBottomColor: "#E0E0E0",
   },
   profileStatusBanner: {
     marginHorizontal: 16,

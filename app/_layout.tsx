@@ -6,7 +6,7 @@ import {
   AtkinsonHyperlegible_700Bold,
   useFonts,
 } from "@expo-google-fonts/atkinson-hyperlegible";
-import { Stack, useRouter } from "expo-router";
+import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 
@@ -22,10 +22,21 @@ function RootLayoutContent() {
   const biometricUnlocked = useAppSelector(
     (state) => state.auth.biometricUnlocked,
   );
+  const isSessionRestored = useAppSelector(
+    (state) => state.auth.isSessionRestored,
+  );
+  const accessToken = useAppSelector((state) => state.auth.accessToken);
+  const user = useAppSelector((state) => state.auth.user);
   const userRole = useAppSelector((state) => state.auth.userRole);
   const isDarkTheme = useAppSelector((state) => state.ui.isDarkTheme);
   const theme = getTheme(isDarkTheme);
-  const router = useRouter();
+
+  const hasValidAuthSession =
+    isAuthenticated &&
+    biometricUnlocked &&
+    !!accessToken &&
+    !!user &&
+    !!userRole;
 
   useEffect(() => {
     if (fontsLoaded || fontError) {
@@ -39,8 +50,13 @@ function RootLayoutContent() {
     return null;
   }
 
+  // Wait until session restoration runs so auth gating is deterministic.
+  if (!isSessionRestored) {
+    return null;
+  }
+
   // Show the auth stack while unauthenticated or while waiting for biometric unlock
-  if (!isAuthenticated || !biometricUnlocked) {
+  if (!hasValidAuthSession) {
     return (
       <Stack
         screenOptions={{
@@ -67,6 +83,8 @@ function RootLayoutContent() {
       ) : (
         <Stack.Screen name="(tabs)" />
       )}
+      {/* Keep auth routes available for profile/biometric setup transitions. */}
+      <Stack.Screen name="(auth)" />
       <Stack.Screen
         name="property-detail/[id]"
         options={{

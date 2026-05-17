@@ -29,8 +29,14 @@ import {
 const SplashScreen: React.FC = () => {
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const { isAuthenticated, onboardingCompleted, biometricUnlocked, userRole } =
-    useAppSelector((state) => state.auth);
+  const {
+    isAuthenticated,
+    onboardingCompleted,
+    biometricUnlocked,
+    userRole,
+    accessToken,
+    user,
+  } = useAppSelector((state) => state.auth);
   const { theme } = useTheme();
   const [isUnlocking, setIsUnlocking] = useState(false);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
@@ -67,8 +73,10 @@ const SplashScreen: React.FC = () => {
       );
 
       if (success) {
-        // If already authenticated (session active), just unlock
-        if (isAuthenticated) {
+        // If already authenticated with a complete session, just unlock.
+        const hasInMemorySession =
+          isAuthenticated && !!user && !!accessToken && !!userRole;
+        if (hasInMemorySession) {
           dispatch(setBiometricUnlocked(true));
           goHome();
           return;
@@ -135,9 +143,7 @@ const SplashScreen: React.FC = () => {
             storedUser.id,
           );
           await clearStaleBiometricSession();
-          timer = setTimeout(() => {
-            router.replace("/(auth)/login");
-          }, 400);
+          router.replace("/(auth)/login");
           return;
         }
 
@@ -294,32 +300,50 @@ const SplashScreen: React.FC = () => {
         }
 
         const hasStoredUserSession = Boolean(
-          tokens?.accessToken && tokens?.refreshToken && storedUser,
+          tokens?.accessToken && storedUser && resolvedRole,
         );
-        const hasKnownUser = Boolean(storedUser || resolvedRole);
+        const hasKnownUser = Boolean(storedUser);
 
-        if (hasKnownUser) {
-          if (enabled && hasStoredUserSession) {
-            // If biometric is enabled, show prompt (after a short delay for UI transition)
+        if (hasStoredUserSession) {
+          dispatch(
+            loginSuccess({
+              user: storedUser,
+              accessToken: tokens.accessToken,
+              refreshToken: tokens.refreshToken || "",
+              userRole: resolvedRole,
+              profileCompleted,
+              loginMethod: "password",
+            }),
+          );
+
+          if (enabled) {
+            // Fingerprint users should unlock from lock screen straight to dashboard.
+            dispatch(setBiometricUnlocked(false));
             timer = setTimeout(() => {
               setShowBiometricPrompt(true);
-            }, 400);
-            return;
+            }, 300);
+          } else {
+            dispatch(setBiometricUnlocked(true));
+            timer = setTimeout(() => {
+              goHome();
+            }, 250);
           }
+          return;
+        }
 
+        if (hasKnownUser) {
+          // Known user without a valid session goes to login, not onboarding.
           timer = setTimeout(() => {
             router.replace("/(auth)/login");
-          }, 400);
+          }, 300);
           return;
         }
 
         timer = setTimeout(() => {
-          if (onboardingDone) {
-            router.replace("/(auth)/role-selection");
-          } else {
-            router.replace("/(auth)/onboarding");
-          }
-        }, 400);
+          router.replace(
+            onboardingDone ? "/(auth)/role-selection" : "/(auth)/onboarding",
+          );
+        }, 300);
       } catch (error) {
         console.error("[SplashScreen] Error during bootstrapAuthFlow:", error);
       }
