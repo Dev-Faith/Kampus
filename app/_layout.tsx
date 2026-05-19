@@ -25,18 +25,50 @@ function RootLayoutContent() {
   const isSessionRestored = useAppSelector(
     (state) => state.auth.isSessionRestored,
   );
+  const onboardingCompleted = useAppSelector(
+    (state) => state.auth.onboardingCompleted,
+  );
   const accessToken = useAppSelector((state) => state.auth.accessToken);
   const user = useAppSelector((state) => state.auth.user);
   const userRole = useAppSelector((state) => state.auth.userRole);
   const isDarkTheme = useAppSelector((state) => state.ui.isDarkTheme);
   const theme = getTheme(isDarkTheme);
 
+  const isCompleteStudentProfile = Boolean(
+    user &&
+    (user as any).fullName &&
+    (user as any).matricNumber &&
+    (user as any).department,
+  );
+
+  const isCompleteLandlordProfile = Boolean(
+    user &&
+    (user as any).fullName &&
+    (user as any).bankName &&
+    (user as any).bankAccountName &&
+    (user as any).bankAccountNumber &&
+    (user as any).bvn,
+  );
+
+  const hasRoleReadyProfile =
+    userRole === "landlord"
+      ? isCompleteLandlordProfile
+      : isCompleteStudentProfile;
+
+  const profileCompleted = useAppSelector(
+    (state) => state.auth.profileCompleted,
+  );
+
+  // Allow users who have an explicit `profileCompleted` flag to proceed
+  // even if the client-side field checks are missing/incomplete.
   const hasValidAuthSession =
+    onboardingCompleted &&
     isAuthenticated &&
     biometricUnlocked &&
     !!accessToken &&
     !!user &&
-    !!userRole;
+    !!userRole &&
+    (hasRoleReadyProfile || profileCompleted);
 
   useEffect(() => {
     if (fontsLoaded || fontError) {

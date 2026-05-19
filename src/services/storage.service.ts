@@ -2,7 +2,7 @@
  * AsyncStorage-based token and data persistence
  */
 
-import type { AuthUser, Student } from "@/types";
+import type { AuthUser, CurrentUserResponse, Student } from "@/types";
 import { STORAGE_KEYS } from "@/utils/constants";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -65,13 +65,17 @@ export class StorageService {
     );
   }
 
-  static async setUser(user: AuthUser | Student): Promise<void> {
+  static async setUser(
+    user: AuthUser | Student | CurrentUserResponse,
+  ): Promise<void> {
     await this.withRetry(async () => {
       await AsyncStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user));
     }, undefined);
   }
 
-  static async getUser(): Promise<(AuthUser | Student) | null> {
+  static async getUser(): Promise<
+    (AuthUser | Student | CurrentUserResponse) | null
+  > {
     return this.withRetry(async () => {
       const user = await AsyncStorage.getItem(STORAGE_KEYS.USER);
       return user ? JSON.parse(user) : null;

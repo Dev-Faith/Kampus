@@ -324,6 +324,10 @@ const SplashScreen: React.FC = () => {
           dispatch(setOnboardingCompleted(true));
         }
 
+        // Do not force onboarding here — if a valid stored session exists
+        // we restore it and proceed to the app. Only show onboarding when
+        // there is no stored session and the user has not completed onboarding.
+
         const isValidStoredUser = (u: any) => {
           // Require an id, fullName, and at least one contact identifier (email or phone)
           // fullName is critical: if it's missing/empty, the user's profile is incomplete

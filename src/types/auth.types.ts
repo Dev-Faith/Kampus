@@ -75,7 +75,8 @@ export interface LoginRequest {
 export interface LoginResponse {
   accessToken: string;
   refreshToken: string;
-  user: Student;
+  // The backend may return a full current-user shape after login
+  user: CurrentUserResponse;
 }
 
 export interface OTPVerificationRequest {
@@ -108,7 +109,7 @@ export interface RefreshTokenResponse {
 }
 
 export interface AuthState {
-  user: (AuthUser | Student) | null;
+  user: (AuthUser | Student | CurrentUserResponse) | null;
   accessToken: string | null;
   refreshToken: string | null;
   userRole: "student" | "landlord" | null;

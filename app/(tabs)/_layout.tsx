@@ -3,10 +3,12 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useAppSelector } from "@/store/hooks";
 import { MaterialIcons } from "@expo/vector-icons";
 import { skipToken } from "@reduxjs/toolkit/query";
-import { Tabs } from "expo-router";
+import { Tabs, useRouter } from "expo-router";
+import { useEffect } from "react";
 import { StyleSheet } from "react-native";
 
 export default function TabsLayout() {
+  const router = useRouter();
   const { theme } = useTheme();
   const isSessionRestored = useAppSelector(
     (state) => state.auth.isSessionRestored,
@@ -16,13 +18,73 @@ export default function TabsLayout() {
     (state) => state.auth.biometricUnlocked,
   );
   const accessToken = useAppSelector((state) => state.auth.accessToken);
+  const user = useAppSelector((state) => state.auth.user);
+  const userRole = useAppSelector((state) => state.auth.userRole);
+  const profileCompleted = useAppSelector(
+    (state) => state.auth.profileCompleted,
+  );
 
-  const shouldFetchBookingsBadge =
-    isSessionRestored && isAuthenticated && biometricUnlocked && !!accessToken;
+  const isCompleteStudentProfile = Boolean(
+    user &&
+    (user as any).fullName &&
+    (user as any).matricNumber &&
+    (user as any).department,
+  );
 
+  const hasValidStudentSession =
+    isSessionRestored &&
+    isAuthenticated &&
+    biometricUnlocked &&
+    !!accessToken &&
+    !!user &&
+    userRole === "student";
+
+  useEffect(() => {
+    if (!isSessionRestored) {
+      return;
+    }
+
+    if (!isAuthenticated || !accessToken || !user) {
+      router.replace("/(auth)/splash");
+      return;
+    }
+
+    if (userRole === "landlord") {
+      router.replace("/(landlord)/dashboard");
+      return;
+    }
+
+    if (!biometricUnlocked) {
+      router.replace("/(auth)/splash");
+      return;
+    }
+
+    // Only enforce profile setup when the explicit `profileCompleted` flag is false.
+    if (!profileCompleted) {
+      router.replace("/(auth)/profile-setup");
+    }
+  }, [
+    accessToken,
+    biometricUnlocked,
+    isAuthenticated,
+    isCompleteStudentProfile,
+    isSessionRestored,
+    profileCompleted,
+    router,
+    user,
+    userRole,
+  ]);
+
+  const shouldFetchBookingsBadge = hasValidStudentSession && profileCompleted;
+
+  // Call hooks before any early returns to preserve hook order
   const { data: bookingsData } = useGetBookingsQuery(
     shouldFetchBookingsBadge ? { page: 1, pageSize: 1 } : skipToken,
   );
+
+  if (!isSessionRestored || !hasValidStudentSession) {
+    return null;
+  }
 
   const bookingsCount =
     bookingsData?.data?.pagination?.total ??

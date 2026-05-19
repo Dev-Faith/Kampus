@@ -2,6 +2,7 @@ import { useGetLandlordStatsQuery } from "@/api/landlords.api";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAppSelector } from "@/store/hooks";
 import { MaterialIcons } from "@expo/vector-icons";
+import { skipToken } from "@reduxjs/toolkit/query";
 import { useRouter } from "expo-router";
 import { useEffect } from "react";
 import {
@@ -17,27 +18,87 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function LandlordDashboardScreen() {
   const { theme } = useTheme();
   const router = useRouter();
+  const isSessionRestored = useAppSelector(
+    (state) => state.auth.isSessionRestored,
+  );
+  const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
+  const biometricUnlocked = useAppSelector(
+    (state) => state.auth.biometricUnlocked,
+  );
+  const accessToken = useAppSelector((state) => state.auth.accessToken);
   const profile = useAppSelector((state) => state.auth.user);
+  const userRole = useAppSelector((state) => state.auth.userRole);
+  const profileCompleted = useAppSelector(
+    (state) => state.auth.profileCompleted,
+  );
   const pendingBookings = useAppSelector(
     (state) => state.landlord.pendingBookingsCount,
   );
 
-  const { data: stats, isLoading } = useGetLandlordStatsQuery();
+  const isCompleteLandlordProfile = Boolean(
+    profile &&
+    (profile as any).fullName &&
+    (profile as any).bankName &&
+    (profile as any).bankAccountName &&
+    (profile as any).bankAccountNumber &&
+    (profile as any).bvn,
+  );
+
+  const canViewLandlordDashboard =
+    isSessionRestored &&
+    isAuthenticated &&
+    biometricUnlocked &&
+    !!accessToken &&
+    !!profile &&
+    userRole === "landlord" &&
+    profileCompleted;
+
+  useEffect(() => {
+    if (!isSessionRestored) {
+      return;
+    }
+
+    if (!isAuthenticated || !accessToken || !profile) {
+      router.replace("/(auth)/splash");
+      return;
+    }
+
+    if (userRole === "student") {
+      router.replace("/(tabs)");
+      return;
+    }
+
+    if (!biometricUnlocked) {
+      router.replace("/(auth)/splash");
+      return;
+    }
+
+    // Only enforce landlord profile setup when the explicit `profileCompleted` flag is false.
+    if (!profileCompleted) {
+      router.replace("/(auth)/landlord-profile-setup");
+    }
+  }, [
+    accessToken,
+    biometricUnlocked,
+    isCompleteLandlordProfile,
+    isAuthenticated,
+    isSessionRestored,
+    profile,
+    profileCompleted,
+    router,
+    userRole,
+  ]);
+
+  const { data: stats, isLoading } = useGetLandlordStatsQuery(
+    canViewLandlordDashboard ? undefined : skipToken,
+  );
   const revenueValue = Number(stats?.revenue ?? 0);
   const averageRatingValue = Number(stats?.averageRating ?? 0);
   const pendingConfirmations = stats?.pendingConfirmations ?? pendingBookings;
 
-  // Check if profile setup has basic completion (fullName set)
-  useEffect(() => {
-    const hasBasicProfile = (profile as any)?.fullName;
-
-    if (!hasBasicProfile) {
-      console.log(
-        "[LandlordDashboard] Missing basic profile, redirecting to profile-setup",
-      );
-      router.replace("/(auth)/landlord-profile-setup");
-    }
-  }, [profile, router]);
+  if (!canViewLandlordDashboard) {
+    return null;
+  }
 
   const dynamicStyles = {
     container: { backgroundColor: theme.background },

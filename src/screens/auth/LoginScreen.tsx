@@ -181,7 +181,7 @@ const LoginScreen: React.FC = () => {
   const performPasswordLogin = async (
     data: LoginFormData,
     loginIdentifier: string,
-    role: string,
+    role: "student" | "landlord",
   ) => {
     console.log("[LoginScreen] Password login payload:", {
       emailOrPhone: loginIdentifier,
@@ -563,7 +563,7 @@ const LoginScreen: React.FC = () => {
 
             <View style={styles.toggleContainer}>
               <Text style={[styles.toggleLabel, dynamicStyles.toggleLabel]}>
-                {usePasswordless
+                {!usePasswordless
                   ? "Don't have a password? "
                   : "Have a password? "}
               </Text>
@@ -571,7 +571,9 @@ const LoginScreen: React.FC = () => {
                 onPress={() => setUsePasswordless(!usePasswordless)}
               >
                 <Text style={[styles.toggleLink, dynamicStyles.toggleLink]}>
-                  {usePasswordless ? "Use OTP instead" : "Sign in with OTP"}
+                  {usePasswordless
+                    ? "Use password instead"
+                    : "Sign in with OTP"}
                 </Text>
               </TouchableOpacity>
             </View>

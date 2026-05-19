@@ -1,3 +1,4 @@
+import { useGetBookingsQuery } from "@/api/bookings.api";
 import {
   useGetLodgeByIdQuery,
   useSaveLodgeMutation,
@@ -85,6 +86,11 @@ export default function PropertyDetailScreen() {
     skip: !id,
   });
 
+  const { data: bookingsData } = useGetBookingsQuery(
+    { page: 1, pageSize: 20 },
+    { skip: !id },
+  );
+
   React.useEffect(() => {
     // Initialize saved state from lodge if available
     if (lodge && typeof (lodge as any).saved === "boolean") {
@@ -145,10 +151,28 @@ export default function PropertyDetailScreen() {
       : undefined;
   // Only unavailable if status explicitly indicates unavailability
   const isAvailable = !occupancyStatus?.includes("unavailable") ?? true;
+  const isBooked =
+    occupancyStatus?.includes("booked") ||
+    occupancyStatus?.includes("occupied") ||
+    occupancyStatus?.includes("unavailable");
+  const hasExistingActiveBooking = Boolean(
+    bookingsData?.data?.items?.some(
+      (booking) =>
+        booking.lodgeId === lodge.id &&
+        ["pending", "confirmed", "active", "inspection_pending"].includes(
+          booking.status?.toLowerCase(),
+        ),
+    ),
+  );
 
   console.log("[PropertyDetail] occupancyStatusRaw:", occupancyStatusRaw);
   console.log("[PropertyDetail] occupancyStatus (lowercase):", occupancyStatus);
   console.log("[PropertyDetail] isAvailable:", isAvailable);
+  console.log("[PropertyDetail] isBooked:", isBooked);
+  console.log(
+    "[PropertyDetail] hasExistingActiveBooking:",
+    hasExistingActiveBooking,
+  );
 
   const handleSaveLodge = () => {
     // Optimistic update
@@ -179,7 +203,7 @@ export default function PropertyDetailScreen() {
   };
 
   const handleCreateBooking = async () => {
-    if (!isAvailable) {
+    if (isBooked || hasExistingActiveBooking || !isAvailable) {
       Alert.alert("Not available", "This lodge is currently unavailable.");
       return;
     }
@@ -440,14 +464,16 @@ export default function PropertyDetailScreen() {
           style={[
             styles.bookButton,
             dynamicStyles.bookButton,
-            !isAvailable && styles.bookButtonDisabled,
+            (isBooked || !isAvailable) && styles.bookButtonDisabled,
           ]}
           onPress={handleCreateBooking}
-          disabled={!isAvailable}
+          disabled={isBooked || !isAvailable}
           activeOpacity={0.8}
         >
           <Text style={[styles.bookButtonText, dynamicStyles.bookButtonText]}>
-            {isAvailable ? "Continue to checkout" : "Unavailable"}
+            {isBooked || !isAvailable
+              ? "Already booked"
+              : "Continue to checkout"}
           </Text>
         </TouchableOpacity>
       </View>

@@ -2,6 +2,7 @@ import {
   useCancelBookingMutation,
   useGetBookingByIdQuery,
 } from "@/api/bookings.api";
+import { useTheme } from "@/contexts/ThemeContext";
 import { formatCurrency, formatDate } from "@/utils/formatters";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";

@@ -2,7 +2,12 @@
  * Authentication Redux slice
  */
 
-import type { AuthState, AuthUser, Student } from "@/types";
+import type {
+  AuthState,
+  AuthUser,
+  CurrentUserResponse,
+  Student,
+} from "@/types";
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 
 const hasCompletedProfile = (
@@ -62,7 +67,7 @@ export const authSlice = createSlice({
     loginSuccess: (
       state,
       action: PayloadAction<{
-        user: AuthUser | Student;
+        user: AuthUser | Student | CurrentUserResponse;
         accessToken: string;
         refreshToken: string;
         userRole?: "student" | "landlord";
@@ -105,7 +110,10 @@ export const authSlice = createSlice({
     setRefreshToken: (state, action: PayloadAction<string>) => {
       state.refreshToken = action.payload;
     },
-    setUser: (state, action: PayloadAction<AuthUser | Student>) => {
+    setUser: (
+      state,
+      action: PayloadAction<AuthUser | Student | CurrentUserResponse>,
+    ) => {
       state.user = action.payload;
     },
     setUserRole: (state, action: PayloadAction<"student" | "landlord">) => {

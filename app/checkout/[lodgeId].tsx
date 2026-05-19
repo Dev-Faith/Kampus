@@ -31,6 +31,32 @@ const formatDateLabel = (date: Date) =>
     day: "numeric",
   });
 
+const getBookingErrorMessage = (error: unknown) => {
+  const errorData = (error as any)?.data ?? error;
+  const errorCode = String(errorData?.error ?? errorData?.code ?? "").trim();
+  const message = String(errorData?.message ?? "").trim();
+
+  if (errorCode === "LODGE_BOOKED") {
+    return {
+      title: "Lodge already booked",
+      message:
+        "This lodge is no longer available. Please choose another lodge or try again later.",
+    };
+  }
+
+  if (message) {
+    return {
+      title: "Booking failed",
+      message,
+    };
+  }
+
+  return {
+    title: "Booking failed",
+    message: "We couldn't complete the booking right now.",
+  };
+};
+
 export default function CheckoutScreen() {
   const {
     lodgeId,
@@ -137,11 +163,9 @@ export default function CheckoutScreen() {
       }
 
       router.replace(`/booking/${response.booking.id}`);
-    } catch {
-      Alert.alert(
-        "Booking failed",
-        "We couldn't complete the booking right now.",
-      );
+    } catch (error) {
+      const bookingError = getBookingErrorMessage(error);
+      Alert.alert(bookingError.title, bookingError.message);
     }
   };
 
