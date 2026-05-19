@@ -14,6 +14,7 @@ import {
 import { setDarkTheme } from "@/store/slices/uiSlice";
 import { store } from "@/store/store";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
+import * as Constants from "expo-constants";
 import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, TextInput, useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -56,6 +57,22 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
       try {
         // Wait a bit longer for native modules to initialize on native/Expo
         await new Promise((resolve) => setTimeout(resolve, 1000));
+
+        // Check app version and clear stale auth data if version changed
+        const currentVersion = Constants.expoConfig?.version || "0.0.0";
+        const storedVersion = await StorageService.getItem("app_version");
+
+        if (storedVersion !== currentVersion) {
+          console.log(
+            "[RootProvider] App version changed from",
+            storedVersion,
+            "to",
+            currentVersion,
+            "- clearing auth data",
+          );
+          await StorageService.clearAuthData();
+          await StorageService.setItem("app_version", currentVersion);
+        }
 
         // Restore theme preference
         const storedTheme = await StorageService.getItem("theme_preference");
