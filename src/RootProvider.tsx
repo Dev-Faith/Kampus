@@ -55,8 +55,9 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
     // Delay session restoration to allow AsyncStorage native module to initialize
     const restoreStoredSession = async () => {
       try {
-        // Wait a bit longer for native modules to initialize on native/Expo
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        // Wait longer for native modules to initialize on native/Expo
+        // iOS/APK need 1500ms+; Android often needs 500ms but we wait consistently
+        await new Promise((resolve) => setTimeout(resolve, 1500));
 
         // Check app version and clear stale auth data if version changed
         const currentVersion = Constants.expoConfig?.version || "0.0.0";
@@ -71,7 +72,11 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
             "- clearing auth data",
           );
           await StorageService.clearAuthData();
+          await StorageService.clearAll();
           await StorageService.setItem("app_version", currentVersion);
+          console.log(
+            "[RootProvider] Cleared all storage due to version mismatch (iOS/APK persistence issue)",
+          );
         }
 
         // Restore theme preference

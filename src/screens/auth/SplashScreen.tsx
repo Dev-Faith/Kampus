@@ -36,6 +36,7 @@ const SplashScreen: React.FC = () => {
     userRole,
     accessToken,
     user,
+    isSessionRestored,
   } = useAppSelector((state) => state.auth);
   const { theme } = useTheme();
   const [isUnlocking, setIsUnlocking] = useState(false);
@@ -156,7 +157,24 @@ const SplashScreen: React.FC = () => {
           );
         }
 
-        if (tokens?.accessToken && storedUser && resolvedRole) {
+        const isValidStoredUser = (u: any) => {
+          // Require an id, fullName, and at least one contact identifier (email or phone)
+          // fullName is critical: if it's missing/empty, the user's profile is incomplete
+          return Boolean(
+            u &&
+            (u.id || u._id) &&
+            (u.email || u.phone) &&
+            u.fullName &&
+            String(u.fullName).trim().length > 0,
+          );
+        };
+
+        if (
+          tokens?.accessToken &&
+          storedUser &&
+          resolvedRole &&
+          isValidStoredUser(storedUser)
+        ) {
           // Restore session
           dispatch(
             loginSuccess({
@@ -188,8 +206,15 @@ const SplashScreen: React.FC = () => {
   };
 
   // Decide the startup flow from stored user/session data.
+  // Wait for isSessionRestored from RootProvider before reading storage again
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
+
+    // CRITICAL: Do NOT proceed until AsyncStorage is fully initialized
+    if (!isSessionRestored) {
+      console.log("[SplashScreen] Waiting for AsyncStorage to be ready...");
+      return;
+    }
 
     const bootstrapAuthFlow = async () => {
       let tokens: any = { accessToken: null, refreshToken: null };
@@ -299,8 +324,23 @@ const SplashScreen: React.FC = () => {
           dispatch(setOnboardingCompleted(true));
         }
 
+        const isValidStoredUser = (u: any) => {
+          // Require an id, fullName, and at least one contact identifier (email or phone)
+          // fullName is critical: if it's missing/empty, the user's profile is incomplete
+          return Boolean(
+            u &&
+            (u.id || u._id) &&
+            (u.email || u.phone) &&
+            u.fullName &&
+            String(u.fullName).trim().length > 0,
+          );
+        };
+
         const hasStoredUserSession = Boolean(
-          tokens?.accessToken && storedUser && resolvedRole,
+          tokens?.accessToken &&
+          storedUser &&
+          resolvedRole &&
+          isValidStoredUser(storedUser),
         );
         const hasKnownUser = Boolean(storedUser);
 
@@ -356,7 +396,7 @@ const SplashScreen: React.FC = () => {
         clearTimeout(timer);
       }
     };
-  }, [dispatch, router]);
+  }, [dispatch, router, isSessionRestored]);
 
   if (
     (isAuthenticated && !biometricUnlocked) ||
