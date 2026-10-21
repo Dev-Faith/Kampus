@@ -30,21 +30,20 @@ if (fs.existsSync(buildGradlePath)) {
   } else {
     console.log("✓ No Gradle compatibility fixes needed");
   }
+  // Add compileSdk to expo-image-manipulator if missing
+  const buildGradleContent = fs.readFileSync(buildGradlePath, "utf8");
+  if (!buildGradleContent.includes("compileSdk")) {
+    let fixed = buildGradleContent.replace(
+      /android\s*\{/,
+      `android {
+  compileSdkVersion 36`,
+    );
+
+    fs.writeFileSync(buildGradlePath, fixed, "utf8");
+    console.log("✓ Added compileSdk to expo-image-manipulator");
+  }
 } else {
   console.warn("⚠ expo-image-manipulator build.gradle not found, skipping fix");
-}
-
-// Add compileSdk to expo-image-manipulator if missing
-const buildGradleContent = fs.readFileSync(buildGradlePath, "utf8");
-if (!buildGradleContent.includes("compileSdk")) {
-  let fixed = buildGradleContent.replace(
-    /android\s*\{/,
-    `android {
-  compileSdkVersion 36`,
-  );
-
-  fs.writeFileSync(buildGradlePath, fixed, "utf8");
-  console.log("✓ Added compileSdk to expo-image-manipulator");
 }
 
 console.log("✓ All Gradle compatibility fixes applied");

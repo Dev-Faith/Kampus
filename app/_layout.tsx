@@ -2,10 +2,13 @@ import { getTheme } from "@/constants/colors";
 import RootProvider from "@/RootProvider";
 import { useAppSelector } from "@/store/hooks";
 import {
-  AtkinsonHyperlegible_400Regular,
-  AtkinsonHyperlegible_700Bold,
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+  PlusJakartaSans_800ExtraBold,
   useFonts,
-} from "@expo-google-fonts/atkinson-hyperlegible";
+} from "@expo-google-fonts/plus-jakarta-sans";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
@@ -14,8 +17,14 @@ SplashScreen.preventAutoHideAsync();
 
 function RootLayoutContent() {
   const [fontsLoaded, fontError] = useFonts({
-    "Atkinson-Regular": AtkinsonHyperlegible_400Regular,
-    "Atkinson-Bold": AtkinsonHyperlegible_700Bold,
+    "Jakarta-Regular": PlusJakartaSans_400Regular,
+    "Jakarta-Medium": PlusJakartaSans_500Medium,
+    "Jakarta-SemiBold": PlusJakartaSans_600SemiBold,
+    "Jakarta-Bold": PlusJakartaSans_700Bold,
+    "Jakarta-ExtraBold": PlusJakartaSans_800ExtraBold,
+    // Backwards-compatible aliases so existing screens render Plus Jakarta Sans:
+    "Atkinson-Regular": PlusJakartaSans_400Regular,
+    "Atkinson-Bold": PlusJakartaSans_700Bold,
   });
 
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
@@ -71,12 +80,10 @@ function RootLayoutContent() {
     (hasRoleReadyProfile || profileCompleted);
 
   useEffect(() => {
-    if (fontsLoaded || fontError) {
+    if ((fontsLoaded || fontError) && isSessionRestored) {
       SplashScreen.hideAsync();
     }
-  }, [fontsLoaded, fontError]);
-
-  // Initial routing logic removed - SplashScreen handles navigation
+  }, [fontsLoaded, fontError, isSessionRestored]);
 
   if (!fontsLoaded && !fontError) {
     return null;
@@ -87,22 +94,6 @@ function RootLayoutContent() {
     return null;
   }
 
-  // Show the auth stack while unauthenticated or while waiting for biometric unlock
-  if (!hasValidAuthSession) {
-    return (
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: theme.background },
-        }}
-      >
-        <Stack.Screen name="(auth)" />
-      </Stack>
-    );
-  }
-
-  // If authenticated, show appropriate stack based on user role
-  console.log("[RootLayout] Authenticated user with role:", userRole);
   return (
     <Stack
       screenOptions={{
@@ -110,13 +101,9 @@ function RootLayoutContent() {
         contentStyle: { backgroundColor: theme.background },
       }}
     >
-      {userRole === "landlord" ? (
-        <Stack.Screen name="(landlord)" />
-      ) : (
-        <Stack.Screen name="(tabs)" />
-      )}
-      {/* Keep auth routes available for profile/biometric setup transitions. */}
+      <Stack.Screen name="(tabs)" />
       <Stack.Screen name="(auth)" />
+      <Stack.Screen name="(landlord)" />
       <Stack.Screen
         name="property-detail/[id]"
         options={{

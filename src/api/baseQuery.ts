@@ -102,7 +102,7 @@ export const baseQueryWithReauth: BaseQueryFn<
 
     if (result.error.status === 401) {
       const errorData = (result.error as any).data;
-      console.error("[baseQuery] Unauthorized request:", {
+      console.warn("[baseQuery] Unauthorized request (401):", {
         method,
         url,
         message: errorData?.message || "Invalid or missing token",
@@ -180,17 +180,29 @@ export const baseQueryWithReauth: BaseQueryFn<
 
   if (result.error && result.error.status === 401 && !isPublicAuthEndpoint) {
     const errorData = (result.error as any).data;
-    console.error("[baseQuery] Session invalid, forcing logout:", {
-      method,
-      url,
-      message: errorData?.message || "Invalid or missing token",
-      error: errorData?.error,
-      requestId: errorData?.requestId,
-    });
+    const state = api.getState() as RootState;
+    const hasActiveSession =
+      !!state.auth?.isAuthenticated ||
+      !!state.auth?.accessToken ||
+      !!getAuthAccessTokenCache();
 
-    await StorageService.clearAuthData();
-    clearAuthTokenCache();
-    api.dispatch(logout());
+    // Only force logout and wipe storage if an active session was verified and refresh failed
+    if (hasActiveSession) {
+      console.warn("[baseQuery] Active session expired, logging out:", {
+        method,
+        url,
+        message: errorData?.message || "Invalid or missing token",
+      });
+
+      await StorageService.clearAuthData();
+      clearAuthTokenCache();
+      api.dispatch(logout());
+    } else {
+      console.debug(
+        "[baseQuery] 401 on unauthenticated request, skipping forced logout wipe:",
+        url,
+      );
+    }
   }
 
   return result;

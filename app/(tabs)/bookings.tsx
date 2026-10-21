@@ -17,6 +17,9 @@ import {
   useGetBookingsQuery,
 } from "@/api/bookings.api";
 import { useTheme } from "@/contexts/ThemeContext";
+import { EmptyState } from "@/components/ui";
+import { radius, typography } from "@/constants/theme";
+import { useAppSelector } from "@/store/hooks";
 import { Booking } from "@/types";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -35,6 +38,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function Channels() {
   const router = useRouter();
+  const { isAuthenticated } = useAppSelector((state: any) => state.auth);
   const [bookingFilter, setBookingFilter] = useState<"active" | "past">(
     "active",
   );
@@ -52,10 +56,15 @@ export default function Channels() {
     data: bookingsData,
     isLoading,
     refetch,
-  } = useGetBookingsQuery({
-    page: 1,
-    pageSize: 20,
-  });
+  } = useGetBookingsQuery(
+    {
+      page: 1,
+      pageSize: 20,
+    },
+    {
+      skip: !isAuthenticated,
+    },
+  );
 
   const bookings = useMemo(() => {
     // Items are nested inside data.items, not at top level
@@ -209,31 +218,101 @@ export default function Channels() {
     if (isLoading) {
       return (
         <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color="#1D1D1D" />
-          <Text style={styles.loadingText}>Loading bookings...</Text>
+          <ActivityIndicator size="large" color={theme.primary} />
+          <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
+            Loading bookings...
+          </Text>
         </View>
       );
     }
 
     return (
-      <View style={styles.centerContainer}>
-        <MaterialIcons name="event-busy" size={48} color="#ccc" />
-        <Text style={styles.emptyText}>No {bookingFilter} bookings yet</Text>
-        <Text style={styles.emptySubtext}>
-          {bookingFilter === "active"
-            ? "Your upcoming bookings will appear here"
-            : "Your booking history will appear here"}
-        </Text>
-      </View>
+      <EmptyState
+        icon="event-busy"
+        title={`No ${bookingFilter} bookings`}
+        description={
+          bookingFilter === "active"
+            ? "Your ongoing or upcoming bookings will appear here once booked."
+            : "Your past booking history will appear here once completed or cancelled."
+        }
+        action={{
+          title: "Explore lodges",
+          onPress: () => router.push("/(tabs)"),
+          variant: "primary",
+        }}
+      />
     );
   };
+
+  if (!isAuthenticated) {
+    return (
+      <SafeAreaView
+        style={[styles.container, dynamicStyles.container]}
+        edges={["top"]}
+      >
+        <View style={[styles.header, dynamicStyles.header]}>
+          <Text style={[styles.headerTitle, dynamicStyles.headerTitle]}>
+            Bookings
+          </Text>
+        </View>
+        <View style={styles.guestContainer}>
+          <View
+            style={[
+              styles.guestIconCircle,
+              {
+                backgroundColor: isDark ? "#122E22" : "#E8F5EF",
+                borderColor: isDark ? "#1D4735" : "#CFE7DC",
+              },
+            ]}
+          >
+            <MaterialIcons
+              name="receipt-long"
+              size={48}
+              color={theme.primary}
+            />
+          </View>
+          <Text style={[styles.guestTitle, { color: theme.text }]}>
+            Track Your Bookings
+          </Text>
+          <Text
+            style={[styles.guestSubtitle, { color: theme.textSecondary }]}
+          >
+            Sign in to view your reservation status, track escrow payments, and
+            schedule lodge inspections.
+          </Text>
+          <TouchableOpacity
+            style={[
+              styles.guestButton,
+              { backgroundColor: theme.primary },
+            ]}
+            onPress={() => router.push("/(auth)/login")}
+            activeOpacity={0.85}
+          >
+            <MaterialIcons
+              name="login"
+              size={18}
+              color={theme.buttonText}
+            />
+            <Text
+              style={[
+                styles.guestButtonText,
+                { color: theme.buttonText },
+              ]}
+            >
+              Sign In to Continue
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView
       style={[styles.container, dynamicStyles.container]}
       edges={["top"]}
     >
-      <View style={styles.header}>
+      <View style={[styles.header, dynamicStyles.header]}>
         <Text style={[styles.headerTitle, dynamicStyles.headerTitle]}>
           Bookings
         </Text>
@@ -302,26 +381,29 @@ const createDynamicStyles = (theme: any) => {
     container: {
       backgroundColor: theme.background,
     },
+    header: {
+      borderBottomColor: theme.border,
+    },
     headerTitle: {
       color: theme.text,
     },
     filterTab: {
-      backgroundColor: theme.background,
-      borderColor: theme.primary,
+      backgroundColor: theme.surface,
+      borderColor: theme.border,
     },
     filterTabActive: {
-      backgroundColor: theme.primaryVariant,
-      borderColor: theme.primaryVariant,
+      backgroundColor: theme.primary,
+      borderColor: theme.primary,
     },
     filterTabText: {
-      color: theme.text,
+      color: theme.textSecondary,
     },
     filterTabTextActive: {
       color: theme.buttonText,
     },
     bookingCard: {
-      backgroundColor: theme.surfaceBackground,
-      borderColor: theme.border,
+      backgroundColor: theme.surface,
+      borderColor: theme.cardBorder,
     },
     lodgeTitle: {
       color: theme.text,
@@ -335,45 +417,35 @@ const createDynamicStyles = (theme: any) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FFF",
   },
   header: {
     paddingHorizontal: 16,
-    paddingVertical: 16,
+    paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#E0E0E0",
   },
   headerTitle: {
-    fontSize: 28,
-    fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
+    fontSize: 24,
+    fontFamily: "Jakarta-Bold",
   },
   filterTabs: {
     flexDirection: "row",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    marginTop: 24,
     gap: 8,
   },
   filterTab: {
     paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 20,
-    // backgroundColor: "#F5F5F5",
+    paddingVertical: 8,
+    borderRadius: radius.pill,
     borderWidth: 1,
-    // borderColor: "#E0E0E0",
   },
-  filterTabActive: {
-    // backgroundColor: "#1D1D1D",
-    // borderColor: "#1D1D1D",
-  },
+  filterTabActive: {},
   filterTabText: {
     fontSize: 13,
-    fontFamily: "Atkinson-Regular",
-    // color: "#666",
+    fontFamily: "Jakarta-Medium",
   },
   filterTabTextActive: {
-    // color: "#FFF",
+    fontFamily: "Jakarta-Bold",
   },
   listContent: {
     paddingHorizontal: 16,
@@ -505,5 +577,46 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: "Atkinson-Regular",
     color: "#1D1D1D",
+  },
+  guestContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 32,
+    marginTop: -40,
+  },
+  guestIconCircle: {
+    width: 96,
+    height: 96,
+    borderRadius: radius.pill,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 20,
+  },
+  guestTitle: {
+    fontSize: 22,
+    fontFamily: typography.fonts.bold,
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  guestSubtitle: {
+    fontSize: 14,
+    lineHeight: 22,
+    textAlign: "center",
+    marginBottom: 24,
+    fontFamily: typography.fonts.regular,
+  },
+  guestButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 24,
+    paddingVertical: 14,
+    borderRadius: radius.pill,
+  },
+  guestButtonText: {
+    fontSize: 15,
+    fontFamily: typography.fonts.bold,
   },
 });

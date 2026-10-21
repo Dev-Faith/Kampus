@@ -1,45 +1,68 @@
+import { EmptyState } from "@/components/ui";
+import { radius, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useMemo } from "react";
+import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function NotificationsScreen() {
   const router = useRouter();
   const { theme } = useTheme();
-  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
 
   return (
     <SafeAreaView
-      style={[styles.container, dynamicStyles.container]}
+      style={[styles.container, { backgroundColor: theme.background }]}
       edges={["top"]}
     >
-      <View style={[styles.header, dynamicStyles.header]}>
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.surface,
+            borderBottomColor: theme.border,
+          },
+        ]}
+      >
         <TouchableOpacity
-          style={[styles.backButton, dynamicStyles.backButton]}
+          style={[
+            styles.backButton,
+            {
+              backgroundColor: theme.surfaceVariant,
+              borderColor: theme.border,
+            },
+          ]}
           onPress={() => router.back()}
           activeOpacity={0.7}
         >
           <MaterialIcons name="chevron-left" size={24} color={theme.text} />
         </TouchableOpacity>
-        <Text style={[styles.title, dynamicStyles.title]}>Notifications</Text>
+        <Text
+          style={[
+            styles.title,
+            {
+              color: theme.text,
+              fontFamily: typography.fonts.bold,
+            },
+          ]}
+        >
+          Notifications
+        </Text>
         <View style={styles.backButtonSpacer} />
       </View>
 
-      <View style={styles.emptyContainer}>
-        <MaterialIcons
-          name="notifications-off"
-          size={48}
-          color={theme.border}
-          style={styles.emptyIcon}
+      <View style={styles.content}>
+        <EmptyState
+          icon="notifications-none"
+          title="No Notifications Yet"
+          description="You're completely up to date. You will receive real-time alerts here when landlords respond to your inquiries or bookings change status."
+          action={{
+            title: "Back to Home",
+            onPress: () => router.push("/(tabs)"),
+            variant: "outline",
+          }}
         />
-        <Text style={[styles.emptyText, dynamicStyles.emptyText]}>
-          No notifications yet
-        </Text>
-        <Text style={[styles.emptySubtext, dynamicStyles.emptySubtext]}>
-          You'll see booking updates here when notifications are available.
-        </Text>
       </View>
     </SafeAreaView>
   );
@@ -48,72 +71,33 @@ export default function NotificationsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F5F5F5",
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
     borderBottomWidth: 1,
   },
   backButton: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
+    borderWidth: 1,
   },
   backButtonSpacer: {
     width: 40,
   },
   title: {
-    fontSize: 22,
-    fontFamily: "Atkinson-Bold",
+    fontSize: 18,
+    letterSpacing: -0.2,
   },
-  emptyContainer: {
+  content: {
     flex: 1,
-    alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 16,
-  },
-  emptyIcon: {
-    marginBottom: 16,
-  },
-  emptyText: {
-    fontSize: 16,
-    fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
-    marginBottom: 4,
-  },
-  emptySubtext: {
-    fontSize: 13,
-    fontFamily: "Atkinson-Regular",
-    color: "#999",
-    textAlign: "center",
   },
 });
 
-const createDynamicStyles = (theme: any) =>
-  StyleSheet.create({
-    container: {
-      backgroundColor: theme.background,
-    },
-    header: {
-      backgroundColor: theme.surface,
-      borderBottomColor: theme.border,
-    },
-    backButton: {
-      backgroundColor: theme.surfaceVariant,
-    },
-    title: {
-      color: theme.text,
-    },
-    emptyText: {
-      color: theme.text,
-    },
-    emptySubtext: {
-      color: theme.textSecondary,
-    },
-  });

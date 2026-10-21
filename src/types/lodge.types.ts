@@ -49,7 +49,13 @@ export interface Lodge {
   images: LodgeImage[];
   distanceToCampus?: number; // in kilometers
   category: "lodge" | "room" | "apartment" | "hostel" | "flat" | "premium";
-  status?: "available" | "occupied" | "under_dispute" | "unavailable";
+  status?:
+    | "available"
+    | "occupied"
+    | "under_dispute"
+    | "unavailable"
+    | "booked"
+    | "maintenance";
   occupancyStatus?:
     | "available"
     | "booked"
@@ -72,6 +78,7 @@ export interface LodgeFilter {
   category?: string;
   amenityIds?: string[];
   searchQuery?: string;
+  university?: string;
 }
 
 export interface LodgesResponse {

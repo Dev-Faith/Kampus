@@ -1,95 +1,100 @@
+import { radius, shadows, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
-import { Ionicons } from "@expo/vector-icons";
-import React, { useMemo, useState } from "react";
+import { MaterialIcons } from "@expo/vector-icons";
+import React, { useState } from "react";
 import {
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 
 interface CategoryTabProps {
   onCategoryChange?: (category: string) => void;
+  selectedCategory?: string;
 }
 
-const CategoryTab = ({ onCategoryChange }: CategoryTabProps) => {
-  const [activeCategory, setActiveCategory] = useState("All");
-  const { theme } = useTheme();
-  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
+const CATEGORIES: { id: string; name: string; icon: keyof typeof MaterialIcons.glyphMap }[] = [
+  { id: "1", name: "All", icon: "dashboard" },
+  { id: "2", name: "Lodges", icon: "home" },
+  { id: "3", name: "Rooms", icon: "meeting-room" },
+  { id: "4", name: "Apartments", icon: "apartment" },
+  { id: "5", name: "Hostels", icon: "hotel" },
+  { id: "6", name: "Premium", icon: "workspace-premium" },
+  { id: "7", name: "Flats", icon: "domain" },
+];
 
-  const categories = [
-    { id: "1", name: "All" },
-    { id: "2", name: "Lodges" },
-    { id: "3", name: "Rooms" },
-    { id: "4", name: "Apartments" },
-    { id: "5", name: "Hostels" },
-    { id: "6", name: "Premium" },
-    { id: "7", name: "Flats" },
-  ];
+export const CategoryTab: React.FC<CategoryTabProps> = ({
+  onCategoryChange,
+  selectedCategory,
+}) => {
+  const [activeCategory, setActiveCategory] = useState("All");
+  const { theme, isDark } = useTheme();
+
+  const current = selectedCategory || activeCategory;
 
   const handleCategoryPress = (categoryName: string) => {
     setActiveCategory(categoryName);
-    if (onCategoryChange) {
-      onCategoryChange(categoryName);
-    }
-  };
-
-  const handleSort = () => {
-    // TODO: Open sort modal/menu
-    console.log("Open sort options");
+    onCategoryChange?.(categoryName);
   };
 
   return (
-    <View style={styles.categoryContainer}>
-      {/* Sort Button */}
-      <TouchableOpacity
-        style={[styles.sortButton, dynamicStyles.sortButton]}
-        onPress={handleSort}
-        activeOpacity={0.7}
-      >
-        <Ionicons name="swap-vertical" size={16} color={theme.text} />
-        <Text style={[styles.sortText, dynamicStyles.sortText]}>Sort</Text>
-        <View
-          style={{
-            height: 16,
-            width: 1,
-            backgroundColor: theme.text,
-            marginLeft: 4,
-          }}
-        ></View>
-      </TouchableOpacity>
-
-      {/* Categories */}
+    <View style={styles.container}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.ScrollViewStyle}
+        contentContainerStyle={styles.scrollContent}
       >
-        {categories.map((cat) => (
-          <Pressable
-            style={[
-              styles.pill,
-              dynamicStyles.pill,
-              activeCategory === cat.name && styles.activePill,
-              activeCategory === cat.name && dynamicStyles.activePill,
-            ]}
-            key={cat.id}
-            onPress={() => handleCategoryPress(cat.name)}
-          >
-            <Text
+        {CATEGORIES.map((cat) => {
+          const isActive = current.toLowerCase() === cat.name.toLowerCase();
+
+          return (
+            <Pressable
+              key={cat.id}
               style={[
-                styles.pillText,
-                dynamicStyles.pillText,
-                activeCategory === cat.name && styles.activePillText,
-                activeCategory === cat.name && dynamicStyles.activePillText,
+                styles.pill,
+                isActive ? shadows.subtle : shadows.none,
+                {
+                  backgroundColor: isActive
+                    ? theme.primary
+                    : isDark
+                      ? "#151F1B"
+                      : "#FFFFFF",
+                  borderColor: isActive
+                    ? theme.primary
+                    : theme.cardBorder,
+                },
               ]}
+              onPress={() => handleCategoryPress(cat.name)}
             >
-              {cat.name}
-            </Text>
-          </Pressable>
-        ))}
+              <MaterialIcons
+                name={cat.icon}
+                size={16}
+                color={
+                  isActive
+                    ? theme.buttonText
+                    : cat.name === "Premium"
+                      ? theme.accent
+                      : theme.textSecondary
+                }
+              />
+              <Text
+                style={[
+                  styles.pillText,
+                  {
+                    color: isActive ? theme.buttonText : theme.text,
+                    fontFamily: isActive
+                      ? typography.fonts.bold
+                      : typography.fonts.medium,
+                  },
+                ]}
+              >
+                {cat.name}
+              </Text>
+            </Pressable>
+          );
+        })}
       </ScrollView>
     </View>
   );
@@ -97,78 +102,26 @@ const CategoryTab = ({ onCategoryChange }: CategoryTabProps) => {
 
 export default CategoryTab;
 
-const createDynamicStyles = (theme: any) =>
-  StyleSheet.create({
-    sortButton: {
-      backgroundColor: theme.background,
-      borderColor: theme.sortButtonBorder,
-    },
-    sortText: {
-      color: theme.text,
-    },
-    pill: {
-      // backgroundColor: theme.surface,
-      borderColor: theme.border,
-    },
-    pillText: {
-      color: theme.textSecondary,
-    },
-    activePill: {
-      // backgroundColor: theme.button,
-      borderColor: theme.button,
-    },
-    activePillText: {
-      color: theme.text,
-    },
-  });
-
 const styles = StyleSheet.create({
-  categoryContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+  container: {
+    paddingVertical: 0,
   },
-  sortButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-    borderRadius: 8,
-    backgroundColor: "#fff",
-    // borderWidth: 1,
-    // borderColor: "#C8E6C9",
-    minWidth: 50,
-    justifyContent: "center",
-  },
-  sortText: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Bold",
-    color: "#black",
-  },
-  ScrollViewStyle: {
+  scrollContent: {
     flexDirection: "row",
     gap: 8,
-    paddingRight: 0,
+    paddingVertical: 2,
   },
   pill: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    // borderRadius: 20,
-    // backgroundColor: "transparent",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: radius.pill,
+    borderWidth: 1,
   },
   pillText: {
-    fontSize: 14,
-    color: "#999",
-    fontFamily: "Atkinson-Regular",
-  },
-  activePill: {
-    // backgroundColor: "#F0F8F4",
-    borderBottomWidth: 1,
-    borderColor: "black",
-  },
-  activePillText: {
-    color: "black",
-    fontFamily: "Atkinson-Bold",
+    fontSize: 13,
+    letterSpacing: 0.1,
   },
 });

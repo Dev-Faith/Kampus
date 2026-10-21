@@ -354,7 +354,7 @@ const SplashScreen: React.FC = () => {
               user: storedUser,
               accessToken: tokens.accessToken,
               refreshToken: tokens.refreshToken || "",
-              userRole: resolvedRole,
+              userRole: resolvedRole || undefined,
               profileCompleted,
               loginMethod: "password",
             }),
@@ -490,15 +490,25 @@ const SplashScreen: React.FC = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <Image
-        source={require("../../../assets/images/icon.png")}
-        style={styles.logo}
-        resizeMode="contain"
-      />
-      <Text style={[styles.title, { color: theme.text }]}>Kampus</Text>
-      <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-        Find Your Perfect Dwelling
-      </Text>
+      <View style={styles.splashBrandContainer}>
+        <Image
+          source={require("../../../assets/img/logo.png")}
+          style={styles.logo}
+          resizeMode="contain"
+        />
+        <View style={styles.titleRow}>
+          <Text style={[styles.title, { color: theme.text }]}>Kampus</Text>
+          <View style={[styles.brandDot, { backgroundColor: theme.accent }]} />
+        </View>
+        <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
+          PREMIUM STUDENT ACCOMMODATION
+        </Text>
+        <ActivityIndicator
+          size="small"
+          color={theme.primary}
+          style={styles.splashSpinner}
+        />
+      </View>
     </View>
   );
 };
@@ -509,19 +519,41 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  logo: {
-    width: 120,
-    height: 120,
-    marginBottom: 24,
+  splashBrandContainer: {
+    alignItems: "center",
+    justifyContent: "center",
   },
-  title: {
-    fontSize: 32,
-    fontFamily: "Atkinson-Bold",
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "center",
+  },
+  brandDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginLeft: 4,
     marginBottom: 8,
   },
+  splashSpinner: {
+    marginTop: 28,
+  },
+  logo: {
+    width: 96,
+    height: 96,
+    borderRadius: 20,
+    marginBottom: 20,
+  },
+  title: {
+    fontSize: 34,
+    fontFamily: "Atkinson-Bold",
+    letterSpacing: -0.6,
+  },
   subtitle: {
-    fontSize: 16,
-    fontFamily: "Atkinson-Regular",
+    fontSize: 11,
+    fontFamily: "Atkinson-Bold",
+    letterSpacing: 2,
+    marginTop: 6,
   },
   lockHero: {
     flex: 1,

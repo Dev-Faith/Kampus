@@ -21,7 +21,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function BookingDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const theme = useTheme();
+  const { theme, isDark } = useTheme();
   const [showPaymentDetails, setShowPaymentDetails] = React.useState(false);
   const [cancelBooking, { isLoading: isCancelling }] =
     useCancelBookingMutation();
@@ -70,30 +70,30 @@ export default function BookingDetailScreen() {
     switch (lowerStatus) {
       case "confirmed":
       case "active":
-        return "#2E7D32";
+        return theme.success;
       case "pending":
-        return "#F57C00";
+        return theme.warning;
       case "completed":
-        return "#0277BD";
+        return theme.info;
       case "cancelled":
       case "disputed":
-        return "#D32F2F";
+        return theme.error;
       default:
-        return "#666";
+        return theme.textSecondary;
     }
   };
 
   if (!id) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
+      <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={["top"]}>
         <View style={styles.centerState}>
-          <MaterialIcons name="error-outline" size={48} color="#D32F2F" />
-          <Text style={styles.stateTitle}>Missing booking</Text>
+          <MaterialIcons name="error-outline" size={48} color={theme.error} />
+          <Text style={[styles.stateTitle, { color: theme.text }]}>Missing booking</Text>
           <TouchableOpacity
-            style={styles.primaryButton}
+            style={[styles.primaryButton, { backgroundColor: theme.primary }]}
             onPress={() => router.back()}
           >
-            <Text style={styles.primaryButtonText}>Go back</Text>
+            <Text style={[styles.primaryButtonText, { color: theme.buttonText }]}>Go back</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -102,10 +102,10 @@ export default function BookingDetailScreen() {
 
   if (isLoading) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
+      <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={["top"]}>
         <View style={styles.centerState}>
-          <ActivityIndicator size="large" color="#1D1D1D" />
-          <Text style={styles.stateTitle}>Loading booking</Text>
+          <ActivityIndicator size="large" color={theme.primary} />
+          <Text style={[styles.stateTitle, { color: theme.text }]}>Loading booking</Text>
         </View>
       </SafeAreaView>
     );
@@ -113,25 +113,26 @@ export default function BookingDetailScreen() {
 
   if (error || !booking) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
+      <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={["top"]}>
         <View style={styles.centerState}>
-          <MaterialIcons name="error-outline" size={48} color="#D32F2F" />
-          <Text style={styles.stateTitle}>Unable to load booking</Text>
+          <MaterialIcons name="error-outline" size={48} color={theme.error} />
+          <Text style={[styles.stateTitle, { color: theme.text }]}>Unable to load booking</Text>
           <TouchableOpacity
-            style={styles.primaryButton}
+            style={[styles.primaryButton, { backgroundColor: theme.primary }]}
             onPress={() => router.back()}
           >
-            <Text style={styles.primaryButtonText}>Go back</Text>
+            <Text style={[styles.primaryButtonText, { color: theme.buttonText }]}>Go back</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
     );
   }
 
+  const statusLower = String(booking?.data?.status || "").toLowerCase();
   const canCancel =
-    booking?.data?.status === "PENDING" ||
-    booking?.data?.status === "CONFIRMED" ||
-    booking?.data?.status === "ACTIVE";
+    statusLower === "pending" ||
+    statusLower === "confirmed" ||
+    statusLower === "active";
 
   // Extract the booking data from the nested response
   const bookingData = booking?.data;
@@ -167,7 +168,10 @@ export default function BookingDetailScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
+    <SafeAreaView
+      style={[styles.container, { backgroundColor: theme.background }]}
+      edges={["top"]}
+    >
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}

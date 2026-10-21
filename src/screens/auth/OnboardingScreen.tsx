@@ -1,74 +1,88 @@
 /**
- * Onboarding Carousel - Value propositions introduction
+ * Onboarding Carousel - Industry-grade value propositions introduction
+ * Features tangible visual proof mockups, instant guest discovery on Skip, and tactile haptics.
  */
 
+import { Button } from "@/components/ui";
+import { radius, shadows, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
-import StorageService from "@/services/storage.service";
+import { StorageService } from "@/services/storage.service";
 import { useAppDispatch } from "@/store/hooks";
 import { setOnboardingCompleted } from "@/store/slices/authSlice";
 import { MaterialIcons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
-import React, { useMemo, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   Dimensions,
   FlatList,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 const { width } = Dimensions.get("window");
 
+type SlideType = "inspected_lodge" | "escrow_vault" | "verified_amenities";
+
 interface OnboardingSlide {
   id: string;
-  icon: string;
+  type: SlideType;
+  badge: string;
   title: string;
+  subtitle: string;
   description: string;
-  color: string;
+  accentColor: string;
 }
 
 const ONBOARDING_SLIDES: OnboardingSlide[] = [
   {
     id: "1",
-    icon: "security",
-    title: "Zero Scams",
+    type: "inspected_lodge",
+    badge: "100% INSPECTED",
+    title: "Zero Scams Guaranteed",
+    subtitle: "Vetted Landlords & Real Lodges",
     description:
-      "All landlords are verified and properties are inspected for your safety",
-    color: "#0052CC",
+      "Every property is physically inspected by Kampus field agents and every landlord verified with legal identification.",
+    accentColor: "#0E4D38",
   },
   {
     id: "2",
-    icon: "verified-user",
-    title: "Escrow Protection",
+    type: "escrow_vault",
+    badge: "ESCROW SECURITY",
+    title: "Protected Rent Payments",
+    subtitle: "Funds Held Safely in Trust",
     description:
-      "Your money is held securely until you physically verify the property",
-    color: "#D97706",
+      "Your rent is locked in regulated escrow and only released to the landlord after you inspect the lodge and sign.",
+    accentColor: "#D49E35",
   },
   {
     id: "3",
-    icon: "check-circle",
+    type: "verified_amenities",
+    badge: "GUARANTEED LIVING",
     title: "Verified Amenities",
+    subtitle: "Real Power, Water & Security",
     description:
-      "Every listed amenity is verified and guaranteed by the platform",
-    color: "#22C55E",
+      "No fake photos or exaggerated promises. Solar inverters, water flow, and gate security are checked before listing.",
+    accentColor: "#1B7A5A",
   },
 ];
 
 const OnboardingScreen: React.FC = () => {
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const [currentIndex, setCurrentIndex] = useState(0);
   const flatListRef = useRef<FlatList>(null);
-  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
 
   const markOnboardingCompleted = async () => {
     try {
       await StorageService.setOnboardingCompleted(true);
     } catch (error) {
-      // AsyncStorage may not be fully initialized yet - that's ok
-      // We still update Redux so the state is correct in memory
       console.debug(
         "Storage unavailable during onboarding, continuing anyway",
         error,
@@ -77,12 +91,18 @@ const OnboardingScreen: React.FC = () => {
     dispatch(setOnboardingCompleted(true));
   };
 
+  /**
+   * Industry Standard: Skip is a fast escape hatch to immediate Value (Discovery Feed).
+   * It drops the student directly into the lodge listings without a forced registration wall.
+   */
   const handleSkip = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     await markOnboardingCompleted();
-    router.push("/(auth)/role-selection");
+    router.replace("/(tabs)");
   };
 
   const handleNext = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     if (currentIndex < ONBOARDING_SLIDES.length - 1) {
       flatListRef.current?.scrollToIndex({
         index: currentIndex + 1,
@@ -94,28 +114,636 @@ const OnboardingScreen: React.FC = () => {
     }
   };
 
-  const handleScroll = (event: any) => {
+  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const index = Math.round(event.nativeEvent.contentOffset.x / width);
-    setCurrentIndex(index);
+    if (index !== currentIndex && index >= 0 && index < ONBOARDING_SLIDES.length) {
+      setCurrentIndex(index);
+      Haptics.selectionAsync().catch(() => {});
+    }
+  };
+
+  // Render tangible visual mockup for each slide
+  const renderSlideMockup = (type: SlideType) => {
+    switch (type) {
+      case "inspected_lodge":
+        return (
+          <View
+            style={[
+              styles.mockCard,
+              {
+                backgroundColor: theme.surface,
+                borderColor: isDark ? "#1E3B2C" : "#D4E8DD",
+              },
+            ]}
+          >
+            {/* Mock Lodge Visual Header */}
+            <View
+              style={[
+                styles.mockHeaderBanner,
+                {
+                  backgroundColor: isDark ? "#132E22" : "#EBF7F1",
+                  borderBottomColor: isDark ? "#1A402F" : "#D8EDE3",
+                },
+              ]}
+            >
+              <View style={styles.mockBadgeRow}>
+                <View
+                  style={[
+                    styles.mockVerifyPill,
+                    {
+                      backgroundColor: isDark ? "#0D3D2A" : "#D6F2E2",
+                      borderColor: isDark ? "#1B6347" : "#A3D8B9",
+                    },
+                  ]}
+                >
+                  <MaterialIcons
+                    name="verified"
+                    size={14}
+                    color={isDark ? "#34D399" : "#0E4D38"}
+                  />
+                  <Text
+                    style={[
+                      styles.mockVerifyPillText,
+                      { color: isDark ? "#34D399" : "#0E4D38" },
+                    ]}
+                  >
+                    PHYSICALLY INSPECTED
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.mockRatingPill,
+                    { backgroundColor: isDark ? "#2A200B" : "#FBF5E8" },
+                  ]}
+                >
+                  <MaterialIcons name="star" size={13} color="#D49E35" />
+                  <Text
+                    style={[
+                      styles.mockRatingText,
+                      { color: isDark ? "#FBBF24" : "#A67417" },
+                    ]}
+                  >
+                    4.9
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.mockBuildingVisual}>
+                <MaterialIcons
+                  name="apartment"
+                  size={42}
+                  color={isDark ? "#34D399" : theme.primary}
+                />
+              </View>
+            </View>
+
+            {/* Lodge Content */}
+            <View style={styles.mockBody}>
+              <View style={styles.mockTitleRow}>
+                <Text
+                  style={[
+                    styles.mockLodgeTitle,
+                    {
+                      color: theme.text,
+                      fontFamily: typography.fonts.bold,
+                    },
+                  ]}
+                >
+                  Emerald Crest Lodge
+                </Text>
+                <Text
+                  style={[
+                    styles.mockPrice,
+                    {
+                      color: theme.primary,
+                      fontFamily: typography.fonts.extraBold,
+                    },
+                  ]}
+                >
+                  ₦380k
+                  <Text
+                    style={[
+                      styles.mockPriceUnit,
+                      { color: theme.textTertiary },
+                    ]}
+                  >
+                    /yr
+                  </Text>
+                </Text>
+              </View>
+
+              <View style={styles.mockMetaRow}>
+                <MaterialIcons
+                  name="location-on"
+                  size={14}
+                  color={theme.primary}
+                />
+                <Text
+                  style={[
+                    styles.mockLocation,
+                    {
+                      color: theme.textSecondary,
+                      fontFamily: typography.fonts.medium,
+                    },
+                  ]}
+                >
+                  University Main Gate • 3 min walk
+                </Text>
+              </View>
+
+              <View
+                style={[
+                  styles.mockInspectionFooter,
+                  {
+                    backgroundColor: isDark ? "#12251D" : "#F4FBF7",
+                    borderColor: isDark ? "#1B3B2E" : "#E2EFE7",
+                  },
+                ]}
+              >
+                <MaterialIcons
+                  name="shield"
+                  size={14}
+                  color={theme.primary}
+                />
+                <Text
+                  style={[
+                    styles.mockInspectionText,
+                    {
+                      color: theme.textSecondary,
+                      fontFamily: typography.fonts.regular,
+                    },
+                  ]}
+                >
+                  Title verified & rent guaranteed by Kampus
+                </Text>
+              </View>
+            </View>
+          </View>
+        );
+
+      case "escrow_vault":
+        return (
+          <View
+            style={[
+              styles.mockCard,
+              {
+                backgroundColor: theme.surface,
+                borderColor: isDark ? "#3B2E15" : "#EEDBB0",
+              },
+            ]}
+          >
+            {/* Escrow Header */}
+            <View
+              style={[
+                styles.mockHeaderBanner,
+                {
+                  backgroundColor: isDark ? "#281E0D" : "#FBF5E8",
+                  borderBottomColor: isDark ? "#453416" : "#EEDBB0",
+                },
+              ]}
+            >
+              <View style={styles.vaultHeaderRow}>
+                <View
+                  style={[
+                    styles.vaultIconCircle,
+                    { backgroundColor: isDark ? "#3E2E14" : "#F3E3C3" },
+                  ]}
+                >
+                  <MaterialIcons name="lock" size={20} color={theme.accent} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[
+                      styles.vaultHeaderText,
+                      {
+                        color: theme.accentText,
+                        fontFamily: typography.fonts.bold,
+                      },
+                    ]}
+                  >
+                    KAMPUS ESCROW VAULT
+                  </Text>
+                  <Text
+                    style={[
+                      styles.vaultSubheaderText,
+                      {
+                        color: theme.textTertiary,
+                        fontFamily: typography.fonts.regular,
+                      },
+                    ]}
+                  >
+                    100% Regulated Trust Account
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.vaultLockStatus,
+                    {
+                      backgroundColor: isDark ? "#122B1E" : "#E4F5EB",
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.vaultLockStatusText,
+                      { color: isDark ? "#34D399" : "#0E4D38" },
+                    ]}
+                  >
+                    LOCKED
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Escrow Body */}
+            <View style={styles.mockBody}>
+              <View style={styles.vaultAmountBox}>
+                <Text
+                  style={[
+                    styles.vaultAmountLabel,
+                    {
+                      color: theme.textSecondary,
+                      fontFamily: typography.fonts.medium,
+                    },
+                  ]}
+                >
+                  Student Rent in Safe Custody
+                </Text>
+                <Text
+                  style={[
+                    styles.vaultAmountValue,
+                    {
+                      color: theme.text,
+                      fontFamily: typography.fonts.extraBold,
+                    },
+                  ]}
+                >
+                  ₦450,000
+                  <Text style={{ fontSize: 13, color: theme.textTertiary }}>
+                    .00
+                  </Text>
+                </Text>
+              </View>
+
+              {/* 3 Step Flow */}
+              <View style={styles.escrowStepsRow}>
+                <View style={styles.escrowStep}>
+                  <View
+                    style={[
+                      styles.escrowStepCircle,
+                      {
+                        backgroundColor: isDark ? "#132D20" : "#E2F4EB",
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.escrowStepNum,
+                        { color: theme.primary },
+                      ]}
+                    >
+                      1
+                    </Text>
+                  </View>
+                  <Text
+                    style={[
+                      styles.escrowStepLabel,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
+                    You Pay Safe
+                  </Text>
+                </View>
+
+                <MaterialIcons
+                  name="arrow-forward"
+                  size={14}
+                  color={theme.textTertiary}
+                />
+
+                <View style={styles.escrowStep}>
+                  <View
+                    style={[
+                      styles.escrowStepCircle,
+                      {
+                        backgroundColor: isDark ? "#2A200B" : "#FBF5E8",
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.escrowStepNum,
+                        { color: theme.accent },
+                      ]}
+                    >
+                      2
+                    </Text>
+                  </View>
+                  <Text
+                    style={[
+                      styles.escrowStepLabel,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
+                    Inspect Lodge
+                  </Text>
+                </View>
+
+                <MaterialIcons
+                  name="arrow-forward"
+                  size={14}
+                  color={theme.textTertiary}
+                />
+
+                <View style={styles.escrowStep}>
+                  <View
+                    style={[
+                      styles.escrowStepCircle,
+                      {
+                        backgroundColor: isDark ? "#132D20" : "#E2F4EB",
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.escrowStepNum,
+                        { color: theme.primary },
+                      ]}
+                    >
+                      3
+                    </Text>
+                  </View>
+                  <Text
+                    style={[
+                      styles.escrowStepLabel,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
+                    Keys Handed
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        );
+
+      case "verified_amenities":
+        return (
+          <View
+            style={[
+              styles.mockCard,
+              {
+                backgroundColor: theme.surface,
+                borderColor: isDark ? "#1E3B2C" : "#D4E8DD",
+              },
+            ]}
+          >
+            {/* Checklist Header */}
+            <View
+              style={[
+                styles.mockHeaderBanner,
+                {
+                  backgroundColor: isDark ? "#132E22" : "#EBF7F1",
+                  borderBottomColor: isDark ? "#1A402F" : "#D8EDE3",
+                },
+              ]}
+            >
+              <View style={styles.checklistHeaderRow}>
+                <MaterialIcons
+                  name="fact-check"
+                  size={20}
+                  color={theme.primary}
+                />
+                <Text
+                  style={[
+                    styles.checklistHeaderText,
+                    {
+                      color: theme.text,
+                      fontFamily: typography.fonts.bold,
+                    },
+                  ]}
+                >
+                  Live Amenity Inspection Audit
+                </Text>
+                <View
+                  style={[
+                    styles.mockVerifyPill,
+                    {
+                      backgroundColor: isDark ? "#0D3D2A" : "#D6F2E2",
+                      borderColor: isDark ? "#1B6347" : "#A3D8B9",
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.mockVerifyPillText,
+                      { color: isDark ? "#34D399" : "#0E4D38" },
+                    ]}
+                  >
+                    PASSED
+                  </Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Checklist Grid */}
+            <View style={styles.mockBody}>
+              <View style={styles.amenitiesGrid}>
+                {[
+                  {
+                    icon: "bolt" as const,
+                    title: "24/7 Power",
+                    desc: "Solar + Generator",
+                  },
+                  {
+                    icon: "water-drop" as const,
+                    title: "Borehole Water",
+                    desc: "Constant Pressure",
+                  },
+                  {
+                    icon: "security" as const,
+                    title: "Gated Security",
+                    desc: "Uniformed Guard",
+                  },
+                  {
+                    icon: "wifi" as const,
+                    title: "Broadband",
+                    desc: "Campus Fiber Ready",
+                  },
+                ].map((item, idx) => (
+                  <View
+                    key={idx}
+                    style={[
+                      styles.amenityTile,
+                      {
+                        backgroundColor: isDark ? "#12251D" : "#F7FBF9",
+                        borderColor: isDark ? "#1A382A" : "#E2EFE7",
+                      },
+                    ]}
+                  >
+                    <MaterialIcons
+                      name={item.icon}
+                      size={18}
+                      color={theme.primary}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={[
+                          styles.amenityTitle,
+                          {
+                            color: theme.text,
+                            fontFamily: typography.fonts.semiBold,
+                          },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {item.title}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.amenityDesc,
+                          {
+                            color: theme.textTertiary,
+                            fontFamily: typography.fonts.regular,
+                          },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {item.desc}
+                      </Text>
+                    </View>
+                    <MaterialIcons
+                      name="check-circle"
+                      size={16}
+                      color={isDark ? "#34D399" : "#0E4D38"}
+                    />
+                  </View>
+                ))}
+              </View>
+            </View>
+          </View>
+        );
+    }
   };
 
   const renderSlide = ({ item }: { item: OnboardingSlide }) => (
     <View style={[styles.slide, { width }]}>
-      <MaterialIcons
-        name={item.icon as any}
-        size={80}
-        color={item.color}
-        style={styles.icon}
-      />
-      <Text style={[styles.title, dynamicStyles.title]}>{item.title}</Text>
-      <Text style={[styles.description, dynamicStyles.description]}>
+      {/* Tangible Mockup Visual Preview Component */}
+      <View style={styles.visualContainer}>
+        {renderSlideMockup(item.type)}
+      </View>
+
+      {/* Pill Badge */}
+      <View
+        style={[
+          styles.badgePill,
+          {
+            backgroundColor: isDark ? "#232616" : "#FBF5E8",
+            borderColor: isDark ? "#453818" : "#EEDBB0",
+          },
+        ]}
+      >
+        <Text
+          style={[
+            styles.badgeText,
+            {
+              color: isDark ? "#FBBF24" : "#A67417",
+              fontFamily: typography.fonts.bold,
+            },
+          ]}
+        >
+          {item.badge}
+        </Text>
+      </View>
+
+      {/* Typography Hierarchy */}
+      <Text
+        style={[
+          styles.title,
+          {
+            color: theme.text,
+            fontFamily: typography.fonts.extraBold,
+          },
+        ]}
+      >
+        {item.title}
+      </Text>
+
+      <Text
+        style={[
+          styles.subtitle,
+          {
+            color: theme.primary,
+            fontFamily: typography.fonts.semiBold,
+          },
+        ]}
+      >
+        {item.subtitle}
+      </Text>
+
+      <Text
+        style={[
+          styles.description,
+          {
+            color: theme.textSecondary,
+            fontFamily: typography.fonts.regular,
+          },
+        ]}
+      >
         {item.description}
       </Text>
     </View>
   );
 
   return (
-    <View style={[styles.container, dynamicStyles.container]}>
+    <SafeAreaView
+      style={[styles.container, { backgroundColor: theme.background }]}
+    >
+      {/* Top Header Row with Skip Action */}
+      <View style={styles.topHeader}>
+        <View style={styles.brandRow}>
+          <MaterialIcons name="roofing" size={24} color={theme.primary} />
+          <Text
+            style={[
+              styles.brandTitle,
+              {
+                color: theme.text,
+                fontFamily: typography.fonts.extraBold,
+              },
+            ]}
+          >
+            Kampus
+          </Text>
+        </View>
+
+        <TouchableOpacity
+          onPress={handleSkip}
+          style={[
+            styles.skipPill,
+            {
+              backgroundColor: isDark ? "#172E23" : "#EBF5F0",
+              borderColor: isDark ? "#234736" : "#D4EADB",
+            },
+          ]}
+          activeOpacity={0.7}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <Text
+            style={[
+              styles.skipPillText,
+              {
+                color: theme.primary,
+                fontFamily: typography.fonts.bold,
+              },
+            ]}
+          >
+            Skip to Lodges
+          </Text>
+          <MaterialIcons name="chevron-right" size={16} color={theme.primary} />
+        </TouchableOpacity>
+      </View>
+
+      {/* Main Slide Carousel */}
       <FlatList
         ref={flatListRef}
         data={ONBOARDING_SLIDES}
@@ -128,44 +756,78 @@ const OnboardingScreen: React.FC = () => {
         showsHorizontalScrollIndicator={false}
       />
 
+      {/* Bottom Controls */}
       <View style={styles.bottomContainer}>
+        {/* Dynamic Expanding Pill Indicators */}
         <View style={styles.dotsContainer}>
-          {ONBOARDING_SLIDES.map((_, index) => (
-            <View
-              key={index}
-              style={[
-                styles.dot,
-                {
-                  backgroundColor:
-                    index === currentIndex ? theme.button : theme.border,
-                },
-              ]}
-            />
-          ))}
+          {ONBOARDING_SLIDES.map((_, index) => {
+            const isActive = index === currentIndex;
+            return (
+              <View
+                key={index}
+                style={[
+                  styles.dot,
+                  {
+                    width: isActive ? 28 : 8,
+                    backgroundColor: isActive
+                      ? theme.primary
+                      : isDark
+                        ? "#2D3B33"
+                        : theme.border,
+                  },
+                ]}
+              />
+            );
+          })}
         </View>
 
+        {/* Action Buttons */}
         <View style={styles.buttonContainer}>
           <TouchableOpacity
             onPress={handleSkip}
-            style={[styles.skipButton, dynamicStyles.skipButton]}
+            style={[
+              styles.guestExploreButton,
+              {
+                borderColor: theme.border,
+                backgroundColor: theme.surface,
+              },
+            ]}
+            activeOpacity={0.75}
           >
-            <Text style={[styles.skipButtonText, dynamicStyles.skipButtonText]}>
-              Skip
+            <Text
+              style={[
+                styles.guestExploreText,
+                {
+                  color: theme.textSecondary,
+                  fontFamily: typography.fonts.semiBold,
+                },
+              ]}
+            >
+              Explore as Guest
             </Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            onPress={handleNext}
-            style={[styles.nextButton, dynamicStyles.nextButton]}
-          >
-            <Text style={[styles.nextButtonText, dynamicStyles.nextButtonText]}>
-              {currentIndex === ONBOARDING_SLIDES.length - 1
+
+          <Button
+            title={
+              currentIndex === ONBOARDING_SLIDES.length - 1
                 ? "Get Started"
-                : "Next"}
-            </Text>
-          </TouchableOpacity>
+                : "Next"
+            }
+            variant="primary"
+            size="md"
+            iconRight={
+              <MaterialIcons
+                name="arrow-forward"
+                size={18}
+                color={theme.buttonText}
+              />
+            }
+            onPress={handleNext}
+            style={styles.nextButton}
+          />
         </View>
       </View>
-    </View>
+    </SafeAreaView>
   );
 };
 
@@ -173,37 +835,269 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  topHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 24,
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
+  brandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  brandTitle: {
+    fontSize: 20,
+    letterSpacing: -0.5,
+  },
+  skipPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    gap: 2,
+  },
+  skipPillText: {
+    fontSize: 12,
+  },
   slide: {
     justifyContent: "center",
     alignItems: "center",
-    paddingHorizontal: 30,
+    paddingHorizontal: 28,
   },
-  icon: {
+  visualContainer: {
+    width: "100%",
+    maxWidth: 340,
     marginBottom: 24,
+    alignItems: "center",
+  },
+  // Mock Cards Common
+  mockCard: {
+    width: "100%",
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    overflow: "hidden",
+    ...shadows.md,
+  },
+  mockHeaderBanner: {
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+  },
+  mockBadgeRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  mockVerifyPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  mockVerifyPillText: {
+    fontSize: 10,
+    fontFamily: typography.fonts.bold,
+    letterSpacing: 0.5,
+  },
+  mockRatingPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+  },
+  mockRatingText: {
+    fontSize: 11,
+    fontFamily: typography.fonts.bold,
+  },
+  mockBuildingVisual: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 12,
+  },
+  mockBody: {
+    padding: 16,
+  },
+  mockTitleRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 4,
+  },
+  mockLodgeTitle: {
+    fontSize: 16,
+  },
+  mockPrice: {
+    fontSize: 16,
+  },
+  mockPriceUnit: {
+    fontSize: 11,
+  },
+  mockMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginBottom: 12,
+  },
+  mockLocation: {
+    fontSize: 12,
+  },
+  mockInspectionFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+  },
+  mockInspectionText: {
+    fontSize: 11,
+  },
+  // Escrow Vault Mock Styles
+  vaultHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  vaultIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  vaultHeaderText: {
+    fontSize: 12,
+    letterSpacing: 0.5,
+  },
+  vaultSubheaderText: {
+    fontSize: 11,
+  },
+  vaultLockStatus: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+  },
+  vaultLockStatusText: {
+    fontSize: 9,
+    fontFamily: typography.fonts.bold,
+    letterSpacing: 0.5,
+  },
+  vaultAmountBox: {
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  vaultAmountLabel: {
+    fontSize: 12,
+    marginBottom: 4,
+  },
+  vaultAmountValue: {
+    fontSize: 26,
+    letterSpacing: -0.5,
+  },
+  escrowStepsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingTop: 8,
+  },
+  escrowStep: {
+    alignItems: "center",
+    gap: 4,
+  },
+  escrowStepCircle: {
+    width: 26,
+    height: 26,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  escrowStepNum: {
+    fontSize: 12,
+    fontFamily: typography.fonts.bold,
+  },
+  escrowStepLabel: {
+    fontSize: 10,
+    fontFamily: typography.fonts.medium,
+  },
+  // Checklist Mock Styles
+  checklistHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  checklistHeaderText: {
+    fontSize: 12,
+  },
+  amenitiesGrid: {
+    gap: 8,
+  },
+  amenityTile: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.md,
+    borderWidth: 1,
+  },
+  amenityTitle: {
+    fontSize: 12,
+  },
+  amenityDesc: {
+    fontSize: 10,
+  },
+  // Slide Typography
+  badgePill: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    marginBottom: 10,
+  },
+  badgeText: {
+    fontSize: 11,
+    letterSpacing: 0.8,
   },
   title: {
-    fontSize: 28,
-    fontFamily: "Atkinson-Bold",
-    marginBottom: 12,
+    fontSize: 24,
+    marginBottom: 6,
+    textAlign: "center",
+    letterSpacing: -0.4,
+  },
+  subtitle: {
+    fontSize: 14,
+    marginBottom: 10,
     textAlign: "center",
   },
   description: {
-    fontSize: 16,
+    fontSize: 13,
     textAlign: "center",
-    lineHeight: 24,
-    fontFamily: "Atkinson-Regular",
+    lineHeight: 20,
+    maxWidth: 320,
   },
   bottomContainer: {
-    paddingBottom: 40,
-    paddingHorizontal: 20,
+    paddingBottom: 32,
+    paddingHorizontal: 24,
   },
   dotsContainer: {
     flexDirection: "row",
     justifyContent: "center",
-    marginBottom: 32,
+    alignItems: "center",
+    marginBottom: 24,
+    height: 8,
   },
   dot: {
-    width: 8,
     height: 8,
     borderRadius: 4,
     marginHorizontal: 4,
@@ -211,57 +1105,24 @@ const styles = StyleSheet.create({
   buttonContainer: {
     flexDirection: "row",
     justifyContent: "space-between",
+    alignItems: "center",
     gap: 12,
   },
-  skipButton: {
+  guestExploreButton: {
     flex: 1,
     paddingVertical: 12,
-    borderRadius: 8,
+    borderRadius: radius.md,
     borderWidth: 1,
     justifyContent: "center",
     alignItems: "center",
+    minHeight: 46,
   },
-  skipButtonText: {
-    fontSize: 16,
-    fontFamily: "Atkinson-Bold",
+  guestExploreText: {
+    fontSize: 13,
   },
   nextButton: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 8,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  nextButtonText: {
-    fontSize: 16,
-    fontFamily: "Atkinson-Bold",
+    flex: 1.2,
   },
 });
-
-const createDynamicStyles = (theme: any) =>
-  StyleSheet.create({
-    container: {
-      backgroundColor: theme.background,
-    },
-    title: {
-      color: theme.text,
-    },
-    description: {
-      color: theme.textSecondary,
-    },
-    skipButton: {
-      borderColor: theme.button,
-      backgroundColor: theme.surface,
-    },
-    skipButtonText: {
-      color: theme.button,
-    },
-    nextButton: {
-      backgroundColor: theme.button,
-    },
-    nextButtonText: {
-      color: theme.buttonText,
-    },
-  });
 
 export default OnboardingScreen;

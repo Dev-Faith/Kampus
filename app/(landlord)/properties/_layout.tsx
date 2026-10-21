@@ -7,16 +7,7 @@ export default function PropertiesLayout() {
   return (
     <Stack
       screenOptions={{
-        headerShown: true,
-        headerStyle: {
-          backgroundColor: theme.surface,
-        },
-        headerTintColor: theme.text,
-        headerTitleStyle: {
-          fontFamily: "Atkinson-Bold",
-          fontSize: 18,
-        },
-        headerBackTitle: "Back",
+        headerShown: false,
         contentStyle: {
           backgroundColor: theme.background,
         },
@@ -25,20 +16,19 @@ export default function PropertiesLayout() {
       <Stack.Screen
         name="index"
         options={{
-          title: "My Properties",
           headerShown: false,
         }}
       />
       <Stack.Screen
         name="create"
         options={{
-          title: "Create Property",
+          headerShown: false,
         }}
       />
       <Stack.Screen
         name="[id]"
         options={{
-          title: "Edit Property",
+          headerShown: false,
         }}
       />
     </Stack>

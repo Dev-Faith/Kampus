@@ -1,20 +1,32 @@
+/**
+ * Profile Screen - Modern, Production-grade Prop-Tech Account Hub
+ * Designed with luxury aesthetics: Hero Profile Card, Quick Stat Tiles,
+ * Grouped iOS/Modern Android Setting Cards, and frictionless Guest Experience.
+ */
+
 import { useGetCurrentUserQuery } from "@/api/auth.api";
+import { useGetBookingsQuery } from "@/api/bookings.api";
 import { useGetSavedLodgesQuery } from "@/api/lodges.api";
+import { Button } from "@/components/ui";
+import { radius, shadows, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
 import { clearAuthTokenCache } from "@/services/authTokenCache";
 import BiometricService from "@/services/biometric.service";
 import { StorageService } from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { logout } from "@/store/slices/authSlice";
+import { logout, setUserRole } from "@/store/slices/authSlice";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TouchableOpacity,
   View,
@@ -24,15 +36,17 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function Profile() {
   const dispatch = useAppDispatch();
   const router = useRouter();
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const [isProfileStatusBannerVisible, setIsProfileStatusBannerVisible] =
-    useState(true);
-  const [biometricEnabled, setBiometricEnabled] = useState(false);
-  const { isDark, toggleTheme, theme } = useTheme();
-  const accessToken = useAppSelector((state) => state.auth?.accessToken);
+  const { theme, isDark, toggleTheme } = useTheme();
 
-  // Check if biometric is enabled
-  React.useEffect(() => {
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [showEscrowModal, setShowEscrowModal] = useState(false);
+
+  const accessToken = useAppSelector((state) => state.auth?.accessToken);
+  const isAuthenticated = useAppSelector((state) => state.auth?.isAuthenticated);
+
+  // Check biometric capability
+  useEffect(() => {
     const checkBiometric = async () => {
       try {
         const enabled = await BiometricService.isBiometricEnabled();
@@ -50,62 +64,61 @@ export default function Profile() {
       skip: !accessToken,
     });
 
-  // Get user from auth state as fallback
   const reduxUser = useAppSelector((state) => state.auth?.user);
-
-  // Use fresh data from backend if available, otherwise use Redux state
   const user = currentUser || reduxUser;
   const studentProfile =
     currentUser?.student ?? (reduxUser as any)?.student ?? null;
   const profileRoot = currentUser ?? reduxUser;
 
-  const displayValue = (value?: string | null) => {
-    const trimmed = value?.trim();
-    return trimmed ? trimmed : "Yet to be filled";
-  };
-
-  const fullName = displayValue(profileRoot?.fullName);
-  const matricNumber = displayValue(
-    studentProfile?.matricNumber ?? (reduxUser as any)?.matricNumber,
+  // Saved Lodges query
+  const { data: savedLodgesData } = useGetSavedLodgesQuery(
+    { page: 1, pageSize: 1 },
+    { skip: !accessToken },
   );
-  const department = displayValue(
-    studentProfile?.department ?? (reduxUser as any)?.department,
-  );
-  const phoneNumber = displayValue(profileRoot?.phone);
-  const emailAddress = displayValue(profileRoot?.email as string | null);
-  const isProfileComplete =
-    fullName !== "Yet to be filled" &&
-    matricNumber !== "Yet to be filled" &&
-    department !== "Yet to be filled";
-
-  useEffect(() => {
-    if (!isProfileComplete) {
-      setIsProfileStatusBannerVisible(true);
-      return;
-    }
-
-    setIsProfileStatusBannerVisible(true);
-    const hideBannerTimer = setTimeout(() => {
-      setIsProfileStatusBannerVisible(false);
-    }, 15000);
-
-    return () => clearTimeout(hideBannerTimer);
-  }, [isProfileComplete]);
-
-  const { data: savedLodgesData } = useGetSavedLodgesQuery({
-    page: 1,
-    pageSize: 1,
-  });
   const savedLodgesCount =
     savedLodgesData?.total ?? savedLodgesData?.items?.length ?? 0;
 
-  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
+  // Bookings query
+  const { data: bookingsData } = useGetBookingsQuery(
+    { page: 1, pageSize: 1 },
+    { skip: !accessToken },
+  );
+  const bookingsCount =
+    (bookingsData as any)?.data?.pagination?.total ??
+    (bookingsData as any)?.data?.items?.length ??
+    (bookingsData as any)?.total ??
+    0;
+
+  // Profile data formatting
+  const fullName = profileRoot?.fullName?.trim() || "";
+  const matricNumber =
+    studentProfile?.matricNumber ||
+    (reduxUser as any)?.matricNumber ||
+    "";
+  const department =
+    studentProfile?.department ||
+    (reduxUser as any)?.department ||
+    "";
+  const phoneNumber = profileRoot?.phone?.trim() || "";
+  const emailAddress = (profileRoot?.email as string)?.trim() || "";
+
+  // Completeness check
+  const hasFullName = Boolean(fullName && fullName.length > 0);
+  const hasMatric = Boolean(matricNumber && matricNumber.length > 0);
+  const hasDepartment = Boolean(department && department.length > 0);
+  const isProfileComplete = hasFullName && hasMatric && hasDepartment;
+
+  // User Initials
+  const userInitials = fullName
+    ? fullName
+        .split(" ")
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((n: string) => n[0].toUpperCase())
+        .join("")
+    : "ST";
 
   const handleEditProfile = () => {
-    router.push("/(auth)/profile-setup");
-  };
-
-  const handleContinueSetup = () => {
     router.push("/(auth)/profile-setup");
   };
 
@@ -113,18 +126,94 @@ export default function Profile() {
     router.push("/saved-lodges");
   };
 
+  const handleViewBookings = () => {
+    router.push("/(tabs)/bookings");
+  };
+
   const handleNotificationSettings = () => {
     router.push("/notifications");
   };
 
-  const handlePrivacyPolicy = () => {
-    // TODO: Open privacy policy
-    console.log("Privacy policy");
+  const handleSwitchToLandlord = async () => {
+    Haptics.notificationAsync(
+      Haptics.NotificationFeedbackType.Success,
+    ).catch(() => {});
+
+    if (!isAuthenticated || !accessToken) {
+      Alert.alert(
+        "Host Account Required",
+        "Sign in or register as a host to list student lodges and manage bookings on Kampus.",
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Sign In",
+            onPress: () => router.push("/(auth)/login"),
+          },
+          {
+            text: "Register as Host",
+            onPress: async () => {
+              await StorageService.setUserRole("landlord");
+              dispatch(setUserRole("landlord"));
+              router.push("/(auth)/signup");
+            },
+          },
+        ],
+      );
+      return;
+    }
+
+    // SECURITY: Verify if this user account is registered as a host
+    const isHostRegistered = Boolean(
+      (user as any)?.role === "landlord" ||
+      (user as any)?.isLandlord ||
+      (user as any)?.bankAccountNumber ||
+      (user as any)?.businessName
+    );
+
+    if (isHostRegistered) {
+      try {
+        await StorageService.setUserRole("landlord");
+        if (user?.id) {
+          await StorageService.setUserRoleFor(user.id, "landlord");
+        }
+        dispatch(setUserRole("landlord"));
+        router.replace("/(landlord)/dashboard");
+      } catch (error) {
+        console.error("[Profile] Error switching to landlord:", error);
+        router.replace("/(landlord)/dashboard");
+      }
+    } else {
+      // User is currently a STUDENT who has not completed host registration
+      // Prevent cross-user data leakage by prompting to register or switch accounts
+      Alert.alert(
+        "Become a Kampus Host",
+        `You are currently signed in as a student (${user?.email || "Student"}). To start listing lodges and receiving guaranteed rent in escrow, complete your host registration with your payout bank account.`,
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Switch Host Account",
+            style: "destructive",
+            onPress: async () => {
+              dispatch(logout());
+              clearAuthTokenCache();
+              await StorageService.clearAuthData();
+              router.replace("/(auth)/login");
+            },
+          },
+          {
+            text: "Register as Host",
+            onPress: () => {
+              router.push("/(auth)/landlord-profile-setup");
+            },
+          },
+        ],
+      );
+    }
   };
 
-  const handleTermsOfService = () => {
-    // TODO: Open terms of service
-    console.log("Terms of service");
+  const handleThemeToggle = () => {
+    Haptics.selectionAsync().catch(() => {});
+    toggleTheme();
   };
 
   const handleFingerprintSetup = () => {
@@ -132,815 +221,1671 @@ export default function Profile() {
   };
 
   const handleLogout = () => {
-    Alert.alert("Logout", "Are you sure you want to logout?", [
+    Alert.alert("Sign Out", "Are you sure you want to sign out of Kampus?", [
+      { text: "Cancel", style: "cancel" },
       {
-        text: "Cancel",
-        onPress: () => {},
-        style: "cancel",
-      },
-      {
-        text: "Logout",
+        text: "Sign Out",
+        style: "destructive",
         onPress: async () => {
           setIsLoggingOut(true);
           try {
             dispatch(logout());
             clearAuthTokenCache();
             await StorageService.clearAuthData();
-            // Router will handle navigation based on auth state
           } catch (error) {
             Alert.alert("Error", "Failed to logout. Please try again.");
           } finally {
             setIsLoggingOut(false);
           }
         },
-        style: "destructive",
       },
     ]);
   };
 
   return (
     <SafeAreaView
-      style={[styles.container, dynamicStyles.container]}
+      style={[styles.container, { backgroundColor: theme.background }]}
       edges={["top"]}
     >
-      {/* Show full-screen loading spinner while fetching user data */}
+      {/* Top Header */}
+      <View style={styles.topHeader}>
+        <View>
+          <Text
+            style={[
+              styles.screenTitle,
+              { color: theme.text, fontFamily: typography.fonts.extraBold },
+            ]}
+          >
+            Account
+          </Text>
+          <Text
+            style={[
+              styles.screenSubtitle,
+              {
+                color: theme.textSecondary,
+                fontFamily: typography.fonts.medium,
+              },
+            ]}
+          >
+            {isAuthenticated ? "Student Hub & Preferences" : "Guest Explorer"}
+          </Text>
+        </View>
+
+        {isAuthenticated && (
+          <View
+            style={[
+              styles.verifiedBadgePill,
+              {
+                backgroundColor: isDark ? "#122E22" : "#E8F5EF",
+                borderColor: isDark ? "#1E4A37" : "#CDE8DC",
+              },
+            ]}
+          >
+            <MaterialIcons
+              name="verified"
+              size={14}
+              color={theme.primary}
+            />
+            <Text
+              style={[
+                styles.verifiedBadgeText,
+                { color: theme.primary, fontFamily: typography.fonts.bold },
+              ]}
+            >
+              Student
+            </Text>
+          </View>
+        )}
+      </View>
+
       {isUserLoading ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={theme.primary} />
-          <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
-            Loading profile...
+          <Text
+            style={[
+              styles.loadingText,
+              {
+                color: theme.textSecondary,
+                fontFamily: typography.fonts.medium,
+              },
+            ]}
+          >
+            Loading your profile...
           </Text>
         </View>
       ) : (
         <ScrollView
           showsVerticalScrollIndicator={false}
-          scrollEventThrottle={16}
           contentContainerStyle={styles.scrollContent}
         >
-          {user && isProfileStatusBannerVisible ? (
-            <View
-              style={[
-                styles.profileStatusBanner,
-                isProfileComplete
-                  ? dynamicStyles.profileStatusBannerComplete
-                  : dynamicStyles.profileStatusBannerIncomplete,
-              ]}
-            >
-              <MaterialIcons
-                name={isProfileComplete ? "check-circle" : "warning"}
-                size={22}
-                color={isProfileComplete ? "#4CAF50" : "#FF9800"}
-              />
-              <View style={styles.profileStatusText}>
-                <Text
-                  style={[styles.profileStatusTitle, { color: theme.text }]}
-                >
-                  {isProfileComplete
-                    ? "Profile complete"
-                    : "Profile incomplete"}
-                </Text>
-                <Text
-                  style={[
-                    styles.profileStatusDescription,
-                    { color: theme.textSecondary },
-                  ]}
-                >
-                  {isProfileComplete
-                    ? "All required student fields are filled."
-                    : "Missing required fields are shown as placeholders below."}
-                </Text>
-                {!isProfileComplete ? (
-                  <TouchableOpacity
-                    style={[
-                      styles.profileStatusAction,
-                      { borderColor: theme.primary },
-                    ]}
-                    onPress={handleContinueSetup}
-                    activeOpacity={0.75}
-                  >
-                    <Text
-                      style={[
-                        styles.profileStatusActionText,
-                        { color: theme.primary },
-                      ]}
-                    >
-                      Continue Setup
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-            </View>
-          ) : null}
-
-          {/* Profile Header */}
-          {user ? (
-            <View style={[styles.profileHeader, dynamicStyles.profileHeader]}>
-              <View style={styles.avatarContainer}>
-                {user?.profilePicture ? (
-                  <Image
-                    source={
-                      user.profilePicture != ""
-                        ? { uri: user.profilePicture }
-                        : require("../../assets/img/passport.png")
-                    }
-                    style={styles.avatar}
-                    contentFit="cover"
-                  />
-                ) : (
-                  <View
-                    style={[
-                      styles.avatar,
-                      styles.avatarPlaceholder,
-                      dynamicStyles.avatarPlaceholder,
-                    ]}
-                  >
-                    <MaterialIcons
-                      name="person"
-                      size={48}
-                      color={theme.avatarPlaceholderIcon}
-                    />
-                  </View>
-                )}
-              </View>
-              <View style={styles.profileInfo}>
-                <Text style={[styles.userName, dynamicStyles.userName]}>
-                  {fullName}
-                </Text>
-                <Text style={[styles.userEmail, dynamicStyles.userEmail]}>
-                  {emailAddress}
-                </Text>
-                <View style={styles.userDetails}>
-                  <MaterialIcons
-                    name="school"
-                    size={14}
-                    color={theme.textSecondary}
-                  />
-                  <Text style={[styles.detailText, dynamicStyles.detailText]}>
-                    {department}
-                  </Text>
-                </View>
-                <View style={styles.userDetails}>
-                  <MaterialIcons
-                    name="badge"
-                    size={14}
-                    color={theme.textSecondary}
-                  />
-                  <Text style={[styles.detailText, dynamicStyles.detailText]}>
-                    {matricNumber}
-                  </Text>
-                </View>
-              </View>
-            </View>
-          ) : null}
-
-          {/* Show main content when user data is available */}
-          {user ? (
+          {isAuthenticated && user ? (
             <>
-              {/* Edit Profile Button */}
-              <TouchableOpacity
-                style={[styles.editButton, dynamicStyles.editButton]}
-                onPress={handleEditProfile}
-                activeOpacity={0.7}
-              >
-                <MaterialIcons name="edit" size={20} color={theme.text} />
-                <Text
-                  style={[styles.editButtonText, dynamicStyles.editButtonText]}
-                >
-                  {isProfileComplete
-                    ? "Edit Profile"
-                    : "Continue Profile Setup"}
-                </Text>
-              </TouchableOpacity>
-
-              {/* Quick Actions */}
-              <View style={[styles.section, dynamicStyles.section]}>
-                <View style={styles.sectionHeader}>
-                  <MaterialIcons name="favorite" size={20} color={theme.text} />
-                  <Text
-                    style={[styles.sectionTitle, dynamicStyles.sectionTitle]}
-                  >
-                    Saved Lodges
-                  </Text>
-                </View>
+              {/* Profile Completion Warning Pill if missing details */}
+              {!isProfileComplete && (
                 <TouchableOpacity
-                  style={[styles.sectionItem, dynamicStyles.sectionItem]}
-                  onPress={handleViewSavedLodges}
-                  activeOpacity={0.7}
-                >
-                  <View style={styles.sectionItemContent}>
-                    <Text
-                      style={[
-                        styles.sectionItemText,
-                        dynamicStyles.sectionItemText,
-                      ]}
-                    >
-                      View Your Saved Lodges
-                    </Text>
-                    <Text
-                      style={[
-                        styles.sectionItemSubtext,
-                        dynamicStyles.sectionItemSubtext,
-                      ]}
-                    >
-                      {savedLodgesCount} properties saved
-                    </Text>
-                  </View>
-                  <MaterialIcons
-                    name="chevron-right"
-                    size={24}
-                    color={theme.textTertiary}
-                  />
-                </TouchableOpacity>
-              </View>
-
-              {/* Account Settings */}
-              <View style={[styles.section, dynamicStyles.section]}>
-                <View style={styles.sectionHeader}>
-                  <MaterialIcons name="settings" size={20} color={theme.text} />
-                  <Text
-                    style={[styles.sectionTitle, dynamicStyles.sectionTitle]}
-                  >
-                    Settings
-                  </Text>
-                </View>
-
-                <TouchableOpacity
-                  style={[styles.sectionItem, dynamicStyles.sectionItem]}
-                  onPress={handleNotificationSettings}
-                  activeOpacity={0.7}
-                >
-                  <View style={styles.sectionItemContent}>
-                    <Text
-                      style={[
-                        styles.sectionItemText,
-                        dynamicStyles.sectionItemText,
-                      ]}
-                    >
-                      Notifications
-                    </Text>
-                    <Text
-                      style={[
-                        styles.sectionItemSubtext,
-                        dynamicStyles.sectionItemSubtext,
-                      ]}
-                    >
-                      Manage notification preferences
-                    </Text>
-                  </View>
-                  <MaterialIcons
-                    name="chevron-right"
-                    size={24}
-                    color={theme.textTertiary}
-                  />
-                </TouchableOpacity>
-
-                <View style={[styles.divider, dynamicStyles.divider]} />
-
-                {/* Dark Mode Coming Soon */}
-                <View
                   style={[
-                    styles.sectionItem,
-                    dynamicStyles.sectionItem,
-                    { opacity: 0.6 },
+                    styles.incompleteBanner,
+                    {
+                      backgroundColor: isDark ? "#2A200B" : "#FBF5E8",
+                      borderColor: isDark ? "#483618" : "#F0DCB4",
+                    },
                   ]}
+                  onPress={handleEditProfile}
+                  activeOpacity={0.85}
                 >
-                  <View style={styles.sectionItemContent}>
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 8,
-                        marginBottom: 4,
-                      }}
-                    >
+                  <View style={styles.incompleteBannerLeft}>
+                    <MaterialIcons
+                      name="pending-actions"
+                      size={20}
+                      color={theme.accent}
+                    />
+                    <View style={{ flex: 1 }}>
                       <Text
                         style={[
-                          styles.sectionItemText,
-                          dynamicStyles.sectionItemText,
+                          styles.incompleteBannerTitle,
+                          {
+                            color: theme.accentText,
+                            fontFamily: typography.fonts.bold,
+                          },
                         ]}
                       >
-                        Dark Mode
+                        Complete Student Profile
                       </Text>
-                      <View
-                        style={{
-                          backgroundColor: theme.accent + "20",
-                          paddingVertical: 2,
-                          paddingHorizontal: 8,
-                          borderRadius: 8,
-                        }}
+                      <Text
+                        style={[
+                          styles.incompleteBannerSubtitle,
+                          {
+                            color: theme.textSecondary,
+                            fontFamily: typography.fonts.regular,
+                          },
+                        ]}
                       >
-                        <Text
-                          style={{
-                            fontSize: 10,
-                            fontFamily: "Atkinson-Bold",
-                            color: theme.accent,
-                          }}
-                        >
-                          Soon
-                        </Text>
-                      </View>
+                        Add your matric number and department to verify student status.
+                      </Text>
                     </View>
-                    <Text
-                      style={[
-                        styles.sectionItemSubtext,
-                        dynamicStyles.sectionItemSubtext,
-                      ]}
-                    >
-                      Full dark mode support launching later
-                    </Text>
                   </View>
                   <MaterialIcons
-                    name="lock"
-                    size={20}
-                    color={theme.textTertiary}
-                  />
-                </View>
-
-                <View style={[styles.divider, dynamicStyles.divider]} />
-
-                <TouchableOpacity
-                  style={[styles.sectionItem, dynamicStyles.sectionItem]}
-                  onPress={handleFingerprintSetup}
-                  activeOpacity={0.7}
-                >
-                  <View style={styles.sectionItemContent}>
-                    <Text
-                      style={[
-                        styles.sectionItemText,
-                        dynamicStyles.sectionItemText,
-                      ]}
-                    >
-                      Fingerprint Authentication
-                    </Text>
-                    <Text
-                      style={[
-                        styles.sectionItemSubtext,
-                        dynamicStyles.sectionItemSubtext,
-                      ]}
-                    >
-                      {biometricEnabled ? "Enabled" : "Tap to set up"}
-                    </Text>
-                  </View>
-                  <MaterialIcons
-                    name="chevron-right"
-                    size={24}
-                    color={theme.textTertiary}
+                    name="arrow-forward"
+                    size={16}
+                    color={theme.accent}
                   />
                 </TouchableOpacity>
+              )}
 
-                <View style={[styles.divider, dynamicStyles.divider]} />
-
-                <TouchableOpacity
-                  style={[styles.sectionItem, dynamicStyles.sectionItem]}
-                  onPress={handlePrivacyPolicy}
-                  activeOpacity={0.7}
-                >
-                  <View style={styles.sectionItemContent}>
-                    <Text
-                      style={[
-                        styles.sectionItemText,
-                        dynamicStyles.sectionItemText,
-                      ]}
-                    >
-                      Privacy Policy
-                    </Text>
-                    <Text
-                      style={[
-                        styles.sectionItemSubtext,
-                        dynamicStyles.sectionItemSubtext,
-                      ]}
-                    >
-                      How we protect your data
-                    </Text>
-                  </View>
-                  <MaterialIcons
-                    name="chevron-right"
-                    size={24}
-                    color={theme.textTertiary}
-                  />
-                </TouchableOpacity>
-
-                <View style={[styles.divider, dynamicStyles.divider]} />
-
-                <TouchableOpacity
-                  style={[styles.sectionItem, dynamicStyles.sectionItem]}
-                  onPress={handleTermsOfService}
-                  activeOpacity={0.7}
-                >
-                  <View style={styles.sectionItemContent}>
-                    <Text
-                      style={[
-                        styles.sectionItemText,
-                        dynamicStyles.sectionItemText,
-                      ]}
-                    >
-                      Terms of Service
-                    </Text>
-                    <Text
-                      style={[
-                        styles.sectionItemSubtext,
-                        dynamicStyles.sectionItemSubtext,
-                      ]}
-                    >
-                      Our terms and conditions
-                    </Text>
-                  </View>
-                  <MaterialIcons
-                    name="chevron-right"
-                    size={24}
-                    color={theme.textTertiary}
-                  />
-                </TouchableOpacity>
-              </View>
-
-              {/* Account Info */}
-              <View style={[styles.section, dynamicStyles.section]}>
-                <View style={styles.sectionHeader}>
-                  <MaterialIcons name="info" size={20} color={theme.text} />
-                  <Text
-                    style={[styles.sectionTitle, dynamicStyles.sectionTitle]}
+              {/* Luxury Master Profile Card */}
+              <View
+                style={[
+                  styles.heroCard,
+                  shadows.card,
+                  {
+                    backgroundColor: theme.surface,
+                    borderColor: theme.cardBorder,
+                  },
+                ]}
+              >
+                {/* Top Section: Avatar, Identity & Edit Pill */}
+                <View style={styles.heroTopSection}>
+                  {/* Avatar with subtle touchable trigger */}
+                  <TouchableOpacity
+                    style={[
+                      styles.avatarOuterRing,
+                      {
+                        borderColor: isDark ? "#1E3B2E" : "#D4E8DE",
+                        backgroundColor: isDark ? "#122A1E" : "#E8F5EF",
+                      },
+                    ]}
+                    onPress={handleEditProfile}
+                    activeOpacity={0.85}
                   >
-                    Account
-                  </Text>
-                </View>
+                    {user?.profilePicture && user.profilePicture.trim() !== "" ? (
+                      <Image
+                        source={{ uri: user.profilePicture }}
+                        style={styles.avatarImage}
+                        contentFit="cover"
+                      />
+                    ) : (
+                      <Text
+                        style={[
+                          styles.initialsText,
+                          {
+                            color: theme.primary,
+                            fontFamily: typography.fonts.extraBold,
+                          },
+                        ]}
+                      >
+                        {userInitials}
+                      </Text>
+                    )}
+                    <View
+                      style={[
+                        styles.cameraBadge,
+                        { backgroundColor: theme.primary },
+                      ]}
+                    >
+                      <MaterialIcons name="camera-alt" size={10} color="#FFFFFF" />
+                    </View>
+                  </TouchableOpacity>
 
-                <View style={[styles.infoBox, dynamicStyles.infoBox]}>
-                  <View style={styles.infoRow}>
-                    <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>
-                      Phone Number
-                    </Text>
-                    <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
-                      {phoneNumber}
+                  {/* Name and Contact */}
+                  <View style={styles.heroIdentity}>
+                    <View style={styles.nameRow}>
+                      <Text
+                        style={[
+                          styles.heroName,
+                          {
+                            color: theme.text,
+                            fontFamily: typography.fonts.bold,
+                          },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {fullName || "Student"}
+                      </Text>
+                      {isProfileComplete && (
+                        <MaterialIcons
+                          name="check-circle"
+                          size={17}
+                          color={isDark ? "#34D399" : "#0E4D38"}
+                        />
+                      )}
+                    </View>
+
+                    <Text
+                      style={[
+                        styles.heroEmail,
+                        {
+                          color: theme.textSecondary,
+                          fontFamily: typography.fonts.regular,
+                        },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {emailAddress || phoneNumber}
                     </Text>
                   </View>
+
+                  {/* Sleek Top-Right Edit Button */}
+                  <TouchableOpacity
+                    style={[
+                      styles.heroEditPill,
+                      {
+                        backgroundColor: isDark ? "#132D20" : "#EBF7F1",
+                        borderColor: isDark ? "#1C4733" : "#D6EDE1",
+                      },
+                    ]}
+                    onPress={handleEditProfile}
+                    activeOpacity={0.7}
+                  >
+                    <MaterialIcons
+                      name="edit"
+                      size={12}
+                      color={theme.primary}
+                    />
+                    <Text
+                      style={[
+                        styles.heroEditPillText,
+                        {
+                          color: theme.primary,
+                          fontFamily: typography.fonts.semiBold,
+                        },
+                      ]}
+                    >
+                      Edit
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {/* Academic Credentials Banner (Full Width, Zero Truncation) */}
+                {(department || matricNumber) ? (
                   <View
                     style={[
-                      styles.infoRow,
+                      styles.academicPanel,
                       {
-                        borderTopWidth: 1,
-                        borderTopColor: theme.border,
-                        paddingTop: 12,
-                        marginTop: 12,
+                        backgroundColor: isDark ? "#0E1813" : "#F8FAF9",
+                        borderColor: isDark ? "#1A2B22" : "#E8EFEA",
                       },
                     ]}
                   >
-                    <Text style={[styles.infoLabel, dynamicStyles.infoLabel]}>
-                      Member Since
-                    </Text>
-                    <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
-                      {profileRoot?.createdAt
-                        ? new Date(profileRoot.createdAt).toLocaleDateString(
-                            "en-NG",
+                    <View
+                      style={[
+                        styles.academicIconBox,
+                        {
+                          backgroundColor: isDark ? "#122E22" : "#E8F5EF",
+                        },
+                      ]}
+                    >
+                      <MaterialIcons
+                        name="school"
+                        size={16}
+                        color={theme.primary}
+                      />
+                    </View>
+                    <View style={styles.academicTextBox}>
+                      <Text
+                        style={[
+                          styles.academicDepartment,
+                          {
+                            color: theme.text,
+                            fontFamily: typography.fonts.semiBold,
+                          },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {department || "Department not set"}
+                      </Text>
+                      {matricNumber ? (
+                        <Text
+                          style={[
+                            styles.academicMatric,
                             {
-                              month: "short",
-                              year: "numeric",
+                              color: theme.textSecondary,
+                              fontFamily: typography.fonts.medium,
                             },
-                          )
-                        : "Yet to be filled"}
+                          ]}
+                          numberOfLines={1}
+                        >
+                          Matric: {matricNumber}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                ) : (
+                  <TouchableOpacity
+                    style={[
+                      styles.academicPanel,
+                      {
+                        backgroundColor: isDark ? "#0E1813" : "#F8FAF9",
+                        borderColor: isDark ? "#1A2B22" : "#E8EFEA",
+                      },
+                    ]}
+                    onPress={handleEditProfile}
+                    activeOpacity={0.7}
+                  >
+                    <View
+                      style={[
+                        styles.academicIconBox,
+                        {
+                          backgroundColor: isDark ? "#1C2420" : "#F0F2F1",
+                        },
+                      ]}
+                    >
+                      <MaterialIcons
+                        name="school"
+                        size={16}
+                        color={theme.textTertiary}
+                      />
+                    </View>
+                    <View style={styles.academicTextBox}>
+                      <Text
+                        style={[
+                          styles.academicDepartment,
+                          {
+                            color: theme.textTertiary,
+                            fontFamily: typography.fonts.medium,
+                          },
+                        ]}
+                      >
+                        Set up department & matric number
+                      </Text>
+                    </View>
+                    <MaterialIcons
+                      name="chevron-right"
+                      size={16}
+                      color={theme.textTertiary}
+                    />
+                  </TouchableOpacity>
+                )}
+
+                {/* Integrated Interactive Stat Strip */}
+                <View
+                  style={[
+                    styles.integratedStatsStrip,
+                    { borderTopColor: theme.cardBorder },
+                  ]}
+                >
+                  {/* Saved Lodges */}
+                  <TouchableOpacity
+                    style={styles.integratedStatItem}
+                    onPress={handleViewSavedLodges}
+                    activeOpacity={0.7}
+                  >
+                    <View style={styles.statCountRow}>
+                      <MaterialIcons
+                        name="favorite"
+                        size={14}
+                        color="#E11D48"
+                      />
+                      <Text
+                        style={[
+                          styles.statNumber,
+                          {
+                            color: theme.text,
+                            fontFamily: typography.fonts.bold,
+                          },
+                        ]}
+                      >
+                        {savedLodgesCount}
+                      </Text>
+                    </View>
+                    <Text
+                      style={[
+                        styles.statCaption,
+                        {
+                          color: theme.textSecondary,
+                          fontFamily: typography.fonts.medium,
+                        },
+                      ]}
+                    >
+                      Saved Lodges
+                    </Text>
+                  </TouchableOpacity>
+
+                  <View
+                    style={[
+                      styles.statDivider,
+                      { backgroundColor: theme.cardBorder },
+                    ]}
+                  />
+
+                  {/* My Bookings */}
+                  <TouchableOpacity
+                    style={styles.integratedStatItem}
+                    onPress={handleViewBookings}
+                    activeOpacity={0.7}
+                  >
+                    <View style={styles.statCountRow}>
+                      <MaterialIcons
+                        name="receipt-long"
+                        size={14}
+                        color={theme.primary}
+                      />
+                      <Text
+                        style={[
+                          styles.statNumber,
+                          {
+                            color: theme.text,
+                            fontFamily: typography.fonts.bold,
+                          },
+                        ]}
+                      >
+                        {bookingsCount}
+                      </Text>
+                    </View>
+                    <Text
+                      style={[
+                        styles.statCaption,
+                        {
+                          color: theme.textSecondary,
+                          fontFamily: typography.fonts.medium,
+                        },
+                      ]}
+                    >
+                      Bookings
+                    </Text>
+                  </TouchableOpacity>
+
+                  <View
+                    style={[
+                      styles.statDivider,
+                      { backgroundColor: theme.cardBorder },
+                    ]}
+                  />
+
+                  {/* Escrow Trust Guarantee */}
+                  <TouchableOpacity
+                    style={styles.integratedStatItem}
+                    onPress={() => setShowEscrowModal(true)}
+                    activeOpacity={0.7}
+                  >
+                    <View style={styles.statCountRow}>
+                      <MaterialIcons
+                        name="verified-user"
+                        size={14}
+                        color={theme.accent}
+                      />
+                      <Text
+                        style={[
+                          styles.statNumber,
+                          {
+                            color: theme.text,
+                            fontFamily: typography.fonts.bold,
+                          },
+                        ]}
+                      >
+                        100%
+                      </Text>
+                    </View>
+                    <Text
+                      style={[
+                        styles.statCaption,
+                        {
+                          color: theme.textSecondary,
+                          fontFamily: typography.fonts.medium,
+                        },
+                      ]}
+                    >
+                      Escrow Vault
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </>
+          ) : (
+            /* Guest Experience Hero */
+            <View
+              style={[
+                styles.guestCard,
+                shadows.card,
+                {
+                  backgroundColor: theme.surface,
+                  borderColor: theme.cardBorder,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.guestIconCircle,
+                  {
+                    backgroundColor: isDark ? "#122E22" : "#E8F5EF",
+                    borderColor: isDark ? "#1D4735" : "#CFE7DC",
+                  },
+                ]}
+              >
+                <MaterialIcons
+                  name="roofing"
+                  size={36}
+                  color={theme.primary}
+                />
+              </View>
+
+              <Text
+                style={[
+                  styles.guestTitle,
+                  {
+                    color: theme.text,
+                    fontFamily: typography.fonts.extraBold,
+                  },
+                ]}
+              >
+                Welcome to Kampus
+              </Text>
+              <Text
+                style={[
+                  styles.guestDescription,
+                  {
+                    color: theme.textSecondary,
+                    fontFamily: typography.fonts.regular,
+                  },
+                ]}
+              >
+                Sign in to save favorite lodges, secure 100% escrow bookings, and connect directly with verified university landlords.
+              </Text>
+
+              <View style={styles.guestCtaContainer}>
+                <Button
+                  title="Sign In / Create Account"
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  iconRight={
+                    <MaterialIcons
+                      name="arrow-forward"
+                      size={18}
+                      color={theme.buttonText}
+                    />
+                  }
+                  onPress={() => router.push("/(auth)/login")}
+                />
+              </View>
+
+              <View style={styles.guestFeaturesList}>
+                {[
+                  "Zero agent inspection fees or markups",
+                  "100% Escrow deposit protection",
+                  "Physically inspected campus lodges",
+                ].map((feat, idx) => (
+                  <View key={idx} style={styles.guestFeatureRow}>
+                    <MaterialIcons
+                      name="check-circle"
+                      size={15}
+                      color={theme.primary}
+                    />
+                    <Text
+                      style={[
+                        styles.guestFeatureText,
+                        {
+                          color: theme.textSecondary,
+                          fontFamily: typography.fonts.medium,
+                        },
+                      ]}
+                    >
+                      {feat}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {/* Group 1: Preferences & Security */}
+          <View style={styles.groupContainer}>
+            <Text
+              style={[
+                styles.groupKicker,
+                {
+                  color: theme.textTertiary,
+                  fontFamily: typography.fonts.bold,
+                },
+              ]}
+            >
+              PREFERENCES & SECURITY
+            </Text>
+
+            <View
+              style={[
+                styles.groupCard,
+                {
+                  backgroundColor: theme.surface,
+                  borderColor: theme.cardBorder,
+                },
+              ]}
+            >
+              {/* Dark Mode Switch Item */}
+              <TouchableOpacity
+                style={styles.menuItem}
+                onPress={handleThemeToggle}
+                activeOpacity={0.7}
+              >
+                <View
+                  style={[
+                    styles.menuIconBox,
+                    {
+                      backgroundColor: isDark ? "#221C38" : "#F3F0FA",
+                    },
+                  ]}
+                >
+                  <MaterialIcons
+                    name={isDark ? "dark-mode" : "light-mode"}
+                    size={20}
+                    color={isDark ? "#A78BFA" : "#6D28D9"}
+                  />
+                </View>
+
+                <View style={styles.menuItemContent}>
+                  <Text
+                    style={[
+                      styles.menuItemTitle,
+                      {
+                        color: theme.text,
+                        fontFamily: typography.fonts.semiBold,
+                      },
+                    ]}
+                  >
+                    Dark Theme
+                  </Text>
+                  <Text
+                    style={[
+                      styles.menuItemSubtitle,
+                      {
+                        color: theme.textSecondary,
+                        fontFamily: typography.fonts.regular,
+                      },
+                    ]}
+                  >
+                    {isDark ? "Dark mode active" : "Light mode active"}
+                  </Text>
+                </View>
+
+                <Switch
+                  value={isDark}
+                  onValueChange={handleThemeToggle}
+                  trackColor={{ false: theme.border, true: theme.primary }}
+                  thumbColor={isDark ? theme.surface : "#FFFFFF"}
+                />
+              </TouchableOpacity>
+
+              <View
+                style={[
+                  styles.menuDivider,
+                  { backgroundColor: theme.cardBorder },
+                ]}
+              />
+
+              {/* Push Notifications */}
+              <TouchableOpacity
+                style={styles.menuItem}
+                onPress={handleNotificationSettings}
+                activeOpacity={0.7}
+              >
+                <View
+                  style={[
+                    styles.menuIconBox,
+                    {
+                      backgroundColor: isDark ? "#2A200B" : "#FBF5E8",
+                    },
+                  ]}
+                >
+                  <MaterialIcons
+                    name="notifications-none"
+                    size={20}
+                    color={theme.accent}
+                  />
+                </View>
+
+                <View style={styles.menuItemContent}>
+                  <Text
+                    style={[
+                      styles.menuItemTitle,
+                      {
+                        color: theme.text,
+                        fontFamily: typography.fonts.semiBold,
+                      },
+                    ]}
+                  >
+                    Notifications
+                  </Text>
+                  <Text
+                    style={[
+                      styles.menuItemSubtitle,
+                      {
+                        color: theme.textSecondary,
+                        fontFamily: typography.fonts.regular,
+                      },
+                    ]}
+                  >
+                    Booking updates, inspection alerts & chats
+                  </Text>
+                </View>
+
+                <MaterialIcons
+                  name="chevron-right"
+                  size={20}
+                  color={theme.textTertiary}
+                />
+              </TouchableOpacity>
+
+              <View
+                style={[
+                  styles.menuDivider,
+                  { backgroundColor: theme.cardBorder },
+                ]}
+              />
+
+              {/* Biometric Security */}
+              <TouchableOpacity
+                style={styles.menuItem}
+                onPress={handleFingerprintSetup}
+                activeOpacity={0.7}
+              >
+                <View
+                  style={[
+                    styles.menuIconBox,
+                    {
+                      backgroundColor: isDark ? "#122A1E" : "#E8F5EF",
+                    },
+                  ]}
+                >
+                  <MaterialIcons
+                    name="fingerprint"
+                    size={20}
+                    color={theme.primary}
+                  />
+                </View>
+
+                <View style={styles.menuItemContent}>
+                  <Text
+                    style={[
+                      styles.menuItemTitle,
+                      {
+                        color: theme.text,
+                        fontFamily: typography.fonts.semiBold,
+                      },
+                    ]}
+                  >
+                    Biometric Unlock
+                  </Text>
+                  <Text
+                    style={[
+                      styles.menuItemSubtitle,
+                      {
+                        color: theme.textSecondary,
+                        fontFamily: typography.fonts.regular,
+                      },
+                    ]}
+                  >
+                    {biometricEnabled
+                      ? "Fingerprint security active"
+                      : "Tap to set up biometric protection"}
+                  </Text>
+                </View>
+
+                <MaterialIcons
+                  name="chevron-right"
+                  size={20}
+                  color={theme.textTertiary}
+                />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Group 2: Host & Landlord Portal */}
+          <View style={styles.groupContainer}>
+            <Text
+              style={[
+                styles.groupKicker,
+                {
+                  color: theme.textTertiary,
+                  fontFamily: typography.fonts.bold,
+                },
+              ]}
+            >
+              HOSTING & PROPERTY MANAGEMENT
+            </Text>
+
+            <TouchableOpacity
+              style={[
+                styles.landlordPortalCard,
+                shadows.subtle,
+                {
+                  backgroundColor: theme.surface,
+                  borderColor: isDark ? "#3A2B12" : "#F0DCB4",
+                },
+              ]}
+              onPress={handleSwitchToLandlord}
+              activeOpacity={0.85}
+            >
+              <View
+                style={[
+                  styles.menuIconBox,
+                  {
+                    backgroundColor: isDark ? "#2E210C" : "#FBF5E8",
+                  },
+                ]}
+              >
+                <MaterialIcons
+                  name="apartment"
+                  size={22}
+                  color={theme.accent}
+                />
+              </View>
+
+              <View style={styles.menuItemContent}>
+                <View style={styles.landlordTitleRow}>
+                  <Text
+                    style={[
+                      styles.menuItemTitle,
+                      {
+                        color: theme.text,
+                        fontFamily: typography.fonts.bold,
+                      },
+                    ]}
+                  >
+                    Landlord & Host Portal
+                  </Text>
+                  <View
+                    style={[
+                      styles.landlordBadge,
+                      {
+                        backgroundColor: isDark ? "#281D0A" : "#FBF5E8",
+                        borderColor: isDark ? "#483618" : "#F0DCB4",
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.landlordBadgeText,
+                        {
+                          color: theme.accentText,
+                          fontFamily: typography.fonts.bold,
+                        },
+                      ]}
+                    >
+                      HOST
                     </Text>
                   </View>
                 </View>
-              </View>
 
-              {/* Logout Button */}
-              <TouchableOpacity
-                style={[styles.logoutButton, dynamicStyles.logoutButton]}
-                onPress={handleLogout}
-                disabled={isLoggingOut}
-                activeOpacity={0.7}
-              >
-                <MaterialIcons name="logout" size={20} color="#F44336" />
                 <Text
                   style={[
-                    styles.logoutButtonText,
-                    dynamicStyles.logoutButtonText,
+                    styles.menuItemSubtitle,
+                    {
+                      color: theme.textSecondary,
+                      fontFamily: typography.fonts.regular,
+                    },
                   ]}
                 >
-                  {isLoggingOut ? "Logging out..." : "Logout"}
+                  List properties, verify tenants, and receive guaranteed rent.
                 </Text>
-              </TouchableOpacity>
-            </>
-          ) : null}
+              </View>
 
-          <View style={styles.spacer} />
+              <MaterialIcons
+                name="arrow-forward"
+                size={18}
+                color={theme.accent}
+              />
+            </TouchableOpacity>
+          </View>
+
+          {/* Group 3: Support, Legal & Trust */}
+          <View style={styles.groupContainer}>
+            <Text
+              style={[
+                styles.groupKicker,
+                {
+                  color: theme.textTertiary,
+                  fontFamily: typography.fonts.bold,
+                },
+              ]}
+            >
+              TRUST & LEGAL
+            </Text>
+
+            <View
+              style={[
+                styles.groupCard,
+                {
+                  backgroundColor: theme.surface,
+                  borderColor: theme.cardBorder,
+                },
+              ]}
+            >
+              {/* Escrow Guarantee */}
+              <TouchableOpacity
+                style={styles.menuItem}
+                onPress={() => setShowEscrowModal(true)}
+                activeOpacity={0.7}
+              >
+                <View
+                  style={[
+                    styles.menuIconBox,
+                    {
+                      backgroundColor: isDark ? "#122A1E" : "#E8F5EF",
+                    },
+                  ]}
+                >
+                  <MaterialIcons
+                    name="verified-user"
+                    size={20}
+                    color={theme.primary}
+                  />
+                </View>
+
+                <View style={styles.menuItemContent}>
+                  <Text
+                    style={[
+                      styles.menuItemTitle,
+                      {
+                        color: theme.text,
+                        fontFamily: typography.fonts.semiBold,
+                      },
+                    ]}
+                  >
+                    Escrow Protection Policy
+                  </Text>
+                  <Text
+                    style={[
+                      styles.menuItemSubtitle,
+                      {
+                        color: theme.textSecondary,
+                        fontFamily: typography.fonts.regular,
+                      },
+                    ]}
+                  >
+                    How your money is safeguarded before move-in
+                  </Text>
+                </View>
+
+                <MaterialIcons
+                  name="chevron-right"
+                  size={20}
+                  color={theme.textTertiary}
+                />
+              </TouchableOpacity>
+
+              <View
+                style={[
+                  styles.menuDivider,
+                  { backgroundColor: theme.cardBorder },
+                ]}
+              />
+
+              {/* Privacy Policy */}
+              <TouchableOpacity
+                style={styles.menuItem}
+                onPress={() =>
+                  Alert.alert(
+                    "Privacy Policy",
+                    "Kampus respects your student privacy. Your school matriculation and identification data are encrypted and never sold to third parties.",
+                  )
+                }
+                activeOpacity={0.7}
+              >
+                <View
+                  style={[
+                    styles.menuIconBox,
+                    {
+                      backgroundColor: isDark ? "#172620" : "#F0F5F2",
+                    },
+                  ]}
+                >
+                  <MaterialIcons
+                    name="lock-outline"
+                    size={20}
+                    color={theme.textSecondary}
+                  />
+                </View>
+
+                <View style={styles.menuItemContent}>
+                  <Text
+                    style={[
+                      styles.menuItemTitle,
+                      {
+                        color: theme.text,
+                        fontFamily: typography.fonts.semiBold,
+                      },
+                    ]}
+                  >
+                    Privacy Policy
+                  </Text>
+                  <Text
+                    style={[
+                      styles.menuItemSubtitle,
+                      {
+                        color: theme.textSecondary,
+                        fontFamily: typography.fonts.regular,
+                      },
+                    ]}
+                  >
+                    Data handling & student privacy standards
+                  </Text>
+                </View>
+
+                <MaterialIcons
+                  name="chevron-right"
+                  size={20}
+                  color={theme.textTertiary}
+                />
+              </TouchableOpacity>
+
+              <View
+                style={[
+                  styles.menuDivider,
+                  { backgroundColor: theme.cardBorder },
+                ]}
+              />
+
+              {/* Terms of Service */}
+              <TouchableOpacity
+                style={styles.menuItem}
+                onPress={() =>
+                  Alert.alert(
+                    "Terms of Service",
+                    "By using Kampus, you agree to honest property reviews, lawful lodge tenancies, and standard physical inspection protocols.",
+                  )
+                }
+                activeOpacity={0.7}
+              >
+                <View
+                  style={[
+                    styles.menuIconBox,
+                    {
+                      backgroundColor: isDark ? "#172620" : "#F0F5F2",
+                    },
+                  ]}
+                >
+                  <MaterialIcons
+                    name="description"
+                    size={20}
+                    color={theme.textSecondary}
+                  />
+                </View>
+
+                <View style={styles.menuItemContent}>
+                  <Text
+                    style={[
+                      styles.menuItemTitle,
+                      {
+                        color: theme.text,
+                        fontFamily: typography.fonts.semiBold,
+                      },
+                    ]}
+                  >
+                    Terms of Service
+                  </Text>
+                  <Text
+                    style={[
+                      styles.menuItemSubtitle,
+                      {
+                        color: theme.textSecondary,
+                        fontFamily: typography.fonts.regular,
+                      },
+                    ]}
+                  >
+                    Tenancy guidelines & user commitments
+                  </Text>
+                </View>
+
+                <MaterialIcons
+                  name="chevron-right"
+                  size={20}
+                  color={theme.textTertiary}
+                />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Sign Out / Exit Action */}
+          {isAuthenticated && (
+            <TouchableOpacity
+              style={[
+                styles.signOutButton,
+                {
+                  backgroundColor: isDark ? "#2B1414" : "#FDF2F2",
+                  borderColor: isDark ? "#482222" : "#FCD4D4",
+                },
+              ]}
+              onPress={handleLogout}
+              disabled={isLoggingOut}
+              activeOpacity={0.8}
+            >
+              <MaterialIcons name="logout" size={18} color={theme.error} />
+              <Text
+                style={[
+                  styles.signOutText,
+                  {
+                    color: theme.error,
+                    fontFamily: typography.fonts.bold,
+                  },
+                ]}
+              >
+                {isLoggingOut ? "Signing out..." : "Sign Out"}
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          {/* Footer Branding & Version Seal */}
+          <View style={styles.footerBrand}>
+            <View style={styles.footerShieldRow}>
+              <MaterialIcons
+                name="security"
+                size={14}
+                color={theme.textTertiary}
+              />
+              <Text
+                style={[
+                  styles.footerBrandText,
+                  {
+                    color: theme.textTertiary,
+                    fontFamily: typography.fonts.medium,
+                  },
+                ]}
+              >
+                Kampus Mobile • Verified Student Living
+              </Text>
+            </View>
+            <Text
+              style={[
+                styles.footerVersionText,
+                {
+                  color: theme.textTertiary,
+                  fontFamily: typography.fonts.regular,
+                },
+              ]}
+            >
+              Version 1.0.0 • Secured with Escrow Protocol
+            </Text>
+          </View>
         </ScrollView>
       )}
+
+      {/* Escrow Guarantee Modal */}
+      <Modal
+        visible={showEscrowModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowEscrowModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.modalCard,
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.cardBorder,
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.modalIconBox,
+                {
+                  backgroundColor: isDark ? "#122A1E" : "#E8F5EF",
+                },
+              ]}
+            >
+              <MaterialIcons
+                name="verified-user"
+                size={36}
+                color={theme.primary}
+              />
+            </View>
+
+            <Text
+              style={[
+                styles.modalTitle,
+                { color: theme.text, fontFamily: typography.fonts.extraBold },
+              ]}
+            >
+              Kampus Escrow Protection
+            </Text>
+
+            <Text
+              style={[
+                styles.modalDescription,
+                {
+                  color: theme.textSecondary,
+                  fontFamily: typography.fonts.regular,
+                },
+              ]}
+            >
+              Your payment is never sent straight to the landlord. When you book on Kampus:
+            </Text>
+
+            <View style={styles.modalGuaranteesList}>
+              {[
+                "100% of your rent is placed in a regulated trust account.",
+                "You inspect the property in person upon arrival.",
+                "Funds are released ONLY after you verify amenities and collect the keys.",
+                "Full refund if the lodge does not match the verified listing.",
+              ].map((item, idx) => (
+                <View key={idx} style={styles.modalGuaranteeItem}>
+                  <MaterialIcons
+                    name="check-circle"
+                    size={16}
+                    color={theme.primary}
+                  />
+                  <Text
+                    style={[
+                      styles.modalGuaranteeText,
+                      {
+                        color: theme.text,
+                        fontFamily: typography.fonts.medium,
+                      },
+                    ]}
+                  >
+                    {item}
+                  </Text>
+                </View>
+              ))}
+            </View>
+
+            <Button
+              title="Understood"
+              variant="primary"
+              size="md"
+              fullWidth
+              onPress={() => setShowEscrowModal(false)}
+            />
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
-
-const createDynamicStyles = (theme: any) =>
-  StyleSheet.create({
-    container: {
-      backgroundColor: theme.background,
-    },
-    profileHeader: {
-      borderBottomColor: theme.border,
-    },
-    avatarPlaceholder: {
-      backgroundColor: theme.avatarPlaceholder,
-    },
-    userName: {
-      color: theme.text,
-    },
-    userEmail: {
-      color: theme.textSecondary,
-    },
-    detailText: {
-      color: theme.textSecondary,
-    },
-    editButton: {
-      backgroundColor: theme.surface,
-      borderColor: theme.border,
-    },
-    editButtonText: {
-      color: theme.text,
-    },
-    section: {
-      backgroundColor: theme.surface,
-    },
-    sectionTitle: {
-      color: theme.text,
-    },
-    sectionItem: {
-      backgroundColor: theme.listItem,
-    },
-    sectionItemText: {
-      color: theme.text,
-    },
-    sectionItemSubtext: {
-      color: theme.textSecondary,
-    },
-    divider: {
-      borderTopColor: theme.border,
-    },
-    infoBox: {
-      backgroundColor: theme.listItem,
-      borderColor: theme.border,
-    },
-    infoLabel: {
-      color: theme.text,
-    },
-    infoValue: {
-      color: theme.text,
-    },
-    profileStatusBannerComplete: {
-      backgroundColor: "rgba(76, 175, 80, 0.12)",
-      borderColor: "rgba(76, 175, 80, 0.24)",
-    },
-    profileStatusBannerIncomplete: {
-      backgroundColor: "rgba(255, 152, 0, 0.12)",
-      borderColor: "rgba(255, 152, 0, 0.24)",
-    },
-    logoutButton: {
-      backgroundColor: theme.surface,
-      borderColor: theme.border,
-    },
-    logoutButtonText: {
-      color: theme.error,
-    },
-    skeletonLoader: {
-      backgroundColor: theme.border,
-    },
-  });
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  scrollContent: {
-    paddingBottom: 20,
-  },
-  profileHeader: {
-    paddingHorizontal: 16,
-    paddingVertical: 20,
-    borderBottomWidth: 1,
-  },
-  profileStatusBanner: {
-    marginHorizontal: 16,
-    marginTop: 8,
-    marginBottom: 16,
-    padding: 14,
-    borderRadius: 16,
-    borderWidth: 1,
+  topHeader: {
     flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
-    gap: 12,
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 14,
   },
-  profileStatusText: {
-    flex: 1,
-  },
-  profileStatusTitle: {
-    fontSize: 15,
-    fontFamily: "Atkinson-Bold",
-    marginBottom: 4,
-  },
-  profileStatusDescription: {
-    fontSize: 13,
-    fontFamily: "Atkinson-Regular",
-    lineHeight: 18,
-  },
-  profileStatusAction: {
-    marginTop: 10,
-    alignSelf: "flex-start",
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  profileStatusActionText: {
-    fontSize: 13,
-    fontFamily: "Atkinson-Bold",
-  },
-  avatarContainer: {
-    alignItems: "center",
-    marginBottom: 16,
-  },
-  avatar: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: "#F5F5F5",
-  },
-  avatarPlaceholder: {
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  profileInfo: {
-    alignItems: "center",
-  },
-  userName: {
+  screenTitle: {
     fontSize: 24,
-    fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
-    marginBottom: 4,
+    letterSpacing: -0.5,
   },
-  userEmail: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Regular",
-    color: "#666",
-    marginBottom: 12,
-  },
-  userDetails: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 6,
-    gap: 4,
-  },
-  detailText: {
-    fontSize: 13,
-    fontFamily: "Atkinson-Regular",
-    color: "#666",
-  },
-  editButton: {
-    marginHorizontal: 16,
-    marginTop: 16,
-    marginBottom: 24,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#F5F5F5",
-    paddingVertical: 14,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#E0E0E0",
-  },
-  editButtonText: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
-  },
-  profilePrompt: {
-    marginHorizontal: 16,
-    marginTop: 8,
-    marginBottom: 16,
-    padding: 16,
-    borderRadius: 16,
-    alignItems: "center",
-    gap: 10,
-    borderWidth: 1,
-  },
-  promptTitle: {
-    fontSize: 18,
-    fontFamily: "Atkinson-Bold",
-    textAlign: "center",
-  },
-  promptText: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Regular",
-    textAlign: "center",
-    lineHeight: 20,
-  },
-  promptButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  promptButtonText: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Bold",
-  },
-  section: {
-    marginBottom: 24,
-    paddingBottom: 16,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 2,
-    borderBottomColor: "#F5F5F5",
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
-  },
-  sectionItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-  },
-  sectionItemContent: {
-    flex: 1,
-  },
-  sectionItemText: {
-    fontSize: 15,
-    fontFamily: "Atkinson-Regular",
-    color: "#1D1D1D",
-    marginBottom: 4,
-  },
-  sectionItemSubtext: {
+  screenSubtitle: {
     fontSize: 12,
-    fontFamily: "Atkinson-Regular",
-    color: "#999",
+    marginTop: 2,
   },
-  divider: {
-    height: 1,
-    backgroundColor: "#E0E0E0",
-    marginHorizontal: 16,
-  },
-  infoBox: {
-    marginTop: 16,
-    marginHorizontal: 16,
-    padding: 16,
-    backgroundColor: "#F5F5F5",
-    borderRadius: 8,
+  verifiedBadgePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: "#E0E0E0",
   },
-  infoRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
+  verifiedBadgeText: {
+    fontSize: 12,
   },
-  infoLabel: {
-    fontSize: 13,
-    fontFamily: "Atkinson-Regular",
-    color: "#666",
-  },
-  infoValue: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
-  },
-  logoutButton: {
-    marginHorizontal: 16,
-    marginTop: 24,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#FFF",
-    paddingVertical: 14,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: "#F44336",
-  },
-  logoutButtonText: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Bold",
-    color: "#F44336",
-  },
-  spacer: {
-    height: 20,
-  },
-  skeletonLoader: {
-    backgroundColor: "#E0E0E0",
-    borderRadius: 8,
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingBottom: 40,
+    gap: 16,
   },
   loadingContainer: {
     flex: 1,
-    justifyContent: "center",
     alignItems: "center",
-    gap: 16,
+    justifyContent: "center",
+    gap: 12,
   },
   loadingText: {
-    fontSize: 16,
-    fontFamily: "Atkinson-Regular",
+    fontSize: 14,
+  },
+  // Incomplete Banner
+  incompleteBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: 14,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+  },
+  incompleteBannerLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    flex: 1,
+  },
+  incompleteBannerTitle: {
+    fontSize: 13,
+  },
+  incompleteBannerSubtitle: {
+    fontSize: 11,
+    marginTop: 2,
+  },
+  // Master Profile Card
+  heroCard: {
+    borderRadius: radius.xxl,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  heroTopSection: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 14,
+    gap: 14,
+  },
+  avatarOuterRing: {
+    width: 66,
+    height: 66,
+    borderRadius: radius.pill,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+    position: "relative",
+  },
+  avatarImage: {
+    width: "100%",
+    height: "100%",
+    borderRadius: radius.pill,
+  },
+  initialsText: {
+    fontSize: 22,
+    letterSpacing: -0.5,
+  },
+  cameraBadge: {
+    position: "absolute",
+    bottom: -2,
+    right: -2,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
+  },
+  heroIdentity: {
+    flex: 1,
+    gap: 2,
+  },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  heroName: {
+    fontSize: 18,
+    letterSpacing: -0.3,
+  },
+  heroEmail: {
+    fontSize: 12,
+  },
+  heroEditPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  heroEditPillText: {
+    fontSize: 11.5,
+  },
+  // Academic Panel
+  academicPanel: {
+    marginHorizontal: 16,
+    marginBottom: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  academicIconBox: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.sm,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  academicTextBox: {
+    flex: 1,
+    gap: 2,
+  },
+  academicDepartment: {
+    fontSize: 13,
+  },
+  academicMatric: {
+    fontSize: 11.5,
+  },
+  // Integrated Stats Strip
+  integratedStatsStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderTopWidth: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 6,
+  },
+  integratedStatItem: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+  },
+  statCountRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  statNumber: {
+    fontSize: 15,
+    letterSpacing: -0.3,
+  },
+  statCaption: {
+    fontSize: 11,
+  },
+  statDivider: {
+    width: 1,
+    height: 22,
+  },
+  // Guest Experience Card
+  guestCard: {
+    borderRadius: radius.xxl,
+    borderWidth: 1,
+    padding: 24,
+    alignItems: "center",
+    gap: 10,
+  },
+  guestIconCircle: {
+    width: 68,
+    height: 68,
+    borderRadius: radius.pill,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  guestTitle: {
+    fontSize: 22,
+    letterSpacing: -0.5,
+    textAlign: "center",
+  },
+  guestDescription: {
+    fontSize: 13,
+    textAlign: "center",
+    lineHeight: 19,
+    maxWidth: 300,
+  },
+  guestCtaContainer: {
+    width: "100%",
+    marginTop: 8,
+    marginBottom: 6,
+  },
+  guestFeaturesList: {
+    gap: 8,
+    width: "100%",
+    paddingTop: 8,
+  },
+  guestFeatureRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  guestFeatureText: {
+    fontSize: 12,
+  },
+  // Grouped Menu Cards
+  groupContainer: {
+    gap: 8,
+  },
+  groupKicker: {
+    fontSize: 11,
+    letterSpacing: 0.8,
+    paddingHorizontal: 4,
+  },
+  groupCard: {
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  menuItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 14,
+  },
+  menuIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  menuItemContent: {
+    flex: 1,
+  },
+  menuItemTitle: {
+    fontSize: 14,
+    letterSpacing: -0.1,
+  },
+  menuItemSubtitle: {
+    fontSize: 11,
+    marginTop: 2,
+    lineHeight: 15,
+  },
+  menuDivider: {
+    height: 1,
+    marginLeft: 68,
+  },
+  // Landlord Portal Highlight Card
+  landlordPortalCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    padding: 16,
+    gap: 14,
+  },
+  landlordTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  landlordBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  landlordBadgeText: {
+    fontSize: 9,
+    letterSpacing: 0.5,
+  },
+  // Sign Out Button
+  signOutButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    marginTop: 4,
+  },
+  signOutText: {
+    fontSize: 14,
+  },
+  // Footer
+  footerBrand: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 12,
+    gap: 4,
+  },
+  footerShieldRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  footerBrandText: {
+    fontSize: 12,
+  },
+  footerVersionText: {
+    fontSize: 10,
+  },
+  // Modal Styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+  },
+  modalCard: {
+    width: "100%",
+    maxWidth: 360,
+    borderRadius: radius.xxl,
+    borderWidth: 1,
+    padding: 24,
+    alignItems: "center",
+    gap: 14,
+    ...shadows.float,
+  },
+  modalIconBox: {
+    width: 64,
+    height: 64,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalTitle: {
+    fontSize: 20,
+    textAlign: "center",
+    letterSpacing: -0.4,
+  },
+  modalDescription: {
+    fontSize: 13,
+    textAlign: "center",
+    lineHeight: 19,
+  },
+  modalGuaranteesList: {
+    width: "100%",
+    gap: 10,
+    marginVertical: 6,
+  },
+  modalGuaranteeItem: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+  },
+  modalGuaranteeText: {
+    fontSize: 12,
+    flex: 1,
+    lineHeight: 17,
   },
 });

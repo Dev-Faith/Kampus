@@ -7,7 +7,7 @@ import { bookingsApi } from "@/api/bookings.api";
 import { landlordApi } from "@/api/landlords.api";
 import { lodgesApi } from "@/api/lodges.api";
 import { notificationsApi } from "@/api/notifications.api";
-import { configureStore } from "@reduxjs/toolkit";
+import { combineReducers, configureStore } from "@reduxjs/toolkit";
 import { setupListeners } from "@reduxjs/toolkit/query";
 import authReducer from "./slices/authSlice";
 import bookingsReducer from "./slices/bookingsSlice";
@@ -16,21 +16,35 @@ import landlordReducer from "./slices/landlordSlice";
 import notificationsReducer from "./slices/notificationsSlice";
 import uiReducer from "./slices/uiSlice";
 
+const appReducer = combineReducers({
+  auth: authReducer,
+  filters: filtersReducer,
+  bookings: bookingsReducer,
+  notifications: notificationsReducer,
+  ui: uiReducer,
+  landlord: landlordReducer,
+  // RTK Query APIs
+  [lodgesApi.reducerPath]: lodgesApi.reducer,
+  [authApi.reducerPath]: authApi.reducer,
+  [bookingsApi.reducerPath]: bookingsApi.reducer,
+  [notificationsApi.reducerPath]: notificationsApi.reducer,
+  [landlordApi.reducerPath]: landlordApi.reducer,
+});
+
+const rootReducer = (state: any, action: any) => {
+  if (action.type === "auth/logout") {
+    // SECURITY: Purge all RTK Query API caches and user state on logout
+    // so no subsequent user on the same device ever sees previous account data!
+    const isDarkTheme = state?.ui?.isDarkTheme;
+    state = {
+      ui: { isDarkTheme: isDarkTheme ?? false },
+    };
+  }
+  return appReducer(state, action);
+};
+
 export const store = configureStore({
-  reducer: {
-    auth: authReducer,
-    filters: filtersReducer,
-    bookings: bookingsReducer,
-    notifications: notificationsReducer,
-    ui: uiReducer,
-    landlord: landlordReducer,
-    // RTK Query APIs
-    [lodgesApi.reducerPath]: lodgesApi.reducer,
-    [authApi.reducerPath]: authApi.reducer,
-    [bookingsApi.reducerPath]: bookingsApi.reducer,
-    [notificationsApi.reducerPath]: notificationsApi.reducer,
-    [landlordApi.reducerPath]: landlordApi.reducer,
-  },
+  reducer: rootReducer,
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({
       serializableCheck: {

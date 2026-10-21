@@ -14,7 +14,7 @@
     "android": {
       "package": "com.faithadebayo.kampusmobile",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#0E4D38",
         "foregroundImage": "./assets/img/logo.png"
       },
       "edgeToEdgeEnabled": true,
@@ -26,22 +26,23 @@
     },
     "plugins": [
       "expo-router",
-      // "@expo/ui",
       [
         "expo-splash-screen",
         {
           "image": "./assets/img/logo.png",
-          "imageWidth": 200,
+          "imageWidth": 140,
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff",
+          "backgroundColor": "#0E4D38",
           "dark": {
-            "backgroundColor": "#000000"
+            "backgroundColor": "#0E4D38"
           }
         }
       ],
       "expo-font",
       "@react-native-community/datetimepicker",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-image",
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true,

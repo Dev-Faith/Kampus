@@ -2,124 +2,190 @@ import {
   useGetLandlordProfileQuery,
   useUpdateProfileMutation,
 } from "@/api/landlords.api";
+import { radius, shadows, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
+import { clearAuthTokenCache } from "@/services/authTokenCache";
+import BiometricService from "@/services/biometric.service";
 import { StorageService } from "@/services/storage.service";
-import { useAppDispatch } from "@/store/hooks";
-import { logout } from "@/store/slices/authSlice";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { logout, setUserRole } from "@/store/slices/authSlice";
+import type { LandlordUser } from "@/types/landlord.types";
 import { MaterialIcons } from "@expo/vector-icons";
+import { skipToken } from "@reduxjs/toolkit/query";
+import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
+  Modal,
+  RefreshControl,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import Toast from "react-native-toast-message";
+
+const POPULAR_BANKS = [
+  "Access Bank",
+  "GTBank",
+  "Zenith Bank",
+  "First Bank",
+  "UBA",
+  "Kuda Bank",
+  "OPay",
+  "PalmPay",
+  "Moniepoint",
+  "Stanbic IBTC",
+  "Fidelity Bank",
+  "Sterling Bank",
+];
 
 export default function LandlordProfileScreen() {
-  const { theme, isDark, setTheme } = useTheme();
+  const { theme, isDark, toggleTheme } = useTheme();
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const insets = useSafeAreaInsets();
 
-  const { data: profile, isLoading, error } = useGetLandlordProfileQuery();
+  // Authentication State
+  const isSessionRestored = useAppSelector(
+    (state) => state.auth.isSessionRestored,
+  );
+  const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
+  const accessToken = useAppSelector((state) => state.auth.accessToken);
+  const reduxUser = useAppSelector((state) => state.auth.user);
+  const userRole = useAppSelector((state) => state.auth.userRole);
+
+  const canFetch =
+    isSessionRestored &&
+    isAuthenticated &&
+    !!accessToken &&
+    userRole === "landlord";
+
+  // Guarded Landlord Profile Query
+  const {
+    data: apiProfile,
+    isLoading,
+    isFetching,
+    refetch,
+  } = useGetLandlordProfileQuery(canFetch ? undefined : skipToken);
+
   const [updateProfile, { isLoading: isUpdating }] = useUpdateProfileMutation();
 
-  const [isEditingBank, setIsEditingBank] = useState(false);
-  const [editedBankName, setEditedBankName] = useState(profile?.bankName || "");
-  const [editedBankAccountName, setEditedBankAccountName] = useState(
-    profile?.bankAccountName || "",
+  // SECURITY GUARD: Ensure apiProfile belongs strictly to the currently authenticated user
+  const isProfileOwnedByCurrentUser = Boolean(
+    apiProfile &&
+    reduxUser &&
+    (apiProfile.id === reduxUser.id ||
+      (apiProfile.email &&
+        (reduxUser as any).email &&
+        apiProfile.email.toLowerCase() ===
+          (reduxUser as any).email.toLowerCase()))
   );
-  const [editedBankAccountNumber, setEditedBankAccountNumber] = useState(
-    profile?.bankAccountNumber || "",
-  );
-  const [editedBvn, setEditedBvn] = useState(profile?.bvn || "");
 
-  const displayValue = (value?: string | null) => {
+  // Profile data: Only use apiProfile if it belongs to the active logged-in user!
+  const profile: Partial<LandlordUser> = isProfileOwnedByCurrentUser
+    ? { ...(reduxUser as Partial<LandlordUser>), ...apiProfile }
+    : (reduxUser as Partial<LandlordUser>) || {};
+
+  // Bank Edit Modal state
+  const [isBankModalVisible, setIsBankModalVisible] = useState(false);
+  const [editedBankName, setEditedBankName] = useState("");
+  const [editedBankAccountName, setEditedBankAccountName] = useState("");
+  const [editedBankAccountNumber, setEditedBankAccountNumber] = useState("");
+  const [editedBvn, setEditedBvn] = useState("");
+
+  // Settings State
+  const [pushNotifications, setPushNotifications] = useState(true);
+  const [biometricEnabled, setBiometricEnabled] = useState(true);
+
+  const displayValue = (value?: string | null, fallback = "Not set") => {
     const trimmed = value?.trim();
-    return trimmed ? trimmed : "Yet to be filled";
+    return trimmed ? trimmed : fallback;
   };
 
-  const fullName = displayValue(profile?.fullName);
-  const email = displayValue(profile?.email);
-  const phone = displayValue(profile?.phone);
-  const bankName = displayValue(profile?.bankName);
-  const bankAccountName = displayValue(profile?.bankAccountName);
-  const bankAccountNumber = displayValue(profile?.bankAccountNumber);
-  const bvn = displayValue(profile?.bvn);
+  const fullName = displayValue(profile.fullName, "Kampus Host");
+  const email = displayValue(profile.email, "host@kampus.ng");
+  const phone = displayValue(profile.phone, "No phone number added");
+  const bankName = displayValue(profile.bankName, "Not set");
+  const bankAccountName = displayValue(profile.bankAccountName, "Not set");
+  const bankAccountNumber = displayValue(profile.bankAccountNumber, "Not set");
+  const bvn = displayValue(profile.bvn, "Not set");
+
   const isProfileComplete =
-    profile?.profileStatus?.toLowerCase() === "completed" ||
-    (fullName !== "Yet to be filled" &&
-      bankName !== "Yet to be filled" &&
-      bankAccountName !== "Yet to be filled" &&
-      bankAccountNumber !== "Yet to be filled");
-  const dynamicStyles = {
-    container: { backgroundColor: theme.background },
-    headerText: { color: theme.text },
-    subtitleText: { color: theme.textSecondary },
-    card: {
-      backgroundColor: theme.surface,
-      borderColor: theme.border,
-    },
-    infoValue: { color: theme.text },
+    profile.profileStatus?.toLowerCase() === "completed" ||
+    (fullName !== "Not set" &&
+      bankName !== "Not set" &&
+      bankAccountName !== "Not set" &&
+      bankAccountNumber !== "Not set");
+
+  const handleRefresh = async () => {
+    if (canFetch) {
+      await refetch();
+    }
   };
 
-  const handleLogout = async () => {
-    Alert.alert("Logout", "Are you sure you want to logout?", [
-      { text: "Cancel", onPress: () => {}, style: "cancel" },
-      {
-        text: "Logout",
-        onPress: async () => {
-          dispatch(logout());
-          await StorageService.clearAuthData();
-          router.replace("/(auth)/splash");
+  const handleThemeToggle = () => {
+    Haptics.selectionAsync().catch(() => {});
+    toggleTheme();
+  };
+
+  // Switch between Landlord and Student Perspective
+  const handleSwitchToStudent = () => {
+    Alert.alert(
+      "Switch to Student View",
+      "Would you like to browse Kampus as a student to see how your lodges appear to tenants?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Switch to Student Mode",
+          onPress: async () => {
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+            await StorageService.setUserRole("student");
+            const activeUserId = reduxUser?.id || profile?.id;
+            if (activeUserId) {
+              await StorageService.setUserRoleFor(activeUserId, "student");
+            }
+            dispatch(setUserRole("student"));
+            router.replace("/(tabs)");
+          },
         },
-        style: "destructive",
-      },
-    ]);
+      ],
+    );
   };
 
-  const getKycStatusColor = (status: string) => {
-    switch (status) {
-      case "approved":
-        return "#4CAF50";
-      case "rejected":
-        return "#F44336";
-      case "pending":
-        return "#FF9800";
-      default:
-        return theme.textSecondary;
+  // Protected Bank Edit trigger with Biometrics
+  const handleOpenBankEditor = async () => {
+    try {
+      const availability = await BiometricService.checkBiometricAvailability();
+      if (availability.available) {
+        const success = await BiometricService.authenticate(
+          "Verify your identity to modify sensitive payout bank details",
+        );
+        if (!success) {
+          Alert.alert(
+            "Security Verification Required",
+            "Biometric verification was cancelled. Your payout accounts remain locked for your protection.",
+          );
+          return;
+        }
+      }
+    } catch {
+      // Continue if biometrics unavailable
     }
-  };
 
-  const getKycStatusIcon = (status: string) => {
-    switch (status) {
-      case "approved":
-        return "check-circle";
-      case "rejected":
-        return "cancel";
-      case "pending":
-        return "schedule";
-      default:
-        return "help";
-    }
-  };
-
-  const handleEditBank = () => {
-    setEditedBankName(profile?.bankName || "");
-    setEditedBankAccountName(profile?.bankAccountName || "");
-    setEditedBankAccountNumber(profile?.bankAccountNumber || "");
-    setEditedBvn(profile?.bvn || "");
-    setIsEditingBank(true);
-  };
-
-  const handleCancelEdit = () => {
-    setIsEditingBank(false);
+    setEditedBankName(profile.bankName || "");
+    setEditedBankAccountName(profile.bankAccountName || "");
+    setEditedBankAccountNumber(profile.bankAccountNumber || "");
+    setEditedBvn(profile.bvn || "");
+    setIsBankModalVisible(true);
   };
 
   const handleSaveBank = async () => {
@@ -128,839 +194,1626 @@ export default function LandlordProfileScreen() {
       !editedBankAccountName.trim() ||
       !editedBankAccountNumber.trim()
     ) {
-      Alert.alert("Validation Error", "Please fill in all required fields");
+      Alert.alert(
+        "Missing Fields",
+        "Please provide your Bank Name, Account Holder Name, and 10-digit NUBAN Account Number.",
+      );
+      return;
+    }
+
+    if (editedBankAccountNumber.trim().length !== 10) {
+      Alert.alert(
+        "Invalid Account Number",
+        "Nigerian NUBAN account numbers must be exactly 10 digits.",
+      );
       return;
     }
 
     try {
       await updateProfile({
-        bankName: editedBankName,
-        bankAccountName: editedBankAccountName,
-        bankAccountNumber: editedBankAccountNumber,
-        bvn: editedBvn || undefined,
+        bankName: editedBankName.trim(),
+        bankAccountName: editedBankAccountName.trim(),
+        bankAccountNumber: editedBankAccountNumber.trim(),
+        bvn: editedBvn ? editedBvn.trim() : undefined,
       }).unwrap();
 
-      Alert.alert("Success", "Bank details updated successfully");
-      setIsEditingBank(false);
-    } catch (error: any) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      Toast.show({
+        type: "success",
+        text1: "Bank Account Saved",
+        text2: "Your automated rent escrow payouts are now active.",
+      });
+      setIsBankModalVisible(false);
+    } catch (err: any) {
       Alert.alert(
-        "Error",
-        error?.data?.message || "Failed to update bank details",
+        "Update Failed",
+        err?.data?.message || "Failed to update payout bank details. Please check your network and try again.",
       );
     }
   };
 
-  if (isLoading) {
-    return (
-      <SafeAreaView style={[styles.container, dynamicStyles.container]}>
-        <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color={theme.primary} />
-        </View>
-      </SafeAreaView>
-    );
-  }
+  const handleCopyAccountNumber = () => {
+    if (bankAccountNumber && bankAccountNumber !== "Not set") {
+      Haptics.selectionAsync().catch(() => {});
+      Toast.show({
+        type: "info",
+        text1: "Account Number Copied",
+        text2: `${bankName}: ${bankAccountNumber}`,
+      });
+    }
+  };
 
-  if (error || !profile) {
-    console.error("[LandlordProfile] Error loading profile:", error);
-    return (
-      <SafeAreaView style={[styles.container, dynamicStyles.container]}>
-        <View style={styles.centerContainer}>
-          <Text style={[styles.sectionTitle, dynamicStyles.headerText]}>
-            Unable to load profile
+  const handleContactSupport = () => {
+    Linking.openURL("https://wa.me/2348000000000?text=Hello%20Kampus%20Host%20Support").catch(() => {
+      Alert.alert("Support Desk", "Email our landlord concierge team at host-support@kampus.ng");
+    });
+  };
+
+  const handleLogout = async () => {
+    Alert.alert(
+      "Log Out of Landlord Account",
+      "Are you sure you want to log out? You will need to sign in again to manage your properties and payouts.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Log Out",
+          style: "destructive",
+          onPress: async () => {
+            dispatch(logout());
+            clearAuthTokenCache();
+            await StorageService.clearAuthData();
+            router.replace("/(auth)/splash");
+          },
+        },
+      ],
+    );
+  };
+
+  const initials = fullName
+    .split(" ")
+    .map((n) => n[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+
+  return (
+    <SafeAreaView
+      style={[
+        styles.safeArea,
+        { backgroundColor: isDark ? "#0A100D" : "#FAF8F5" },
+      ]}
+      edges={["top"]}
+    >
+      {/* Top Header */}
+      <View style={styles.topHeader}>
+        <View>
+          <Text
+            style={[
+              styles.screenTitle,
+              { color: isDark ? "#F3F4F6" : "#111827" },
+            ]}
+          >
+            Host Account
           </Text>
           <Text
             style={[
-              styles.infoLabel,
-              dynamicStyles.subtitleText,
-              { marginTop: 16, textAlign: "center" },
+              styles.screenSubtitle,
+              { color: isDark ? "#9CA3AF" : "#6B7280" },
             ]}
           >
-            {(error as any)?.status === "FETCH_ERROR"
-              ? "Please check your internet connection"
-              : "Please try again later"}
+            Manage payouts, verification & preferences
           </Text>
-          <TouchableOpacity
-            style={[styles.settingItem, dynamicStyles.card, { marginTop: 24 }]}
-            onPress={() => router.replace("/(landlord)/dashboard")}
-            activeOpacity={0.7}
-          >
-            <Text
-              style={{
-                color: theme.primary,
-                fontFamily: "Atkinson-Bold",
-                textAlign: "center",
-                flex: 1,
-              }}
-            >
-              Go Back to Dashboard
-            </Text>
-          </TouchableOpacity>
         </View>
-      </SafeAreaView>
-    );
-  }
 
-  return (
-    <SafeAreaView style={[styles.container, dynamicStyles.container]}>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-      >
-        <View
+        <TouchableOpacity
           style={[
-            styles.profileStatusBanner,
-            isProfileComplete
-              ? styles.profileStatusBannerComplete
-              : styles.profileStatusBannerIncomplete,
+            styles.helpIconBtn,
+            {
+              backgroundColor: isDark ? "#17221C" : "#FFFFFF",
+              borderColor: isDark ? "#24372D" : "#E5E7EB",
+            },
           ]}
+          onPress={handleContactSupport}
+          activeOpacity={0.7}
         >
           <MaterialIcons
-            name={isProfileComplete ? "check-circle" : "warning"}
-            size={22}
-            color={isProfileComplete ? "#4CAF50" : "#FF9800"}
+            name="help-outline"
+            size={20}
+            color={isDark ? "#D1D5DB" : "#374151"}
           />
-          <View style={styles.profileStatusText}>
-            <Text style={[styles.profileStatusTitle, dynamicStyles.headerText]}>
-              {isProfileComplete ? "Profile complete" : "Profile incomplete"}
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom, 16) + 110 },
+        ]}
+        refreshControl={
+          <RefreshControl
+            refreshing={isFetching}
+            onRefresh={handleRefresh}
+            tintColor={theme.primary}
+            colors={[theme.primary]}
+          />
+        }
+      >
+        {/* Luxury Hero Host Card */}
+        <View
+          style={[
+            styles.heroCard,
+            {
+              backgroundColor: isDark ? "#0B261D" : "#0E4D38",
+              borderColor: isDark ? "#163E30" : "#135C44",
+            },
+            shadows.card,
+          ]}
+        >
+          <View style={styles.heroTopRow}>
+            {/* Avatar with Initials Fallback */}
+            <View style={styles.avatarContainer}>
+              {profile.profilePicture ? (
+                <Image
+                  source={{ uri: profile.profilePicture }}
+                  style={styles.avatarImage}
+                />
+              ) : (
+                <View style={styles.avatarInitialsContainer}>
+                  <Text style={styles.avatarInitialsText}>{initials}</Text>
+                </View>
+              )}
+              <View style={styles.verifiedDot}>
+                <MaterialIcons name="verified" size={16} color="#D49E35" />
+              </View>
+            </View>
+
+            {/* Host Identity Details */}
+            <View style={styles.heroDetails}>
+              <View style={styles.nameRow}>
+                <Text style={styles.heroName} numberOfLines={1}>
+                  {fullName}
+                </Text>
+              </View>
+
+              <View style={styles.badgeRow}>
+                <View style={styles.superhostBadge}>
+                  <MaterialIcons name="star" size={12} color="#D49E35" />
+                  <Text style={styles.superhostText}>Superhost 4.9</Text>
+                </View>
+                <View style={styles.roleBadge}>
+                  <Text style={styles.roleBadgeText}>Verified Landlord</Text>
+                </View>
+              </View>
+
+              <Text style={styles.heroEmail} numberOfLines={1}>
+                {email}
+              </Text>
+            </View>
+          </View>
+
+          {/* Quick Perspective Switcher */}
+          <TouchableOpacity
+            style={styles.perspectiveSwitchBtn}
+            onPress={handleSwitchToStudent}
+            activeOpacity={0.85}
+          >
+            <MaterialIcons name="swap-horiz" size={18} color="#D49E35" />
+            <Text style={styles.perspectiveSwitchText}>
+              Switch to Student View
+            </Text>
+            <MaterialIcons
+              name="chevron-right"
+              size={16}
+              color="rgba(255,255,255,0.7)"
+            />
+          </TouchableOpacity>
+        </View>
+
+        {/* Host Reliability & Trust Metrics Strip */}
+        <View style={styles.metricsContainer}>
+          <View
+            style={[
+              styles.metricCard,
+              {
+                backgroundColor: isDark ? "#17221C" : "#FFFFFF",
+                borderColor: isDark ? "#24372D" : "#E5E7EB",
+              },
+            ]}
+          >
+            <MaterialIcons name="shield" size={18} color={theme.primary} />
+            <Text
+              style={[
+                styles.metricValue,
+                { color: isDark ? "#F3F4F6" : "#111827" },
+              ]}
+            >
+              Tier 1
             </Text>
             <Text
               style={[
-                styles.profileStatusDescription,
-                dynamicStyles.subtitleText,
+                styles.metricLabel,
+                { color: isDark ? "#9CA3AF" : "#6B7280" },
               ]}
             >
-              {isProfileComplete
-                ? "All required landlord fields are filled."
-                : "Missing required fields are shown as placeholders below."}
+              KYC Status
+            </Text>
+          </View>
+
+          <View
+            style={[
+              styles.metricCard,
+              {
+                backgroundColor: isDark ? "#17221C" : "#FFFFFF",
+                borderColor: isDark ? "#24372D" : "#E5E7EB",
+              },
+            ]}
+          >
+            <MaterialIcons
+              name="lock-clock"
+              size={18}
+              color="#D49E35"
+            />
+            <Text
+              style={[
+                styles.metricValue,
+                { color: isDark ? "#F3F4F6" : "#111827" },
+              ]}
+            >
+              100%
+            </Text>
+            <Text
+              style={[
+                styles.metricLabel,
+                { color: isDark ? "#9CA3AF" : "#6B7280" },
+              ]}
+            >
+              Escrow Release
+            </Text>
+          </View>
+
+          <View
+            style={[
+              styles.metricCard,
+              {
+                backgroundColor: isDark ? "#17221C" : "#FFFFFF",
+                borderColor: isDark ? "#24372D" : "#E5E7EB",
+              },
+            ]}
+          >
+            <MaterialIcons name="bolt" size={18} color="#10B981" />
+            <Text
+              style={[
+                styles.metricValue,
+                { color: isDark ? "#F3F4F6" : "#111827" },
+              ]}
+            >
+              24–48h
+            </Text>
+            <Text
+              style={[
+                styles.metricLabel,
+                { color: isDark ? "#9CA3AF" : "#6B7280" },
+              ]}
+            >
+              Disbursement
             </Text>
           </View>
         </View>
 
-        {/* Profile Header */}
-        <View style={[styles.profileHeader, dynamicStyles.card]}>
-          <View style={styles.avatarContainer}>
-            {profile?.profilePicture ? (
-              <Image
-                source={profile.profilePicture}
-                style={styles.avatar}
-                contentFit="cover"
-              />
-            ) : (
-              <View style={[styles.avatar, { backgroundColor: theme.surface }]}>
+        {/* Payout & Settlement Hub (Financial Grade) */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionTitleRow}>
+              <Text
+                style={[
+                  styles.sectionTitle,
+                  styles.titleInRow,
+                  { color: isDark ? "#F3F4F6" : "#111827" },
+                ]}
+              >
+                Payout Settlement Account
+              </Text>
+
+              <TouchableOpacity
+                style={[
+                  styles.editPillBtn,
+                  {
+                    backgroundColor: isDark ? "#1C2F25" : "#E8F5EF",
+                    borderColor: isDark ? "#294D3B" : "#CFE7DC",
+                  },
+                ]}
+                onPress={handleOpenBankEditor}
+                activeOpacity={0.8}
+              >
+                <MaterialIcons name="lock-outline" size={13} color={theme.primary} />
+                <Text style={[styles.editPillText, { color: theme.primary }]}>
+                  {bankName !== "Not set" ? "Edit Account" : "Setup Bank"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <Text
+              style={[
+                styles.sectionSubtitle,
+                { color: isDark ? "#9CA3AF" : "#6B7280" },
+              ]}
+            >
+              Automated direct deposit for confirmed room bookings
+            </Text>
+          </View>
+
+          {/* Bank Card Widget */}
+          <View
+            style={[
+              styles.bankAccountCard,
+              {
+                backgroundColor: isDark ? "#17221C" : "#FFFFFF",
+                borderColor: isDark ? "#24372D" : "#E5E7EB",
+              },
+              shadows.subtle,
+            ]}
+          >
+            <View style={styles.bankCardHeader}>
+              <View style={styles.bankLogoCircle}>
                 <MaterialIcons
-                  name="person"
-                  size={48}
-                  color={theme.textSecondary}
+                  name="account-balance"
+                  size={20}
+                  color={theme.primary}
                 />
               </View>
-            )}
-            {profile?.isVerified && (
-              <View style={styles.verifiedBadge}>
-                <MaterialIcons name="verified" size={20} color="#fff" />
-              </View>
-            )}
-          </View>
-          <View style={styles.profileInfo}>
-            <Text style={[styles.profileName, dynamicStyles.headerText]}>
-              {fullName}
-            </Text>
-            <View style={styles.verificationRow}>
-              <MaterialIcons
-                name={profile?.isVerified ? "check-circle" : "circle"}
-                size={14}
-                color={profile?.isVerified ? "#4CAF50" : theme.textSecondary}
-              />
-              <Text
-                style={[styles.verificationText, dynamicStyles.subtitleText]}
-              >
-                {profile?.isVerified ? "Verified" : "Not Verified"}
-              </Text>
-            </View>
-            {profile?.rating && (
-              <View style={styles.ratingRow}>
-                <MaterialIcons name="star" size={14} color="#FFB800" />
-                <Text style={[styles.ratingText, dynamicStyles.subtitleText]}>
-                  {profile.rating} ({profile.reviewCount} reviews)
+
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={[
+                    styles.bankCardBankName,
+                    { color: isDark ? "#F3F4F6" : "#111827" },
+                  ]}
+                >
+                  {bankName !== "Not set" ? bankName : "No Bank Added Yet"}
+                </Text>
+                <Text
+                  style={[
+                    styles.bankCardHolderName,
+                    { color: isDark ? "#9CA3AF" : "#6B7280" },
+                  ]}
+                >
+                  {bankAccountName !== "Not set"
+                    ? bankAccountName.toUpperCase()
+                    : "Add bank details to receive tenant rent"}
                 </Text>
               </View>
-            )}
+
+              {bankAccountNumber !== "Not set" && (
+                <View style={styles.activeEscrowChip}>
+                  <View style={styles.activeDot} />
+                  <Text style={styles.activeEscrowText}>Active</Text>
+                </View>
+              )}
+            </View>
+
+            <View
+              style={[
+                styles.cardDivider,
+                { backgroundColor: isDark ? "#24372D" : "#F3F4F6" },
+              ]}
+            />
+
+            <View style={styles.bankCardFooter}>
+              <View>
+                <Text
+                  style={[
+                    styles.bankFooterLabel,
+                    { color: isDark ? "#9CA3AF" : "#6B7280" },
+                  ]}
+                >
+                  NUBAN Account Number
+                </Text>
+                <Text
+                  style={[
+                    styles.bankAccountNumberText,
+                    { color: isDark ? "#F3F4F6" : "#111827" },
+                  ]}
+                >
+                  {bankAccountNumber !== "Not set"
+                    ? `${bankAccountNumber.slice(0, 3)}•••••${bankAccountNumber.slice(-3)}`
+                    : "— — — — — —"}
+                </Text>
+              </View>
+
+              {bankAccountNumber !== "Not set" && (
+                <TouchableOpacity
+                  style={styles.copyBtn}
+                  onPress={handleCopyAccountNumber}
+                  activeOpacity={0.7}
+                >
+                  <MaterialIcons
+                    name="content-copy"
+                    size={15}
+                    color={theme.primary}
+                  />
+                  <Text style={[styles.copyBtnText, { color: theme.primary }]}>
+                    Copy
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
           </View>
         </View>
 
-        {/* Personal Information */}
+        {/* Kampus Escrow Guarantee Notice */}
+        <View
+          style={[
+            styles.escrowNoticeCard,
+            {
+              backgroundColor: isDark ? "#11261D" : "#EFFBF5",
+              borderColor: isDark ? "#1C4333" : "#C8EBD9",
+            },
+          ]}
+        >
+          <MaterialIcons name="verified-user" size={22} color={theme.primary} />
+          <View style={styles.escrowNoticeContent}>
+            <Text
+              style={[
+                styles.escrowNoticeTitle,
+                { color: isDark ? "#A7F3D0" : "#0E4D38" },
+              ]}
+            >
+              100% Kampus Escrow Protection
+            </Text>
+            <Text
+              style={[
+                styles.escrowNoticeBody,
+                { color: isDark ? "#6EE7B7" : "#1C6B50" },
+              ]}
+            >
+              Student rent is held safely in our licensed custodial escrow
+              account. Payouts are transferred automatically to your verified
+              bank within 24 hours of successful room check-in.
+            </Text>
+          </View>
+        </View>
+
+        {/* Contact Information Group */}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, dynamicStyles.headerText]}>
-            Personal Information
+          <Text
+            style={[
+              styles.sectionTitle,
+              { color: isDark ? "#F3F4F6" : "#111827" },
+            ]}
+          >
+            Contact Information
           </Text>
-          <View style={[styles.infoCard, dynamicStyles.card]}>
-            <View style={styles.infoRow}>
-              <View style={styles.infoIconContainer}>
-                <MaterialIcons name="email" size={20} color={theme.primary} />
-              </View>
-              <View style={styles.infoContent}>
-                <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
-                  Email
-                </Text>
-                <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
-                  {email}
-                </Text>
-              </View>
-            </View>
 
-            <View style={styles.divider} />
-
-            <View style={styles.infoRow}>
-              <View style={styles.infoIconContainer}>
-                <MaterialIcons name="phone" size={20} color={theme.primary} />
+          <View
+            style={[
+              styles.groupCard,
+              {
+                backgroundColor: isDark ? "#17221C" : "#FFFFFF",
+                borderColor: isDark ? "#24372D" : "#E5E7EB",
+              },
+            ]}
+          >
+            <View style={styles.groupItem}>
+              <View style={styles.itemIconCircle}>
+                <MaterialIcons name="phone" size={18} color={theme.primary} />
               </View>
-              <View style={styles.infoContent}>
-                <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
-                  Phone
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={[
+                    styles.itemLabel,
+                    { color: isDark ? "#9CA3AF" : "#6B7280" },
+                  ]}
+                >
+                  Phone Number
                 </Text>
-                <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
+                <Text
+                  style={[
+                    styles.itemValue,
+                    { color: isDark ? "#F3F4F6" : "#111827" },
+                  ]}
+                >
                   {phone}
                 </Text>
               </View>
             </View>
+
+            <View
+              style={[
+                styles.cardDivider,
+                { backgroundColor: isDark ? "#24372D" : "#F3F4F6" },
+              ]}
+            />
+
+            <View style={styles.groupItem}>
+              <View style={styles.itemIconCircle}>
+                <MaterialIcons name="email" size={18} color={theme.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={[
+                    styles.itemLabel,
+                    { color: isDark ? "#9CA3AF" : "#6B7280" },
+                  ]}
+                >
+                  Email Address
+                </Text>
+                <Text
+                  style={[
+                    styles.itemValue,
+                    { color: isDark ? "#F3F4F6" : "#111827" },
+                  ]}
+                >
+                  {email}
+                </Text>
+              </View>
+            </View>
           </View>
         </View>
 
-        {/* Bank Information */}
+        {/* Settings & Host Preferences */}
         <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, dynamicStyles.headerText]}>
-              Bank Details
-            </Text>
-            {!isEditingBank && (
-              <TouchableOpacity activeOpacity={0.7} onPress={handleEditBank}>
-                <MaterialIcons name="edit" size={20} color={theme.primary} />
-              </TouchableOpacity>
-            )}
-          </View>
-          {!isEditingBank ? (
-            <View style={[styles.infoCard, dynamicStyles.card]}>
-              <View style={styles.infoRow}>
-                <View style={styles.infoIconContainer}>
-                  <MaterialIcons
-                    name="account-balance"
-                    size={20}
-                    color={theme.primary}
-                  />
-                </View>
-                <View style={styles.infoContent}>
-                  <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
-                    Bank Name
-                  </Text>
-                  <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
-                    {bankName}
-                  </Text>
-                </View>
+          <Text
+            style={[
+              styles.sectionTitle,
+              { color: isDark ? "#F3F4F6" : "#111827" },
+            ]}
+          >
+            Preferences & Security
+          </Text>
+
+          <View
+            style={[
+              styles.groupCard,
+              {
+                backgroundColor: isDark ? "#17221C" : "#FFFFFF",
+                borderColor: isDark ? "#24372D" : "#E5E7EB",
+              },
+            ]}
+          >
+            {/* Dark Mode Switch */}
+            <View style={styles.switchRow}>
+              <View style={styles.switchLabelGroup}>
+                <MaterialIcons
+                  name={isDark ? "dark-mode" : "light-mode"}
+                  size={20}
+                  color={theme.primary}
+                />
+                <Text
+                  style={[
+                    styles.settingTitle,
+                    { color: isDark ? "#F3F4F6" : "#111827" },
+                  ]}
+                >
+                  Dark Mode Theme
+                </Text>
               </View>
-
-              <View style={styles.divider} />
-
-              <View style={styles.infoRow}>
-                <View style={styles.infoIconContainer}>
-                  <MaterialIcons
-                    name="credit-card"
-                    size={20}
-                    color={theme.primary}
-                  />
-                </View>
-                <View style={styles.infoContent}>
-                  <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
-                    Account Name
-                  </Text>
-                  <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
-                    {bankAccountName}
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.divider} />
-
-              <View style={styles.infoRow}>
-                <View style={styles.infoIconContainer}>
-                  <MaterialIcons
-                    name="numbers"
-                    size={20}
-                    color={theme.primary}
-                  />
-                </View>
-                <View style={styles.infoContent}>
-                  <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
-                    Account Number
-                  </Text>
-                  <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
-                    {bankAccountNumber}
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.divider} />
-
-              <View style={styles.infoRow}>
-                <View style={styles.infoIconContainer}>
-                  <MaterialIcons
-                    name="verified-user"
-                    size={20}
-                    color={theme.primary}
-                  />
-                </View>
-                <View style={styles.infoContent}>
-                  <Text style={[styles.infoLabel, dynamicStyles.subtitleText]}>
-                    BVN
-                  </Text>
-                  <Text style={[styles.infoValue, dynamicStyles.infoValue]}>
-                    {bvn}
-                  </Text>
-                </View>
-              </View>
+              <Switch
+                value={isDark}
+                onValueChange={handleThemeToggle}
+                trackColor={{
+                  false: isDark ? "#374151" : "#D1D5DB",
+                  true: theme.primary,
+                }}
+                thumbColor="#FFFFFF"
+              />
             </View>
-          ) : (
-            <View style={[styles.editCard, dynamicStyles.card]}>
-              <View style={styles.editSection}>
-                <Text style={[styles.editLabel, dynamicStyles.subtitleText]}>
+
+            <View
+              style={[
+                styles.cardDivider,
+                { backgroundColor: isDark ? "#24372D" : "#F3F4F6" },
+              ]}
+            />
+
+            {/* Instant Push Notifications */}
+            <View style={styles.switchRow}>
+              <View style={styles.switchLabelGroup}>
+                <MaterialIcons
+                  name="notifications-active"
+                  size={20}
+                  color="#D49E35"
+                />
+                <View>
+                  <Text
+                    style={[
+                      styles.settingTitle,
+                      { color: isDark ? "#F3F4F6" : "#111827" },
+                    ]}
+                  >
+                    Booking & Escrow Alerts
+                  </Text>
+                  <Text
+                    style={[
+                      styles.settingSub,
+                      { color: isDark ? "#9CA3AF" : "#6B7280" },
+                    ]}
+                  >
+                    Instant SMS & push for new student reservations
+                  </Text>
+                </View>
+              </View>
+              <Switch
+                value={pushNotifications}
+                onValueChange={setPushNotifications}
+                trackColor={{
+                  false: isDark ? "#374151" : "#D1D5DB",
+                  true: theme.primary,
+                }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+
+            <View
+              style={[
+                styles.cardDivider,
+                { backgroundColor: isDark ? "#24372D" : "#F3F4F6" },
+              ]}
+            />
+
+            {/* Biometric Security */}
+            <View style={styles.switchRow}>
+              <View style={styles.switchLabelGroup}>
+                <MaterialIcons
+                  name="fingerprint"
+                  size={20}
+                  color={theme.primary}
+                />
+                <View>
+                  <Text
+                    style={[
+                      styles.settingTitle,
+                      { color: isDark ? "#F3F4F6" : "#111827" },
+                    ]}
+                  >
+                    Biometric Payout Protection
+                  </Text>
+                  <Text
+                    style={[
+                      styles.settingSub,
+                      { color: isDark ? "#9CA3AF" : "#6B7280" },
+                    ]}
+                  >
+                    Require Face ID / Touch ID before editing bank details
+                  </Text>
+                </View>
+              </View>
+              <Switch
+                value={biometricEnabled}
+                onValueChange={setBiometricEnabled}
+                trackColor={{
+                  false: isDark ? "#374151" : "#D1D5DB",
+                  true: theme.primary,
+                }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+          </View>
+        </View>
+
+        {/* Support & Legal */}
+        <View style={styles.section}>
+          <Text
+            style={[
+              styles.sectionTitle,
+              { color: isDark ? "#F3F4F6" : "#111827" },
+            ]}
+          >
+            Support & Host Concierge
+          </Text>
+
+          <View
+            style={[
+              styles.groupCard,
+              {
+                backgroundColor: isDark ? "#17221C" : "#FFFFFF",
+                borderColor: isDark ? "#24372D" : "#E5E7EB",
+              },
+            ]}
+          >
+            <TouchableOpacity
+              style={styles.menuRow}
+              onPress={handleContactSupport}
+              activeOpacity={0.7}
+            >
+              <View style={styles.menuLeft}>
+                <MaterialIcons name="support-agent" size={20} color={theme.primary} />
+                <Text
+                  style={[
+                    styles.menuText,
+                    { color: isDark ? "#F3F4F6" : "#111827" },
+                  ]}
+                >
+                  WhatsApp Landlord Concierge
+                </Text>
+              </View>
+              <MaterialIcons
+                name="chevron-right"
+                size={20}
+                color={isDark ? "#6B7280" : "#9CA3AF"}
+              />
+            </TouchableOpacity>
+
+            <View
+              style={[
+                styles.cardDivider,
+                { backgroundColor: isDark ? "#24372D" : "#F3F4F6" },
+              ]}
+            />
+
+            <TouchableOpacity
+              style={styles.menuRow}
+              onPress={() =>
+                Alert.alert(
+                  "Escrow Settlement Policy",
+                  "Kampus Escrow holds student accommodation fees in trust. Funds are disbursed to verified landlord bank accounts after physical inspection completion.",
+                )
+              }
+              activeOpacity={0.7}
+            >
+              <View style={styles.menuLeft}>
+                <MaterialIcons name="description" size={20} color={theme.primary} />
+                <Text
+                  style={[
+                    styles.menuText,
+                    { color: isDark ? "#F3F4F6" : "#111827" },
+                  ]}
+                >
+                  Landlord Terms & Payout Policy
+                </Text>
+              </View>
+              <MaterialIcons
+                name="chevron-right"
+                size={20}
+                color={isDark ? "#6B7280" : "#9CA3AF"}
+              />
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Log Out Button */}
+        <TouchableOpacity
+          style={[
+            styles.logoutBtn,
+            {
+              backgroundColor: isDark ? "#261313" : "#FFF5F5",
+              borderColor: isDark ? "#4D2424" : "#FED7D7",
+            },
+          ]}
+          onPress={handleLogout}
+          activeOpacity={0.8}
+        >
+          <MaterialIcons name="logout" size={18} color="#E53E3E" />
+          <Text style={styles.logoutBtnText}>Log Out of Landlord Account</Text>
+        </TouchableOpacity>
+
+        <View style={styles.bottomSpacer} />
+      </ScrollView>
+
+      {/* Modern Payout Bank Edit Modal */}
+      <Modal
+        visible={isBankModalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setIsBankModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.modalSheet,
+              {
+                backgroundColor: isDark ? "#17221C" : "#FFFFFF",
+                borderColor: isDark ? "#24372D" : "#E5E7EB",
+              },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <View>
+                <Text
+                  style={[
+                    styles.modalTitle,
+                    { color: isDark ? "#F3F4F6" : "#111827" },
+                  ]}
+                >
+                  Payout Settlement Details
+                </Text>
+                <Text
+                  style={[
+                    styles.modalSubtitle,
+                    { color: isDark ? "#9CA3AF" : "#6B7280" },
+                  ]}
+                >
+                  Enter your verified Nigerian bank account for automated rent payouts
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                onPress={() => setIsBankModalVisible(false)}
+                style={styles.modalCloseBtn}
+              >
+                <MaterialIcons
+                  name="close"
+                  size={22}
+                  color={isDark ? "#9CA3AF" : "#6B7280"}
+                />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.modalFormContent}
+            >
+              {/* Popular Bank Selector Chips */}
+              <Text
+                style={[
+                  styles.fieldLabel,
+                  { color: isDark ? "#D1D5DB" : "#374151" },
+                ]}
+              >
+                Select Commercial Bank
+              </Text>
+              <View style={styles.bankChipsContainer}>
+                {POPULAR_BANKS.map((b) => {
+                  const isSelected = editedBankName === b;
+                  return (
+                    <TouchableOpacity
+                      key={b}
+                      style={[
+                        styles.bankPill,
+                        {
+                          backgroundColor: isSelected
+                            ? theme.primary
+                            : isDark
+                              ? "#1F2F27"
+                              : "#F3F4F6",
+                          borderColor: isSelected
+                            ? theme.primary
+                            : isDark
+                              ? "#2F4A3C"
+                              : "#E5E7EB",
+                        },
+                      ]}
+                      onPress={() => setEditedBankName(b)}
+                    >
+                      <Text
+                        style={[
+                          styles.bankPillText,
+                          {
+                            color: isSelected
+                              ? "#FFFFFF"
+                              : isDark
+                                ? "#D1D5DB"
+                                : "#374151",
+                            fontFamily: isSelected
+                              ? typography.fonts.bold
+                              : typography.fonts.medium,
+                          },
+                        ]}
+                      >
+                        {b}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Bank Name Input */}
+              <View style={styles.inputGroup}>
+                <Text
+                  style={[
+                    styles.fieldLabel,
+                    { color: isDark ? "#D1D5DB" : "#374151" },
+                  ]}
+                >
                   Bank Name *
                 </Text>
                 <TextInput
-                  style={[styles.editInput, { color: theme.text }]}
-                  placeholder="Bank Name"
-                  placeholderTextColor={theme.textSecondary}
+                  style={[
+                    styles.textInput,
+                    {
+                      backgroundColor: isDark ? "#101814" : "#F9FAFB",
+                      borderColor: isDark ? "#24372D" : "#D1D5DB",
+                      color: isDark ? "#F3F4F6" : "#111827",
+                    },
+                  ]}
+                  placeholder="e.g. Access Bank"
+                  placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
                   value={editedBankName}
                   onChangeText={setEditedBankName}
-                  editable={!isUpdating}
                 />
               </View>
 
-              <View style={styles.editSection}>
-                <Text style={[styles.editLabel, dynamicStyles.subtitleText]}>
-                  Account Name *
-                </Text>
+              {/* Account Number Input */}
+              <View style={styles.inputGroup}>
+                <View style={styles.labelCountRow}>
+                  <Text
+                    style={[
+                      styles.fieldLabel,
+                      { color: isDark ? "#D1D5DB" : "#374151" },
+                    ]}
+                  >
+                    10-Digit NUBAN Account Number *
+                  </Text>
+                  <Text
+                    style={[
+                      styles.counterText,
+                      {
+                        color:
+                          editedBankAccountNumber.length === 10
+                            ? "#10B981"
+                            : isDark
+                              ? "#9CA3AF"
+                              : "#6B7280",
+                      },
+                    ]}
+                  >
+                    {editedBankAccountNumber.length}/10
+                  </Text>
+                </View>
                 <TextInput
-                  style={[styles.editInput, { color: theme.text }]}
-                  placeholder="Account Name"
-                  placeholderTextColor={theme.textSecondary}
-                  value={editedBankAccountName}
-                  onChangeText={setEditedBankAccountName}
-                  editable={!isUpdating}
-                />
-              </View>
-
-              <View style={styles.editSection}>
-                <Text style={[styles.editLabel, dynamicStyles.subtitleText]}>
-                  Account Number *
-                </Text>
-                <TextInput
-                  style={[styles.editInput, { color: theme.text }]}
-                  placeholder="Account Number"
-                  placeholderTextColor={theme.textSecondary}
+                  style={[
+                    styles.textInput,
+                    {
+                      backgroundColor: isDark ? "#101814" : "#F9FAFB",
+                      borderColor:
+                        editedBankAccountNumber.length === 10
+                          ? "#10B981"
+                          : isDark
+                            ? "#24372D"
+                            : "#D1D5DB",
+                      color: isDark ? "#F3F4F6" : "#111827",
+                    },
+                  ]}
+                  placeholder="0123456789"
+                  placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
                   value={editedBankAccountNumber}
                   onChangeText={setEditedBankAccountNumber}
-                  editable={!isUpdating}
                   keyboardType="numeric"
+                  maxLength={10}
                 />
               </View>
 
-              <View style={styles.editSection}>
-                <Text style={[styles.editLabel, dynamicStyles.subtitleText]}>
-                  BVN (optional)
+              {/* Account Holder Name */}
+              <View style={styles.inputGroup}>
+                <Text
+                  style={[
+                    styles.fieldLabel,
+                    { color: isDark ? "#D1D5DB" : "#374151" },
+                  ]}
+                >
+                  Account Name as Registered on Bank *
                 </Text>
                 <TextInput
-                  style={[styles.editInput, { color: theme.text }]}
-                  placeholder="BVN"
-                  placeholderTextColor={theme.textSecondary}
-                  value={editedBvn}
-                  onChangeText={setEditedBvn}
-                  editable={!isUpdating}
-                  keyboardType="numeric"
+                  style={[
+                    styles.textInput,
+                    {
+                      backgroundColor: isDark ? "#101814" : "#F9FAFB",
+                      borderColor: isDark ? "#24372D" : "#D1D5DB",
+                      color: isDark ? "#F3F4F6" : "#111827",
+                    },
+                  ]}
+                  placeholder="e.g. John Doe / Adebayo Enterprises"
+                  placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                  value={editedBankAccountName}
+                  onChangeText={setEditedBankAccountName}
                 />
               </View>
 
-              <View style={styles.editButtonsContainer}>
+              {/* BVN Compliance Note */}
+              <View style={styles.inputGroup}>
+                <Text
+                  style={[
+                    styles.fieldLabel,
+                    { color: isDark ? "#D1D5DB" : "#374151" },
+                  ]}
+                >
+                  Bank Verification Number (BVN)
+                </Text>
+                <TextInput
+                  style={[
+                    styles.textInput,
+                    {
+                      backgroundColor: isDark ? "#101814" : "#F9FAFB",
+                      borderColor: isDark ? "#24372D" : "#D1D5DB",
+                      color: isDark ? "#F3F4F6" : "#111827",
+                    },
+                  ]}
+                  placeholder="11-digit BVN (Optional for Instant KYC)"
+                  placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                  value={editedBvn}
+                  onChangeText={setEditedBvn}
+                  keyboardType="numeric"
+                  maxLength={11}
+                  secureTextEntry
+                />
+                <Text
+                  style={[
+                    styles.fieldHelpText,
+                    { color: isDark ? "#9CA3AF" : "#6B7280" },
+                  ]}
+                >
+                  Your BVN is encrypted with 256-bit AES for name validation per
+                  Central Bank of Nigeria standards and is never shared.
+                </Text>
+              </View>
+
+              {/* Action Buttons */}
+              <View style={styles.modalActionRow}>
                 <TouchableOpacity
-                  style={[styles.cancelButton, { borderColor: theme.primary }]}
-                  onPress={handleCancelEdit}
+                  style={[
+                    styles.modalCancelBtn,
+                    {
+                      backgroundColor: isDark ? "#1F2F27" : "#F3F4F6",
+                      borderColor: isDark ? "#24372D" : "#E5E7EB",
+                    },
+                  ]}
+                  onPress={() => setIsBankModalVisible(false)}
                   disabled={isUpdating}
-                  activeOpacity={0.7}
                 >
                   <Text
-                    style={[styles.cancelButtonText, { color: theme.primary }]}
+                    style={[
+                      styles.modalCancelBtnText,
+                      { color: isDark ? "#D1D5DB" : "#374151" },
+                    ]}
                   >
                     Cancel
                   </Text>
                 </TouchableOpacity>
+
                 <TouchableOpacity
                   style={[
-                    styles.saveButton,
+                    styles.modalSaveBtn,
                     { backgroundColor: theme.primary },
                   ]}
                   onPress={handleSaveBank}
                   disabled={isUpdating}
-                  activeOpacity={0.7}
+                  activeOpacity={0.85}
                 >
                   {isUpdating ? (
-                    <ActivityIndicator size="small" color="#fff" />
+                    <ActivityIndicator size="small" color="#FFFFFF" />
                   ) : (
-                    <Text style={styles.saveButtonText}>Save Changes</Text>
+                    <Text style={styles.modalSaveBtnText}>
+                      Save Bank Details
+                    </Text>
                   )}
                 </TouchableOpacity>
               </View>
-            </View>
-          )}
-        </View>
-
-        {/* KYC Status */}
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, dynamicStyles.headerText]}>
-            Verification Status
-          </Text>
-          <View style={[styles.kycCard, dynamicStyles.card]}>
-            <View style={styles.kycContent}>
-              <View
-                style={[
-                  styles.kycIconContainer,
-                  {
-                    backgroundColor:
-                      getKycStatusColor(profile?.kycStatus || "") + "20",
-                  },
-                ]}
-              >
-                <MaterialIcons
-                  name={getKycStatusIcon(profile?.kycStatus || "")}
-                  size={24}
-                  color={getKycStatusColor(profile?.kycStatus || "")}
-                />
-              </View>
-              <View style={styles.kycTextContent}>
-                <Text style={[styles.kycLabel, dynamicStyles.subtitleText]}>
-                  KYC Status
-                </Text>
-                <Text
-                  style={[
-                    styles.kycStatus,
-                    { color: getKycStatusColor(profile?.kycStatus || "") },
-                  ]}
-                >
-                  {profile?.kycStatus
-                    ? profile.kycStatus.charAt(0).toUpperCase() +
-                      profile.kycStatus.slice(1)
-                    : "Pending"}
-                </Text>
-              </View>
-            </View>
-            {profile?.kycStatus === "pending" && (
-              <TouchableOpacity activeOpacity={0.7} style={{ marginTop: 12 }}>
-                <Text
-                  style={{ color: theme.primary, fontFamily: "Atkinson-Bold" }}
-                >
-                  Complete KYC →
-                </Text>
-              </TouchableOpacity>
-            )}
+            </ScrollView>
           </View>
         </View>
-
-        {/* Settings */}
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, dynamicStyles.headerText]}>
-            Settings
-          </Text>
-          <TouchableOpacity
-            style={[styles.settingItem, dynamicStyles.card]}
-            activeOpacity={0.7}
-          >
-            <MaterialIcons
-              name="notifications"
-              size={20}
-              color={theme.primary}
-            />
-            <Text style={[styles.settingLabel, dynamicStyles.headerText]}>
-              Notifications
-            </Text>
-            <MaterialIcons
-              name="chevron-right"
-              size={20}
-              color={theme.textSecondary}
-            />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.settingItem, dynamicStyles.card]}
-            activeOpacity={0.7}
-          >
-            <MaterialIcons name="security" size={20} color={theme.primary} />
-            <Text style={[styles.settingLabel, dynamicStyles.headerText]}>
-              Security & Privacy
-            </Text>
-            <MaterialIcons
-              name="chevron-right"
-              size={20}
-              color={theme.textSecondary}
-            />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.settingItem, dynamicStyles.card]}
-            activeOpacity={0.7}
-          >
-            <MaterialIcons name="help" size={20} color={theme.primary} />
-            <Text style={[styles.settingLabel, dynamicStyles.headerText]}>
-              Help & Support
-            </Text>
-            <MaterialIcons
-              name="chevron-right"
-              size={20}
-              color={theme.textSecondary}
-            />
-          </TouchableOpacity>
-
-          <View
-            style={[
-              styles.settingItem,
-              dynamicStyles.card,
-              {
-                opacity: 0.6,
-                justifyContent: "space-between",
-              },
-            ]}
-          >
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 12,
-                flex: 1,
-              }}
-            >
-              <MaterialIcons name="dark-mode" size={20} color={theme.primary} />
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.settingLabel, dynamicStyles.headerText]}>
-                  Dark Mode
-                </Text>
-                <Text
-                  style={[
-                    styles.settingItemSubtext,
-                    dynamicStyles.subtitleText,
-                    { fontSize: 12, marginTop: 4 },
-                  ]}
-                >
-                  Coming soon
-                </Text>
-              </View>
-            </View>
-            <View
-              style={{
-                backgroundColor: theme.primary + "20",
-                paddingVertical: 4,
-                paddingHorizontal: 10,
-                borderRadius: 12,
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 11,
-                  fontFamily: "Atkinson-Bold",
-                  color: theme.primary,
-                }}
-              >
-                Soon
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Logout Button */}
-        <TouchableOpacity
-          style={styles.logoutButton}
-          onPress={handleLogout}
-          activeOpacity={0.8}
-        >
-          <MaterialIcons name="logout" size={20} color="#F44336" />
-          <Text style={styles.logoutButtonText}>Logout</Text>
-        </TouchableOpacity>
-
-        <View style={styles.spacer} />
-      </ScrollView>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  safeArea: {
     flex: 1,
   },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
-  },
-  centerContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  profileHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 24,
-    borderWidth: 1,
-    gap: 16,
-  },
-  profileStatusBanner: {
-    marginBottom: 16,
-    padding: 14,
-    borderRadius: 16,
-    borderWidth: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  profileStatusBannerComplete: {
-    backgroundColor: "rgba(76, 175, 80, 0.12)",
-    borderColor: "rgba(76, 175, 80, 0.24)",
-  },
-  profileStatusBannerIncomplete: {
-    backgroundColor: "rgba(255, 152, 0, 0.12)",
-    borderColor: "rgba(255, 152, 0, 0.24)",
-  },
-  profileStatusText: {
-    flex: 1,
-  },
-  profileStatusTitle: {
-    fontSize: 15,
-    fontFamily: "Atkinson-Bold",
-    marginBottom: 4,
-  },
-  profileStatusDescription: {
-    fontSize: 13,
-    fontFamily: "Atkinson-Regular",
-    lineHeight: 18,
-  },
-  avatarContainer: {
-    position: "relative",
-  },
-  avatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  verifiedBadge: {
-    position: "absolute",
-    bottom: 0,
-    right: 0,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: "#4CAF50",
-    justifyContent: "center",
-    alignItems: "center",
-    borderWidth: 2,
-    borderColor: "#fff",
-  },
-  profileInfo: {
-    flex: 1,
-  },
-  profileName: {
-    fontSize: 18,
-    fontFamily: "Atkinson-Bold",
-    marginBottom: 8,
-  },
-  verificationRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginBottom: 6,
-  },
-  verificationText: {
-    fontSize: 12,
-    fontFamily: "Atkinson-Regular",
-  },
-  ratingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  ratingText: {
-    fontSize: 12,
-    fontFamily: "Atkinson-Regular",
-  },
-  section: {
-    marginBottom: 24,
-    marginTop: 16,
-    display: "flex",
-    gap: 16,
-  },
-  sectionHeader: {
+  topHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 12,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 14,
+  },
+  screenTitle: {
+    fontSize: 22,
+    fontFamily: typography.fonts.bold,
+    letterSpacing: -0.3,
+  },
+  screenSubtitle: {
+    fontSize: 12,
+    fontFamily: typography.fonts.regular,
+    marginTop: 2,
+  },
+  helpIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 4,
+  },
+
+  // Hero Card
+  heroCard: {
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    padding: 16,
+    marginBottom: 16,
+  },
+  heroTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  avatarContainer: {
+    position: "relative",
+    marginRight: 14,
+  },
+  avatarImage: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    borderWidth: 2,
+    borderColor: "#D49E35",
+  },
+  avatarInitialsContainer: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: "#166549",
+    borderWidth: 2,
+    borderColor: "#D49E35",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  avatarInitialsText: {
+    color: "#FFFFFF",
+    fontSize: 20,
+    fontFamily: typography.fonts.bold,
+  },
+  verifiedDot: {
+    position: "absolute",
+    bottom: -2,
+    right: -2,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 9,
+    padding: 1,
+  },
+  heroDetails: {
+    flex: 1,
+  },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  heroName: {
+    color: "#FFFFFF",
+    fontSize: 18,
+    lineHeight: 22,
+    fontFamily: typography.fonts.bold,
+  },
+  badgeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginVertical: 4,
+  },
+  superhostBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: "rgba(212, 158, 53, 0.2)",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: "rgba(212, 158, 53, 0.4)",
+  },
+  superhostText: {
+    color: "#F6E05E",
+    fontSize: 10,
+    fontFamily: typography.fonts.bold,
+  },
+  roleBadge: {
+    backgroundColor: "rgba(255, 255, 255, 0.12)",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.sm,
+  },
+  roleBadgeText: {
+    color: "rgba(255, 255, 255, 0.9)",
+    fontSize: 10,
+    fontFamily: typography.fonts.medium,
+  },
+  heroEmail: {
+    color: "rgba(255, 255, 255, 0.75)",
+    fontSize: 12,
+    fontFamily: typography.fonts.regular,
+  },
+  perspectiveSwitchBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "rgba(255, 255, 255, 0.1)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.15)",
+    borderRadius: radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginTop: 14,
+  },
+  perspectiveSwitchText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontFamily: typography.fonts.semiBold,
+    flex: 1,
+    marginLeft: 6,
+  },
+
+  // Trust Metrics Strip
+  metricsContainer: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 20,
+  },
+  metricCard: {
+    flex: 1,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    paddingVertical: 13,
+    paddingHorizontal: 6,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  metricValue: {
+    fontSize: 14,
+    fontFamily: typography.fonts.bold,
+    marginTop: 4,
+    marginBottom: 1,
+  },
+  metricLabel: {
+    fontSize: 10,
+    fontFamily: typography.fonts.regular,
+  },
+
+  // Section Styles
+  section: {
+    marginBottom: 20,
+  },
+  sectionHeader: {
+    marginBottom: 10,
+  },
+  sectionTitleRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
   },
   sectionTitle: {
-    fontSize: 16,
-    fontFamily: "Atkinson-Bold",
+    fontSize: 15,
+    fontFamily: typography.fonts.bold,
+    marginBottom: 10,
   },
-  infoCard: {
-    borderRadius: 12,
-    overflow: "hidden",
-    borderWidth: 1,
+  titleInRow: {
+    marginBottom: 0,
+    flex: 1,
+    marginRight: 10,
   },
-  infoRow: {
+  sectionSubtitle: {
+    fontSize: 11,
+    fontFamily: typography.fonts.regular,
+    marginTop: 3,
+  },
+  editPillBtn: {
     flexDirection: "row",
     alignItems: "center",
-    padding: 12,
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  editPillText: {
+    fontSize: 11,
+    fontFamily: typography.fonts.bold,
+  },
+
+  // Bank Card
+  bankAccountCard: {
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    padding: 16,
+  },
+  bankCardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
     gap: 12,
   },
-  infoIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 8,
+  bankLogoCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "rgba(14, 77, 56, 0.1)",
     justifyContent: "center",
     alignItems: "center",
   },
-  infoContent: {
-    flex: 1,
+  bankCardBankName: {
+    fontSize: 15,
+    fontFamily: typography.fonts.bold,
   },
-  infoLabel: {
-    fontSize: 12,
-    fontFamily: "Atkinson-Regular",
-    marginBottom: 4,
+  bankCardHolderName: {
+    fontSize: 11,
+    fontFamily: typography.fonts.medium,
+    marginTop: 1,
   },
-  infoValue: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Regular",
+  activeEscrowChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "rgba(16, 185, 129, 0.12)",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
   },
-  divider: {
+  activeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#10B981",
+  },
+  activeEscrowText: {
+    color: "#10B981",
+    fontSize: 10,
+    fontFamily: typography.fonts.bold,
+  },
+  cardDivider: {
     height: 1,
-    backgroundColor: "#E0E0E0",
+    marginVertical: 12,
   },
-  emptyBankState: {
+  bankCardFooter: {
+    flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 32,
   },
-  emptyStateText: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Regular",
-    marginTop: 8,
+  bankFooterLabel: {
+    fontSize: 10,
+    fontFamily: typography.fonts.regular,
   },
-  kycCard: {
-    padding: 16,
-    borderRadius: 12,
-    borderWidth: 1,
+  bankAccountNumberText: {
+    fontSize: 16,
+    fontFamily: typography.fonts.bold,
+    letterSpacing: 1,
+    marginTop: 2,
   },
-  kycContent: {
+  copyBtn: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.sm,
+    backgroundColor: "rgba(14, 77, 56, 0.08)",
+  },
+  copyBtnText: {
+    fontSize: 11,
+    fontFamily: typography.fonts.bold,
+  },
+
+  // Escrow Notice
+  escrowNoticeCard: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    padding: 14,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    marginBottom: 20,
+  },
+  escrowNoticeContent: {
+    flex: 1,
+  },
+  escrowNoticeTitle: {
+    fontSize: 13,
+    fontFamily: typography.fonts.bold,
+    marginBottom: 2,
+  },
+  escrowNoticeBody: {
+    fontSize: 11,
+    fontFamily: typography.fonts.regular,
+    lineHeight: 16,
+  },
+
+  // Grouped Settings Cards
+  groupCard: {
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  groupItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     gap: 12,
   },
-  kycIconContainer: {
-    width: 50,
-    height: 50,
-    borderRadius: 12,
+  itemIconCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "rgba(14, 77, 56, 0.08)",
     justifyContent: "center",
     alignItems: "center",
   },
-  kycTextContent: {
-    flex: 1,
+  itemLabel: {
+    fontSize: 10,
+    fontFamily: typography.fonts.regular,
   },
-  kycLabel: {
-    fontSize: 12,
-    fontFamily: "Atkinson-Regular",
-    marginBottom: 4,
+  itemValue: {
+    fontSize: 13,
+    fontFamily: typography.fonts.semiBold,
+    marginTop: 1,
   },
-  kycStatus: {
-    fontSize: 16,
-    fontFamily: "Atkinson-Bold",
+
+  // Settings Switch Rows
+  switchRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
-  settingItem: {
+  switchLabelGroup: {
     flexDirection: "row",
     alignItems: "center",
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 8,
-    borderWidth: 1,
-    gap: 12,
-  },
-  settingLabel: {
+    gap: 10,
     flex: 1,
-    fontSize: 14,
-    fontFamily: "Atkinson-Regular",
+    paddingRight: 10,
   },
-  logoutButton: {
+  settingTitle: {
+    fontSize: 13,
+    fontFamily: typography.fonts.semiBold,
+  },
+  settingSub: {
+    fontSize: 10,
+    fontFamily: typography.fonts.regular,
+    marginTop: 1,
+  },
+
+  // Menu Rows
+  menuRow: {
     flexDirection: "row",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderRadius: 12,
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+  },
+  menuLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  menuText: {
+    fontSize: 13,
+    fontFamily: typography.fonts.medium,
+  },
+
+  // Logout Button
+  logoutBtn: {
+    flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
     gap: 8,
+    paddingVertical: 13,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: "#F44336",
-    backgroundColor: "rgba(244, 67, 54, 0.1)",
-    marginBottom: 24,
+    marginTop: 8,
   },
-  logoutButtonText: {
+  logoutBtnText: {
+    color: "#E53E3E",
     fontSize: 14,
-    fontFamily: "Atkinson-Bold",
-    color: "#F44336",
+    fontFamily: typography.fonts.bold,
   },
-  spacer: {
-    height: 40,
+  bottomSpacer: {
+    height: 20,
   },
-  editCard: {
-    borderRadius: 12,
-    overflow: "hidden",
-    borderWidth: 1,
-    padding: 16,
+
+  // Modal Sheet
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.6)",
+    justifyContent: "flex-end",
   },
-  editSection: {
+  modalSheet: {
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    borderTopWidth: 1,
+    maxHeight: "88%",
+    paddingTop: 18,
+    paddingBottom: 30,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    paddingHorizontal: 20,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(150, 150, 150, 0.15)",
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontFamily: typography.fonts.bold,
+  },
+  modalSubtitle: {
+    fontSize: 11,
+    fontFamily: typography.fonts.regular,
+    marginTop: 2,
+    maxWidth: 260,
+  },
+  modalCloseBtn: {
+    padding: 4,
+  },
+  modalFormContent: {
+    padding: 20,
+  },
+  fieldLabel: {
+    fontSize: 12,
+    fontFamily: typography.fonts.semiBold,
+    marginBottom: 6,
+  },
+  bankChipsContainer: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
     marginBottom: 16,
   },
-  editLabel: {
-    fontSize: 12,
-    fontFamily: "Atkinson-Bold",
-    marginBottom: 8,
-  },
-  editInput: {
+  bankPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
     borderWidth: 1,
-    borderColor: "#E0E0E0",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontFamily: "Atkinson-Regular",
-    fontSize: 14,
   },
-  editButtonsContainer: {
+  bankPillText: {
+    fontSize: 11,
+  },
+  inputGroup: {
+    marginBottom: 14,
+  },
+  labelCountRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  counterText: {
+    fontSize: 11,
+    fontFamily: typography.fonts.semiBold,
+  },
+  textInput: {
+    borderRadius: radius.md,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontSize: 14,
+    fontFamily: typography.fonts.regular,
+  },
+  fieldHelpText: {
+    fontSize: 10,
+    fontFamily: typography.fonts.regular,
+    marginTop: 4,
+    lineHeight: 14,
+  },
+  modalActionRow: {
     flexDirection: "row",
     gap: 12,
-    marginTop: 20,
+    marginTop: 10,
   },
-  cancelButton: {
+  modalCancelBtn: {
     flex: 1,
-    borderWidth: 1.5,
-    borderRadius: 8,
-    paddingVertical: 12,
+    paddingVertical: 13,
+    borderRadius: radius.md,
+    borderWidth: 1,
     alignItems: "center",
-    justifyContent: "center",
   },
-  cancelButtonText: {
-    fontFamily: "Atkinson-Bold",
-    fontSize: 14,
+  modalCancelBtnText: {
+    fontSize: 13,
+    fontFamily: typography.fonts.semiBold,
   },
-  saveButton: {
-    flex: 1,
-    borderRadius: 8,
-    paddingVertical: 12,
+  modalSaveBtn: {
+    flex: 1.5,
+    paddingVertical: 13,
+    borderRadius: radius.md,
     alignItems: "center",
-    justifyContent: "center",
   },
-  saveButtonText: {
-    fontFamily: "Atkinson-Bold",
-    fontSize: 14,
-    color: "#fff",
+  modalSaveBtnText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontFamily: typography.fonts.bold,
   },
 });

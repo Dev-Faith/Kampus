@@ -18,6 +18,7 @@ import {
   validateEmail,
   validatePhone,
 } from "@/utils/validators";
+import { Button } from "@/components/ui";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
@@ -542,24 +543,17 @@ const LoginScreen: React.FC = () => {
               />
             )}
 
-            <TouchableOpacity
-              style={[styles.loginButton, dynamicStyles.loginButton]}
-              onPress={handleSubmit(onSubmit)}
-              disabled={isLoading}
-            >
-              {isLoading ? (
-                <ActivityIndicator color="#FFF" />
-              ) : (
-                <Text
-                  style={[
-                    styles.loginButtonText,
-                    dynamicStyles.loginButtonText,
-                  ]}
-                >
-                  {usePasswordless ? "Send OTP" : "Login"}
-                </Text>
-              )}
-            </TouchableOpacity>
+            <View style={{ marginTop: 12 }}>
+              <Button
+                title={usePasswordless ? "Send OTP" : "Login"}
+                variant="primary"
+                size="lg"
+                loading={isLoading}
+                disabled={isLoading}
+                onPress={handleSubmit(onSubmit)}
+                fullWidth
+              />
+            </View>
 
             <View style={styles.toggleContainer}>
               <Text style={[styles.toggleLabel, dynamicStyles.toggleLabel]}>
@@ -597,6 +591,28 @@ const LoginScreen: React.FC = () => {
               </Text>
             </TouchableOpacity>
           </View>
+
+          {/* Skip / Guest exploration option */}
+          <TouchableOpacity
+            style={{
+              marginTop: 18,
+              marginBottom: 16,
+              alignItems: "center",
+              paddingVertical: 10,
+            }}
+            onPress={() => router.replace("/(tabs)")}
+            activeOpacity={0.7}
+          >
+            <Text
+              style={{
+                fontSize: 14,
+                fontFamily: "Atkinson-Bold",
+                color: theme.primary,
+              }}
+            >
+              Skip for now — Explore Lodges as Guest →
+            </Text>
+          </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

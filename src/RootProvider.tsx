@@ -3,8 +3,10 @@
  */
 
 import { ThemeProvider } from "@/contexts/ThemeContext";
+import { setAuthTokenCache } from "@/services/authTokenCache";
 import { StorageService } from "@/services/storage.service";
 import {
+  restoreSession,
   setBiometricUnlocked,
   setOnboardingCompleted,
   setProfileCompleted,
@@ -14,7 +16,8 @@ import {
 import { setDarkTheme } from "@/store/slices/uiSlice";
 import { store } from "@/store/store";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
-import * as Constants from "expo-constants";
+import Constants from "expo-constants";
+import { StatusBar } from "expo-status-bar";
 import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, TextInput, useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -40,94 +43,108 @@ interface RootProviderProps {
 
 export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
   const systemColorScheme = useColorScheme();
-  // Feature flag: Set EXPO_PUBLIC_ENABLE_DARK_MODE=true in .env to enable dark mode for development
-  const DARK_MODE_ENABLED = process.env.EXPO_PUBLIC_ENABLE_DARK_MODE === "true";
   const [isDarkTheme, setIsDarkTheme] = useState(false);
   const [hasStoredTheme, setHasStoredTheme] = useState(false);
 
   useEffect(() => {
-    if (!hasStoredTheme && DARK_MODE_ENABLED) {
-      setIsDarkTheme(systemColorScheme === "dark");
+    if (!hasStoredTheme) {
+      const isDark = systemColorScheme === "dark";
+      setIsDarkTheme(isDark);
+      store.dispatch(setDarkTheme(isDark));
     }
-  }, [hasStoredTheme, systemColorScheme, DARK_MODE_ENABLED]);
+  }, [hasStoredTheme, systemColorScheme]);
 
   useEffect(() => {
     // Delay session restoration to allow AsyncStorage native module to initialize
     const restoreStoredSession = async () => {
       try {
-        // Wait longer for native modules to initialize on native/Expo
-        // iOS/APK need 1500ms+; Android often needs 500ms but we wait consistently
-        await new Promise((resolve) => setTimeout(resolve, 1500));
+        // Yield to allow AsyncStorage native bridge to be ready without blocking mounting
+        await new Promise((resolve) => setTimeout(resolve, 50));
 
-        // Check app version and clear stale auth data if version changed
-        const currentVersion = Constants.expoConfig?.version || "0.0.0";
-        const storedVersion = await StorageService.getItem("app_version");
-
-        if (storedVersion !== currentVersion) {
-          console.log(
-            "[RootProvider] App version changed from",
-            storedVersion,
-            "to",
-            currentVersion,
-            "- clearing auth data",
-          );
-          await StorageService.clearAuthData();
-          await StorageService.clearAll();
-          await StorageService.setItem("app_version", currentVersion);
-          console.log(
-            "[RootProvider] Cleared all storage due to version mismatch (iOS/APK persistence issue)",
-          );
-        }
+        // Save current app version for diagnostics without destroying user session data
+        const currentVersion = Constants.expoConfig?.version || "1.0.0";
+        await StorageService.setItem("app_version", currentVersion);
 
         // Restore theme preference
-        const storedTheme = await StorageService.getItem("theme_preference");
-        if (DARK_MODE_ENABLED) {
-          // Only restore if dark mode is enabled
-          if (storedTheme === "dark" || storedTheme === "light") {
-            const isDark = storedTheme === "dark";
-            setHasStoredTheme(true);
-            setIsDarkTheme(isDark);
-            store.dispatch(setDarkTheme(isDark));
-          } else {
-            setHasStoredTheme(false);
-            const isDark = systemColorScheme === "dark";
-            setIsDarkTheme(isDark);
-            store.dispatch(setDarkTheme(isDark));
-          }
-        } else {
-          // Dark mode disabled - always use light mode
+        const storedTheme = await StorageService.getThemePreference();
+        if (storedTheme === "dark" || storedTheme === "light") {
+          const isDark = storedTheme === "dark";
           setHasStoredTheme(true);
-          setIsDarkTheme(false);
-          store.dispatch(setDarkTheme(false));
+          setIsDarkTheme(isDark);
+          store.dispatch(setDarkTheme(isDark));
+        } else {
+          setHasStoredTheme(false);
+          const isDark = systemColorScheme === "dark";
+          setIsDarkTheme(isDark);
+          store.dispatch(setDarkTheme(isDark));
         }
 
         const tokens = await StorageService.getTokens();
         const user = await StorageService.getUser();
-        const userRole = await StorageService.getUserRole();
+        let userRole = await StorageService.getUserRole();
+        if (user && (user as any).id) {
+          try {
+            const roleForUser = await StorageService.getUserRoleFor(
+              (user as any).id,
+            );
+            if (roleForUser) {
+              userRole = roleForUser;
+            }
+          } catch (e) {
+            console.debug("[RootProvider] Failed to fetch per-user role:", e);
+          }
+        }
         const profileCompleted = await StorageService.getProfileCompleted();
         const biometricEnabled = await StorageService.getBiometricEnabled();
         const onboardingCompleted =
           await StorageService.getOnboardingCompleted();
 
-        console.log(
-          "[RootProvider] Session restoration - userRole from storage:",
-          userRole,
-        );
-
-        if (userRole) {
-          store.dispatch(setUserRole(userRole));
-        }
-
-        if (profileCompleted !== undefined) {
-          store.dispatch(setProfileCompleted(profileCompleted));
-        }
-
-        // Keep biometric lock state available for routing, but do not auto-authenticate.
-        store.dispatch(setBiometricUnlocked(!biometricEnabled));
-
-        // Restore onboarding status even if user isn't logged in
+        // 1. Sync onboarding status
         if (onboardingCompleted) {
           store.dispatch(setOnboardingCompleted(true));
+        }
+
+        // 2. Restore active session into Redux & token cache if valid credentials exist
+        if (tokens?.accessToken && user && typeof user === "object") {
+          // Preload in-memory token cache so RTK Query queries immediately have the bearer token
+          setAuthTokenCache({
+            accessToken: tokens.accessToken,
+            refreshToken: tokens.refreshToken,
+          });
+
+          const rawRole =
+            userRole ||
+            (user as any)?.role ||
+            "student";
+          const resolvedRole: "student" | "landlord" =
+            String(rawRole).toLowerCase() === "landlord"
+              ? "landlord"
+              : "student";
+
+          store.dispatch(
+            restoreSession({
+              user,
+              accessToken: tokens.accessToken,
+              refreshToken: tokens.refreshToken || "",
+              userRole: resolvedRole,
+              profileCompleted: profileCompleted ?? true,
+              onboardingCompleted: onboardingCompleted ?? true,
+              biometricUnlocked: !biometricEnabled,
+            }),
+          );
+          console.log(
+            "[RootProvider] Preserved session restored for role:",
+            resolvedRole,
+          );
+        } else {
+          // No active auth tokens, restore general user role and profile flags
+          if (userRole) {
+            store.dispatch(setUserRole(userRole));
+          }
+          if (profileCompleted !== undefined) {
+            store.dispatch(setProfileCompleted(profileCompleted));
+          }
+          store.dispatch(setBiometricUnlocked(!biometricEnabled));
         }
       } catch (error) {
         // AsyncStorage errors are expected on first app launch
@@ -139,19 +156,27 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
     };
 
     restoreStoredSession();
-  }, [systemColorScheme]);
+  }, []);
 
   const handleToggleTheme = () => {
-    if (!DARK_MODE_ENABLED) return; // Disabled for beta
     const newTheme = !isDarkTheme;
     setIsDarkTheme(newTheme);
+    setHasStoredTheme(true);
     store.dispatch(setDarkTheme(newTheme));
+    StorageService.setThemePreference(newTheme ? "dark" : "light").catch(
+      (err) =>
+        console.warn("[RootProvider] Failed to persist theme preference:", err),
+    );
   };
 
   const handleSetTheme = (isDark: boolean) => {
-    if (!DARK_MODE_ENABLED) return; // Disabled for beta
     setIsDarkTheme(isDark);
+    setHasStoredTheme(true);
     store.dispatch(setDarkTheme(isDark));
+    StorageService.setThemePreference(isDark ? "dark" : "light").catch(
+      (err) =>
+        console.warn("[RootProvider] Failed to persist theme preference:", err),
+    );
   };
 
   return (
@@ -162,6 +187,7 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
           onToggle={handleToggleTheme}
           setDark={handleSetTheme}
         >
+          <StatusBar style={isDarkTheme ? "light" : "dark"} />
           <SafeAreaProvider>
             <BottomSheetModalProvider>
               {children}

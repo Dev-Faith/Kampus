@@ -1,10 +1,12 @@
 import { useGetSavedLodgesQuery } from "@/api/lodges.api";
+import { Badge, EmptyState } from "@/components/ui";
+import { radius, shadows, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
 import { formatCurrency } from "@/utils/formatters";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -18,8 +20,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function SavedLodgesScreen() {
   const router = useRouter();
-  const { theme } = useTheme();
-  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
+  const { theme, isDark } = useTheme();
   const [refreshing, setRefreshing] = useState(false);
 
   const {
@@ -46,8 +47,14 @@ export default function SavedLodgesScreen() {
 
     return (
       <TouchableOpacity
-        style={[styles.lodgeCard, dynamicStyles.lodgeCard]}
-        activeOpacity={0.85}
+        style={[
+          styles.lodgeCard,
+          {
+            backgroundColor: theme.surface,
+            borderColor: theme.border,
+          },
+        ]}
+        activeOpacity={0.88}
         onPress={() =>
           router.push({
             pathname: "/property-detail/[id]",
@@ -63,85 +70,189 @@ export default function SavedLodgesScreen() {
               contentFit="cover"
             />
           ) : (
-            <View style={[styles.lodgeImage, dynamicStyles.imagePlaceholder]}>
+            <View
+              style={[
+                styles.lodgeImage,
+                { backgroundColor: theme.surfaceVariant },
+              ]}
+            >
               <MaterialIcons
                 name="image-not-supported"
-                size={32}
-                color={theme.border}
+                size={36}
+                color={theme.textTertiary}
               />
             </View>
           )}
-          <View style={[styles.priceTag, dynamicStyles.priceTag]}>
-            <Text style={[styles.priceText, dynamicStyles.priceText]}>
+
+          {/* Price Tag Overlay */}
+          <View
+            style={[
+              styles.priceTag,
+              { backgroundColor: isDark ? "rgba(18, 46, 34, 0.92)" : "rgba(14, 77, 56, 0.92)" },
+            ]}
+          >
+            <Text
+              style={[
+                styles.priceText,
+                {
+                  color: "#FFFFFF",
+                  fontFamily: typography.fonts.extraBold,
+                },
+              ]}
+            >
               {formatCurrency(lodge.rent)}
             </Text>
+            <Text
+              style={[
+                styles.pricePeriod,
+                {
+                  color: "rgba(255,255,255,0.78)",
+                  fontFamily: typography.fonts.medium,
+                },
+              ]}
+            >
+              /yr
+            </Text>
+          </View>
+
+          {/* Saved Heart Pill */}
+          <View
+            style={[
+              styles.heartPill,
+              { backgroundColor: isDark ? "rgba(17,24,20,0.85)" : "rgba(255,255,255,0.92)" },
+            ]}
+          >
+            <MaterialIcons name="favorite" size={18} color={theme.error} />
           </View>
         </View>
 
         <View style={styles.cardContent}>
           <Text
-            style={[styles.lodgeTitle, dynamicStyles.lodgeTitle]}
+            style={[
+              styles.lodgeTitle,
+              {
+                color: theme.text,
+                fontFamily: typography.fonts.bold,
+              },
+            ]}
             numberOfLines={2}
           >
             {lodge.title}
           </Text>
-          <Text
-            style={[styles.location, dynamicStyles.location]}
-            numberOfLines={1}
-          >
-            {lodge.city}, {lodge.state}
-          </Text>
 
-          <View style={[styles.amenitiesRow, dynamicStyles.amenitiesRow]}>
+          <View style={styles.locationRow}>
+            <MaterialIcons
+              name="location-on"
+              size={14}
+              color={theme.primary}
+            />
+            <Text
+              style={[
+                styles.location,
+                {
+                  color: theme.textSecondary,
+                  fontFamily: typography.fonts.regular,
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {lodge.city}, {lodge.state}
+            </Text>
+          </View>
+
+          <View
+            style={[
+              styles.amenitiesRow,
+              {
+                borderBottomColor: theme.border,
+                borderTopColor: theme.border,
+              },
+            ]}
+          >
             <View style={styles.amenityItem}>
-              <MaterialIcons name="bed" size={16} color={theme.textSecondary} />
-              <Text style={[styles.amenityText, dynamicStyles.amenityText]}>
-                {lodge.numberOfRooms} room{lodge.numberOfRooms > 1 ? "s" : ""}
+              <MaterialIcons name="bed" size={15} color={theme.primary} />
+              <Text
+                style={[
+                  styles.amenityText,
+                  {
+                    color: theme.textSecondary,
+                    fontFamily: typography.fonts.medium,
+                  },
+                ]}
+              >
+                {lodge.numberOfRooms || 1} Bed{lodge.numberOfRooms > 1 ? "s" : ""}
               </Text>
             </View>
             <View style={styles.amenityItem}>
-              <MaterialIcons
-                name="people"
-                size={16}
-                color={theme.textSecondary}
-              />
-              <Text style={[styles.amenityText, dynamicStyles.amenityText]}>
-                {lodge.capacity} person
+              <MaterialIcons name="people" size={15} color={theme.primary} />
+              <Text
+                style={[
+                  styles.amenityText,
+                  {
+                    color: theme.textSecondary,
+                    fontFamily: typography.fonts.medium,
+                  },
+                ]}
+              >
+                {lodge.capacity || 1} Person
               </Text>
             </View>
           </View>
 
           <View style={styles.landlordRow}>
-            <View style={[styles.landlordAvatar, dynamicStyles.landlordAvatar]}>
-              {lodge.landlord?.avatar ? (
-                <Image
-                  source={lodge.landlord.avatar}
-                  style={styles.avatar}
-                  contentFit="cover"
-                />
-              ) : (
+            <View style={styles.landlordLeft}>
+              <View
+                style={[
+                  styles.landlordAvatar,
+                  {
+                    backgroundColor: isDark ? "#1A2E24" : "#E8F5EF",
+                    borderColor: theme.border,
+                  },
+                ]}
+              >
+                {lodge.landlord?.avatar ? (
+                  <Image
+                    source={lodge.landlord.avatar}
+                    style={styles.avatar}
+                    contentFit="cover"
+                  />
+                ) : (
+                  <Text
+                    style={[
+                      styles.avatarInitial,
+                      {
+                        color: theme.primary,
+                        fontFamily: typography.fonts.bold,
+                      },
+                    ]}
+                  >
+                    {lodge.landlord?.fullName?.charAt(0).toUpperCase() || "L"}
+                  </Text>
+                )}
+              </View>
+              <View style={styles.landlordInfo}>
                 <Text
-                  style={[styles.avatarInitial, dynamicStyles.avatarInitial]}
+                  style={[
+                    styles.landlordName,
+                    {
+                      color: theme.text,
+                      fontFamily: typography.fonts.semiBold,
+                    },
+                  ]}
+                  numberOfLines={1}
                 >
-                  {lodge.landlord?.fullName?.charAt(0).toUpperCase() || "L"}
+                  {lodge.landlord?.fullName || "Verified Landlord"}
                 </Text>
-              )}
+                {lodge.landlord?.verified && (
+                  <Badge label="Verified" variant="verified" size="sm" />
+                )}
+              </View>
             </View>
-            <View style={styles.landlordInfo}>
-              <Text style={[styles.landlordName, dynamicStyles.landlordName]}>
-                {lodge.landlord?.fullName || "Unknown"}
-              </Text>
-              {lodge.landlord?.verified && (
-                <View style={styles.verifiedBadge}>
-                  <MaterialIcons name="verified" size={12} color="#4CAF50" />
-                  <Text style={styles.verifiedText}>Verified</Text>
-                </View>
-              )}
-            </View>
+
             <MaterialIcons
-              name="chevron-right"
-              size={20}
-              color={theme.border}
+              name="arrow-forward-ios"
+              size={14}
+              color={theme.textTertiary}
             />
           </View>
         </View>
@@ -154,7 +265,15 @@ export default function SavedLodgesScreen() {
       return (
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color={theme.primary} />
-          <Text style={[styles.loadingText, dynamicStyles.loadingText]}>
+          <Text
+            style={[
+              styles.loadingText,
+              {
+                color: theme.textSecondary,
+                fontFamily: typography.fonts.medium,
+              },
+            ]}
+          >
             Loading saved lodges...
           </Text>
         </View>
@@ -162,48 +281,55 @@ export default function SavedLodgesScreen() {
     }
 
     return (
-      <View style={styles.centerContainer}>
-        <MaterialIcons name="favorite-border" size={48} color={theme.border} />
-        <Text style={[styles.emptyText, dynamicStyles.emptyText]}>
-          No saved lodges yet
-        </Text>
-        <Text style={[styles.emptySubtext, dynamicStyles.emptySubtext]}>
-          Save your favorite properties to view them here
-        </Text>
-        <TouchableOpacity
-          style={[styles.primaryButton, dynamicStyles.primaryButton]}
-          activeOpacity={0.8}
-          onPress={() => router.push("/(tabs)")}
-        >
-          <MaterialIcons
-            name="home"
-            size={18}
-            color={theme.border}
-          />
-          <Text
-            style={[styles.primaryButtonText, dynamicStyles.primaryButtonText]}
-          >
-            Browse lodges
-          </Text>
-        </TouchableOpacity>
-      </View>
+      <EmptyState
+        icon="favorite-border"
+        title="No Saved Lodges Yet"
+        description="Tap the heart icon on any property to save it to your wishlist for quick access later."
+        action={{
+          title: "Explore Lodges",
+          onPress: () => router.push("/(tabs)"),
+          variant: "primary",
+        }}
+      />
     );
-  }; 
+  };
 
   return (
     <SafeAreaView
-      style={[styles.container, dynamicStyles.container]}
+      style={[styles.container, { backgroundColor: theme.background }]}
       edges={["top"]}
     >
-      <View style={[styles.header, dynamicStyles.header]}>
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.surface,
+            borderBottomColor: theme.border,
+          },
+        ]}
+      >
         <TouchableOpacity
-          style={[styles.backButton, dynamicStyles.backButton]}
+          style={[
+            styles.backButton,
+            {
+              backgroundColor: theme.surfaceVariant,
+              borderColor: theme.border,
+            },
+          ]}
           onPress={() => router.back()}
           activeOpacity={0.7}
         >
           <MaterialIcons name="chevron-left" size={24} color={theme.text} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, dynamicStyles.headerTitle]}>
+        <Text
+          style={[
+            styles.headerTitle,
+            {
+              color: theme.text,
+              fontFamily: typography.fonts.bold,
+            },
+          ]}
+        >
           Saved Lodges
         </Text>
         <View style={styles.backButtonSpacer} />
@@ -231,138 +357,118 @@ export default function SavedLodgesScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F5F5F5",
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: "#fff",
+    paddingHorizontal: 20,
+    paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#E0E0E0",
   },
   backButton: {
     width: 40,
     height: 40,
-    borderRadius: 20,
-    backgroundColor: "#F5F5F5",
+    borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
+    borderWidth: 1,
   },
   backButtonSpacer: {
     width: 40,
   },
   headerTitle: {
-    fontSize: 22,
-    fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
+    fontSize: 18,
+    letterSpacing: -0.2,
   },
   listContent: {
-    paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
     flexGrow: 1,
+    paddingBottom: 40,
   },
   centerContainer: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
+    paddingVertical: 60,
     paddingHorizontal: 20,
   },
   loadingText: {
-    marginTop: 12,
+    marginTop: 14,
     fontSize: 14,
-    color: "#666",
-    fontFamily: "Atkinson-Regular",
-  },
-  emptyText: {
-    marginTop: 16,
-    fontSize: 18,
-    fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
-  },
-  emptySubtext: {
-    marginTop: 8,
-    fontSize: 14,
-    color: "#999",
-    fontFamily: "Atkinson-Regular",
-    textAlign: "center",
-  },
-  primaryButton: {
-    marginTop: 24,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    backgroundColor: "#1D1D1D",
-    borderRadius: 8,
-  },
-  primaryButtonText: {
-    fontSize: 16,
-    fontFamily: "Atkinson-Bold",
-    // color: "#fff",
   },
   lodgeCard: {
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    marginBottom: 12,
+    borderRadius: radius.lg,
+    marginBottom: 16,
     overflow: "hidden",
     borderWidth: 1,
-    borderColor: "#E0E0E0",
+    ...shadows.sm,
   },
   imageWrapper: {
     width: "100%",
-    height: 200,
+    height: 190,
     position: "relative",
   },
   lodgeImage: {
     width: "100%",
     height: "100%",
-  },
-  imagePlaceholder: {
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F1F1EC",
   },
   priceTag: {
     position: "absolute",
     bottom: 12,
-    right: 12,
-    backgroundColor: "#1D1D1D",
+    left: 12,
+    flexDirection: "row",
+    alignItems: "baseline",
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 6,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
   },
   priceText: {
     fontSize: 16,
-    fontFamily: "Atkinson-Bold",
-    color: "#fff",
+    letterSpacing: -0.3,
+  },
+  pricePeriod: {
+    fontSize: 11,
+    marginLeft: 3,
+  },
+  heartPill: {
+    position: "absolute",
+    top: 12,
+    right: 12,
+    width: 36,
+    height: 36,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+    ...shadows.sm,
   },
   cardContent: {
     padding: 16,
   },
   lodgeTitle: {
     fontSize: 16,
-    fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
-    marginBottom: 4,
+    lineHeight: 22,
+    marginBottom: 6,
+  },
+  locationRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginBottom: 12,
   },
   location: {
     fontSize: 13,
-    fontFamily: "Atkinson-Regular",
-    color: "#666",
-    marginBottom: 12,
   },
   amenitiesRow: {
     flexDirection: "row",
     gap: 16,
     marginBottom: 12,
-    paddingBottom: 12,
+    paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: "#E0E0E0",
+    borderTopWidth: 1,
   },
   amenityItem: {
     flexDirection: "row",
@@ -370,117 +476,42 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   amenityText: {
-    fontSize: 13,
-    fontFamily: "Atkinson-Regular",
-    color: "#666",
+    fontSize: 12,
   },
   landlordRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  landlordAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "#F5F5F5",
+  landlordLeft: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    flex: 1,
     marginRight: 12,
   },
+  landlordAvatar: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 10,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
   },
   avatarInitial: {
-    fontSize: 16,
-    fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
+    fontSize: 15,
   },
   landlordInfo: {
     flex: 1,
+    gap: 2,
   },
   landlordName: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
-    marginBottom: 2,
-  },
-  verifiedBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  verifiedText: {
-    fontSize: 12,
-    fontFamily: "Atkinson-Regular",
-    color: "#4CAF50",
+    fontSize: 13,
   },
 });
 
-const createDynamicStyles = (theme: any) =>
-  StyleSheet.create({
-    container: {
-      backgroundColor: theme.background,
-    },
-    header: {
-      backgroundColor: theme.surface,
-      borderBottomColor: theme.border,
-    },
-    backButton: {
-      backgroundColor: theme.surfaceSecondary,
-    },
-    headerTitle: {
-      color: theme.text,
-    },
-    loadingText: {
-      color: theme.textSecondary,
-    },
-    emptyText: {
-      color: theme.text,
-    },
-    emptySubtext: {
-      color: theme.textSecondary,
-    },
-    primaryButton: {
-      backgroundColor: theme.primary,
-    },
-    lodgeCard: {
-      backgroundColor: theme.surface,
-      borderColor: theme.border,
-    },
-    imagePlaceholder: {
-      backgroundColor: theme.surfaceSecondary,
-    },
-    priceTag: {
-      backgroundColor: theme.primary,
-    },
-    lodgeTitle: {
-      color: theme.text,
-    },
-    location: {
-      color: theme.textSecondary,
-    },
-    amenitiesRow: {
-      borderBottomColor: theme.border,
-    },
-    amenityText: {
-      color: theme.textSecondary,
-    },
-    landlordAvatar: {
-      backgroundColor: theme.surfaceSecondary,
-    },
-    avatarInitial: {
-      color: theme.text,
-    },
-    landlordName: {
-      color: theme.text,
-    },
-    primaryButtonText: {
-      color: theme.buttonText,
-    },
-    priceText: {
-      color: theme.buttonText,
-    }
-  });

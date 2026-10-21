@@ -1,7 +1,9 @@
+import { useGetLandlordStatsQuery } from "@/api/landlords.api";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAppSelector } from "@/store/hooks";
 import { MaterialIcons } from "@expo/vector-icons";
-import { Tabs, useRouter } from "expo-router";
+import { skipToken } from "@reduxjs/toolkit/query";
+import { Tabs, useRouter, useSegments } from "expo-router";
 import { useEffect } from "react";
 import { StyleSheet } from "react-native";
 
@@ -22,14 +24,8 @@ export default function LandlordLayout() {
     (state) => state.auth.profileCompleted,
   );
 
-  const isCompleteLandlordProfile = Boolean(
-    user &&
-    (user as any).fullName &&
-    (user as any).bankName &&
-    (user as any).bankAccountName &&
-    (user as any).bankAccountNumber &&
-    (user as any).bvn,
-  );
+  const segments = useSegments() as string[];
+  const hideTabBar = segments.includes("create") || segments.includes("[id]");
 
   const hasValidLandlordSession =
     isSessionRestored &&
@@ -38,6 +34,11 @@ export default function LandlordLayout() {
     !!accessToken &&
     !!user &&
     userRole === "landlord";
+
+  const { data: stats } = useGetLandlordStatsQuery(
+    hasValidLandlordSession ? undefined : skipToken,
+  );
+  const pendingCount = stats?.pendingConfirmations ?? 0;
 
   useEffect(() => {
     if (!isSessionRestored) {
@@ -59,15 +60,14 @@ export default function LandlordLayout() {
       return;
     }
 
-    // Only enforce landlord profile setup when the explicit `profileCompleted` flag is false.
-    if (!profileCompleted) {
+    // Enforce landlord profile setup only if basic profile identity (name) is missing
+    if (!profileCompleted && !(user as any)?.fullName) {
       router.replace("/(auth)/landlord-profile-setup");
     }
   }, [
     accessToken,
     biometricUnlocked,
     isAuthenticated,
-    isCompleteLandlordProfile,
     isSessionRestored,
     profileCompleted,
     router,
@@ -85,19 +85,30 @@ export default function LandlordLayout() {
         headerShown: false,
         tabBarStyle: [
           styles.tabBar,
-          { backgroundColor: theme.surface, borderTopColor: theme.border },
+          {
+            backgroundColor: theme.surface,
+            borderTopColor: theme.border,
+            display: hideTabBar ? "none" : "flex",
+          },
         ],
-        tabBarLabelStyle: styles.tabBarLabel,
-        tabBarActiveTintColor: theme.text,
-        tabBarInactiveTintColor: theme.textSecondary,
+        tabBarLabelStyle: [
+          styles.tabBarLabel,
+          { fontFamily: "Jakarta-SemiBold" },
+        ],
+        tabBarActiveTintColor: theme.primary,
+        tabBarInactiveTintColor: theme.textTertiary,
       }}
     >
       <Tabs.Screen
         name="dashboard"
         options={{
           title: "Dashboard",
-          tabBarIcon: ({ color }) => (
-            <MaterialIcons name="dashboard" size={24} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <MaterialIcons
+              name={focused ? "dashboard" : "dashboard"}
+              size={24}
+              color={color}
+            />
           ),
         }}
       />
@@ -105,8 +116,12 @@ export default function LandlordLayout() {
         name="properties"
         options={{
           title: "Properties",
-          tabBarIcon: ({ color }) => (
-            <MaterialIcons name="apartment" size={24} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <MaterialIcons
+              name={focused ? "apartment" : "apartment"}
+              size={24}
+              color={color}
+            />
           ),
           headerShown: false,
         }}
@@ -115,17 +130,32 @@ export default function LandlordLayout() {
         name="bookings"
         options={{
           title: "Bookings",
-          tabBarIcon: ({ color }) => (
-            <MaterialIcons name="calendar-today" size={24} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <MaterialIcons
+              name={focused ? "calendar-today" : "calendar-today"}
+              size={24}
+              color={color}
+            />
           ),
+          tabBarBadge: pendingCount > 0 ? pendingCount : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: theme.accent || "#D49E35",
+            color: "#FFFFFF",
+            fontFamily: "Jakarta-Bold",
+            fontSize: 10,
+          },
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ color }) => (
-            <MaterialIcons name="person" size={24} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <MaterialIcons
+              name={focused ? "person" : "person-outline"}
+              size={24}
+              color={color}
+            />
           ),
         }}
       />
@@ -136,13 +166,18 @@ export default function LandlordLayout() {
 const styles = StyleSheet.create({
   tabBar: {
     borderTopWidth: 1,
-    paddingBottom: 32,
+    paddingBottom: 22,
     paddingTop: 8,
-    height: 96,
+    height: 82,
+    elevation: 8,
+    shadowColor: "#0D241B",
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
   },
   tabBarLabel: {
-    fontSize: 12,
-    marginTop: 4,
-    fontFamily: "Atkinson-Regular",
+    fontSize: 11,
+    marginTop: 2,
+    fontFamily: "Jakarta-SemiBold",
   },
 });

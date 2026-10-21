@@ -48,11 +48,11 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
           );
         } else {
           // No session found, redirect to auth
-          router.replace("/(auth)");
+          router.replace("/(auth)/login" as any);
         }
       } catch (error) {
         console.error("Error restoring auth:", error);
-        router.replace("/(auth)");
+        router.replace("/(auth)/login" as any);
       } finally {
         setIsCheckingAuth(false);
       }
@@ -67,9 +67,11 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
       const inAuthGroup = segments[0] === "(auth)";
 
       if (!isAuthenticated && !inAuthGroup) {
-        router.replace("/(auth)");
+        router.replace("/(auth)/login" as any);
       } else if (isAuthenticated && inAuthGroup) {
-        router.replace(userRole === "landlord" ? "/(landlord)" : "/(tabs)");
+        router.replace(
+          (userRole === "landlord" ? "/(landlord)" : "/(tabs)") as any,
+        );
       }
     }
   }, [isAuthenticated, isCheckingAuth, isLoading]);

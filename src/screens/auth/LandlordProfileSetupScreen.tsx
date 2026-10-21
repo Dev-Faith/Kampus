@@ -56,7 +56,7 @@ const LandlordProfileSetupScreen: React.FC = () => {
   const { data: currentUser } = useGetCurrentUserQuery(undefined, {
     skip: !accessToken,
   });
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
   const landlordProfile = currentUser?.landlord ?? null;
   const profileRoot = currentUser ?? user;
@@ -126,8 +126,8 @@ const LandlordProfileSetupScreen: React.FC = () => {
     const fields = {
       0: ["fullName", "email"],
       1: ["password"],
-      2: ["businessName", "businessRegistration"],
-      3: ["bankName", "bankAccountNumber", "bankAccountName", "bvn"],
+      2: [], // Business info is optional for individual private landlords
+      3: ["bankName", "bankAccountNumber", "bankAccountName"],
       4: [],
       5: [],
     };
@@ -144,6 +144,10 @@ const LandlordProfileSetupScreen: React.FC = () => {
 
     if (fieldsToValidate.length === 0) return true;
     return await trigger(fieldsToValidate as any);
+  };
+
+  const handleSkipBanking = () => {
+    setCurrentStep(4);
   };
 
   const handleNext = async () => {
@@ -765,6 +769,49 @@ const LandlordProfileSetupScreen: React.FC = () => {
             {/* Step 3: Banking Details */}
             {currentStep === 3 && (
               <>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "flex-start",
+                    padding: 12,
+                    borderRadius: 10,
+                    backgroundColor: isDark ? "#172E22" : "#E8F5EF",
+                    borderColor: isDark ? "#1D4735" : "#CFE7DC",
+                    borderWidth: 1,
+                    gap: 10,
+                    marginBottom: 16,
+                  }}
+                >
+                  <MaterialIcons
+                    name="shield"
+                    size={22}
+                    color={theme.primary}
+                    style={{ marginTop: 2 }}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={{
+                        fontSize: 13,
+                        fontFamily: "Jakarta-Bold",
+                        color: theme.primary,
+                        marginBottom: 2,
+                      }}
+                    >
+                      Kampus Escrow Partner Security
+                    </Text>
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        fontFamily: "Jakarta-Regular",
+                        color: theme.textSecondary,
+                        lineHeight: 16,
+                      }}
+                    >
+                      Your payout details are 256-bit encrypted and used exclusively for automated student rent disbursement.
+                    </Text>
+                  </View>
+                </View>
+
                 <View style={styles.fieldContainer}>
                   <Text style={[styles.label, dynamicStyles.label]}>
                     Bank Name *
@@ -831,6 +878,7 @@ const LandlordProfileSetupScreen: React.FC = () => {
                         onChangeText={onChange}
                         placeholderTextColor={theme.textSecondary}
                         keyboardType="numeric"
+                        maxLength={10}
                       />
                     )}
                   />
@@ -843,12 +891,11 @@ const LandlordProfileSetupScreen: React.FC = () => {
 
                 <View style={styles.fieldContainer}>
                   <Text style={[styles.label, dynamicStyles.label]}>
-                    BVN (Bank Verification Number) *
+                    BVN (Optional for initial setup)
                   </Text>
                   <Controller
                     control={control}
                     name="bvn"
-                    rules={{ required: "BVN is required" }}
                     render={({ field: { value, onChange } }) => (
                       <TextInput
                         style={[styles.input, dynamicStyles.input]}
@@ -857,13 +904,30 @@ const LandlordProfileSetupScreen: React.FC = () => {
                         onChangeText={onChange}
                         placeholderTextColor={theme.textSecondary}
                         keyboardType="numeric"
+                        maxLength={11}
                       />
                     )}
                   />
-                  {errors.bvn && (
-                    <Text style={styles.errorText}>{errors.bvn.message}</Text>
-                  )}
                 </View>
+
+                <TouchableOpacity
+                  style={{
+                    paddingVertical: 12,
+                    alignItems: "center",
+                    marginTop: 6,
+                  }}
+                  onPress={handleSkipBanking}
+                >
+                  <Text
+                    style={{
+                      color: theme.primary,
+                      fontSize: 13,
+                      fontFamily: "Jakarta-SemiBold",
+                    }}
+                  >
+                    Skip for now — Set up in Profile before first payout
+                  </Text>
+                </TouchableOpacity>
               </>
             )}
 

@@ -44,45 +44,34 @@ export default function TabsLayout() {
       return;
     }
 
-    if (!isAuthenticated || !accessToken || !user) {
-      router.replace("/(auth)/splash");
-      return;
-    }
-
-    if (userRole === "landlord") {
+    if (isAuthenticated && userRole === "landlord") {
       router.replace("/(landlord)/dashboard");
       return;
     }
 
-    if (!biometricUnlocked) {
+    if (isAuthenticated && !biometricUnlocked) {
       router.replace("/(auth)/splash");
       return;
-    }
-
-    // Only enforce profile setup when the explicit `profileCompleted` flag is false.
-    if (!profileCompleted) {
-      router.replace("/(auth)/profile-setup");
     }
   }, [
     accessToken,
     biometricUnlocked,
     isAuthenticated,
-    isCompleteStudentProfile,
     isSessionRestored,
-    profileCompleted,
     router,
-    user,
     userRole,
   ]);
 
-  const shouldFetchBookingsBadge = hasValidStudentSession && profileCompleted;
+  const shouldFetchBookingsBadge = Boolean(
+    isAuthenticated && accessToken && userRole === "student",
+  );
 
   // Call hooks before any early returns to preserve hook order
   const { data: bookingsData } = useGetBookingsQuery(
     shouldFetchBookingsBadge ? { page: 1, pageSize: 1 } : skipToken,
   );
 
-  if (!isSessionRestored || !hasValidStudentSession) {
+  if (!isSessionRestored) {
     return null;
   }
 
@@ -97,19 +86,29 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarStyle: [
           styles.tabBar,
-          { backgroundColor: theme.surface, borderTopColor: theme.border },
+          {
+            backgroundColor: theme.surface,
+            borderTopColor: theme.border,
+          },
         ],
-        tabBarLabelStyle: styles.tabBarLabel,
-        tabBarActiveTintColor: theme.text,
-        tabBarInactiveTintColor: theme.textSecondary,
+        tabBarLabelStyle: [
+          styles.tabBarLabel,
+          { fontFamily: "Jakarta-Medium" },
+        ],
+        tabBarActiveTintColor: theme.primary,
+        tabBarInactiveTintColor: theme.textTertiary,
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
-          title: "Home",
-          tabBarIcon: ({ color }) => (
-            <MaterialIcons name="home" size={24} color={color} />
+          title: "Explore",
+          tabBarIcon: ({ color, focused }) => (
+            <MaterialIcons
+              name={focused ? "explore" : "explore"}
+              size={24}
+              color={color}
+            />
           ),
         }}
       />
@@ -117,13 +116,19 @@ export default function TabsLayout() {
         name="bookings"
         options={{
           title: "Bookings",
-          tabBarIcon: ({ color }) => (
-            <MaterialIcons name="bookmark" size={24} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <MaterialIcons
+              name={focused ? "bookmark" : "bookmark-border"}
+              size={24}
+              color={color}
+            />
           ),
           tabBarBadge: bookingsCount > 0 ? bookingsCount : undefined,
           tabBarBadgeStyle: {
-            backgroundColor: theme.button,
+            backgroundColor: theme.primary,
             color: theme.buttonText,
+            fontFamily: "Jakarta-Bold",
+            fontSize: 10,
           },
         }}
       />
@@ -131,8 +136,12 @@ export default function TabsLayout() {
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ color }) => (
-            <MaterialIcons name="person" size={24} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <MaterialIcons
+              name={focused ? "person" : "person-outline"}
+              size={24}
+              color={color}
+            />
           ),
         }}
       />
@@ -143,13 +152,13 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   tabBar: {
     borderTopWidth: 1,
-    paddingBottom: 32,
+    paddingBottom: 24,
     paddingTop: 8,
-    height: 96,
+    height: 84,
   },
   tabBarLabel: {
-    fontSize: 12,
-    marginTop: 4,
-    fontFamily: "Atkinson-Regular",
+    fontSize: 11,
+    marginTop: 2,
+    fontFamily: "Jakarta-Medium",
   },
 });

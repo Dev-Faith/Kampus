@@ -86,7 +86,7 @@ export class BiometricService {
   ): Promise<boolean> {
     try {
       const result = await LocalAuthentication.authenticateAsync({
-        reason,
+        promptMessage: reason,
         fallbackLabel: "Use passcode",
         disableDeviceFallback: false,
         requireConfirmation: true,

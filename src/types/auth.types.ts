@@ -75,8 +75,8 @@ export interface LoginRequest {
 export interface LoginResponse {
   accessToken: string;
   refreshToken: string;
-  // The backend may return a full current-user shape after login
-  user: CurrentUserResponse;
+  // The backend may return a full current-user shape or student/auth user
+  user: CurrentUserResponse | Student | AuthUser;
 }
 
 export interface OTPVerificationRequest {

@@ -100,7 +100,13 @@ export type LandlordBookingStatus =
   | "ACTIVE"
   | "COMPLETED"
   | "CANCELLED"
-  | "REJECTED";
+  | "REJECTED"
+  | "pending"
+  | "confirmed"
+  | "active"
+  | "completed"
+  | "cancelled"
+  | "rejected";
 
 export interface LandlordBookingsPagination {
   page: number;

@@ -294,4 +294,25 @@ export class StorageService {
       await AsyncStorage.removeItem(STORAGE_KEYS.BIOMETRIC_USER_ID);
     }, undefined);
   }
+
+  static async setThemePreference(theme: "dark" | "light"): Promise<void> {
+    await this.withRetry(async () => {
+      await Promise.all([
+        AsyncStorage.setItem(STORAGE_KEYS.THEME_PREFERENCE, theme),
+        AsyncStorage.setItem("theme_preference", theme),
+      ]);
+    }, undefined);
+  }
+
+  static async getThemePreference(): Promise<"dark" | "light" | null> {
+    return this.withRetry(async () => {
+      const stored =
+        (await AsyncStorage.getItem(STORAGE_KEYS.THEME_PREFERENCE)) ||
+        (await AsyncStorage.getItem("theme_preference"));
+      if (stored === "dark" || stored === "light") {
+        return stored;
+      }
+      return null;
+    }, null);
+  }
 }

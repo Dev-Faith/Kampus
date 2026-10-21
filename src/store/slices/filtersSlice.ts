@@ -16,6 +16,7 @@ const initialState: FiltersState = {
   selectedCategory: "all",
   amenityIds: [],
   searchQuery: "",
+  university: undefined,
 };
 
 export const filtersSlice = createSlice({
@@ -32,6 +33,9 @@ export const filtersSlice = createSlice({
     setCategory: (state, action: PayloadAction<string>) => {
       state.category = action.payload === "all" ? undefined : action.payload;
       state.selectedCategory = action.payload;
+    },
+    setUniversity: (state, action: PayloadAction<string | undefined>) => {
+      state.university = action.payload === "all" ? undefined : action.payload;
     },
     setAmenities: (state, action: PayloadAction<string[]>) => {
       state.amenityIds = action.payload;
@@ -58,6 +62,7 @@ export const filtersSlice = createSlice({
 export const {
   setPriceRange,
   setCategory,
+  setUniversity,
   setAmenities,
   toggleAmenity,
   setSearchQuery,

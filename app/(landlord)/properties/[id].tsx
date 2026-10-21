@@ -3,10 +3,15 @@ import {
   useUpdatePropertyMutation,
 } from "@/api/landlords.api";
 import { useGetAmenitiesQuery } from "@/api/lodges.api";
+import { Badge } from "@/components/ui";
+import { radius, shadows, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
 import CloudinaryService from "@/services/cloudinary.service";
+import { useAppSelector } from "@/store/hooks";
 import type { Amenity } from "@/types";
+import { formatCurrency } from "@/utils/formatters";
 import { MaterialIcons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
@@ -25,7 +30,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 type PropertyImageItem = {
   id: string;
@@ -36,11 +41,62 @@ type PropertyImageItem = {
   progress?: number;
 };
 
+const CATEGORIES = [
+  { key: "lodge", label: "Self-contain / Lodge", icon: "home" },
+  { key: "room", label: "Single Room", icon: "meeting-room" },
+  { key: "apartment", label: "Flat / Apartment", icon: "apartment" },
+  { key: "hostel", label: "Hostel Bedspace", icon: "hotel" },
+];
+
+const CAMPUSES = [
+  { name: "FUTMINNA (Gidan Kwano)", city: "Minna", state: "Niger", lat: 9.5333, lng: 6.4501 },
+  { name: "FUTMINNA (Bosso)", city: "Minna", state: "Niger", lat: 9.6178, lng: 6.5441 },
+  { name: "UNILAG (Akoka)", city: "Yaba", state: "Lagos", lat: 6.5158, lng: 3.3898 },
+  { name: "FUTO (Owerri)", city: "Owerri", state: "Imo", lat: 5.3867, lng: 6.9926 },
+  { name: "UNIBEN (Ugbowo)", city: "Benin City", state: "Edo", lat: 6.4025, lng: 5.6174 },
+  { name: "UI (Ibadan)", city: "Ibadan", state: "Oyo", lat: 7.4443, lng: 3.9003 },
+  { name: "OAU (Ile-Ife)", city: "Ile-Ife", state: "Osun", lat: 7.5185, lng: 4.5284 },
+  { name: "Other University Campus", city: "", state: "", lat: 9.0820, lng: 8.6753 },
+];
+
+const DISTANCE_PRESETS = [
+  { label: "< 1 km (Walking)", value: "0.8" },
+  { label: "1 - 2 km (Short ride)", value: "1.5" },
+  { label: "3 - 5 km", value: "3.5" },
+  { label: "5+ km", value: "6.0" },
+];
+
+const QUICK_TITLE_SUGGESTIONS = [
+  "Executive Self-contain near Campus Gate",
+  "Spacious Single Room at Bosso",
+  "Modern Serviced Flat with Water & Light",
+  "Affordable Student Bedspace / Hostel",
+];
+
+const QUICK_RULE_SUGGESTIONS = [
+  "24/7 Clean borehole running water",
+  "Dedicated prepaid electricity meter",
+  "Fenced compound with security guard",
+  "Quiet, study-friendly environment",
+];
+
+const STEPS = [
+  { id: 1, title: "Overview", icon: "info-outline" },
+  { id: 2, title: "Location", icon: "place" },
+  { id: 3, title: "Pricing", icon: "payments" },
+  { id: 4, title: "Amenities", icon: "check-circle-outline" },
+  { id: 5, title: "Photos", icon: "photo-library" },
+];
+
 export default function EditPropertyScreen() {
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ id?: string }>();
   const propertyId = Array.isArray(params.id) ? params.id[0] : params.id;
+
+  const accessToken = useAppSelector((state) => state.auth.accessToken);
+  const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
 
   const {
     data: property,
@@ -48,123 +104,90 @@ export default function EditPropertyScreen() {
     error,
     refetch,
   } = useGetPropertyByIdQuery(propertyId ?? "", {
-    skip: !propertyId,
+    skip: !propertyId || !accessToken || !isAuthenticated,
   });
-  const [didRefetchOnce, setDidRefetchOnce] = useState(false);
+
   const { data: amenitiesData, isLoading: isAmenitiesLoading } =
     useGetAmenitiesQuery();
   const [updateProperty, { isLoading: isSaving }] = useUpdatePropertyMutation();
 
+  const [currentStep, setCurrentStep] = useState(1);
+  const [selectedCampus, setSelectedCampus] = useState(CAMPUSES[0].name);
+
   const [formData, setFormData] = useState({
     title: "",
     description: "",
-    category: "",
+    category: "lodge",
     address: "",
     city: "",
     state: "",
     rent: "",
     serviceFee: "",
-    numberOfRooms: "",
-    capacity: "",
-    distanceToCampus: "",
+    numberOfRooms: "1",
+    capacity: "1",
+    distanceToCampus: "1.0",
     latitude: "",
     longitude: "",
   });
+
   const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
   const [selectedImages, setSelectedImages] = useState<PropertyImageItem[]>([]);
   const [isPreparingImages, setIsPreparingImages] = useState(false);
   const [isUploadingAnyImage, setIsUploadingAnyImage] = useState(false);
   const [galleryVisible, setGalleryVisible] = useState(false);
   const [galleryIndex, setGalleryIndex] = useState(0);
-  const [currentStep, setCurrentStep] = useState(1);
+
   const IMAGE_MAX_WIDTH = 1600;
   const IMAGE_COMPRESS = 0.8;
-  const TOTAL_STEPS = 5;
 
-  const dynamicStyles = useMemo(
-    () => ({
-      container: { backgroundColor: theme.background },
-      card: { backgroundColor: theme.surface, borderColor: theme.border },
-      text: { color: theme.text },
-      label: { color: theme.textSecondary },
-      input: {
-        color: theme.text,
-        borderColor: theme.border,
-        placeholderTextColor: theme.textSecondary,
-      },
-      button: { backgroundColor: theme.primary },
-      secondaryButton: {
-        borderColor: theme.primary,
-      },
-      imagePlaceholder: {
-        backgroundColor: theme.surfaceVariant,
-        borderColor: theme.border,
-      },
-    }),
-    [theme],
-  );
+  const amenities = (
+    Array.isArray(amenitiesData)
+      ? (amenitiesData as Amenity[])
+      : ((amenitiesData as any)?.data ?? [])
+  ) as Amenity[];
 
-  const amenities = Array.isArray(amenitiesData)
-    ? amenitiesData
-    : ((amenitiesData as any)?.data ?? []);
-
-  const amenitiesByCategory = useMemo(() => {
-    return amenities.reduce(
-      (acc: Record<string, Amenity[]>, amenity: Amenity) => {
-        const categoryKey = amenity.category?.trim() || "other";
-        if (!acc[categoryKey]) {
-          acc[categoryKey] = [];
-        }
-        acc[categoryKey].push(amenity);
-        return acc;
-      },
-      {} as Record<string, Amenity[]>,
-    );
-  }, [amenities]);
-
-  // Fallback to property amenities if selectedAmenities is empty but property has amenities
-  const getPreselectedAmenities = () => {
-    if (selectedAmenities.length > 0) {
-      return selectedAmenities;
-    }
-    if (property?.amenities) {
-      return property.amenities.map((a: any) =>
-        String(typeof a === "string" ? a : a.id),
-      );
-    }
-    return [];
-  };
-
+  // Populate data when property is fetched
   useEffect(() => {
     if (!property) return;
 
     setFormData({
       title: property.title ?? "",
       description: property.description ?? "",
-      category: String(property.category ?? ""),
+      category: String(property.category ?? "lodge").toLowerCase(),
       address: property.address ?? "",
       city: property.city ?? "",
       state: property.state ?? "",
       rent: property.rent ? String(property.rent) : "",
       serviceFee: property.serviceFee ? String(property.serviceFee) : "",
-      numberOfRooms: property.numberOfRooms
-        ? String(property.numberOfRooms)
-        : "",
-      capacity: property.capacity ? String(property.capacity) : "",
+      numberOfRooms: property.numberOfRooms ? String(property.numberOfRooms) : "1",
+      capacity: property.capacity ? String(property.capacity) : "1",
       distanceToCampus: property.distanceToCampus
         ? String(property.distanceToCampus)
-        : "",
+        : "1.0",
       latitude: property.latitude ? String(property.latitude) : "",
       longitude: property.longitude ? String(property.longitude) : "",
     });
 
-    setSelectedAmenities(
-      property.amenities
-        ? property.amenities.map((amenity: any) =>
-            String(typeof amenity === "string" ? amenity : amenity.id),
-          )
-        : [],
+    // Detect campus match if any
+    const matchedCampus = CAMPUSES.find(
+      (c) =>
+        c.city.toLowerCase() === (property.city || "").toLowerCase() &&
+        c.state.toLowerCase() === (property.state || "").toLowerCase(),
     );
+    if (matchedCampus) {
+      setSelectedCampus(matchedCampus.name);
+    } else {
+      setSelectedCampus(CAMPUSES[CAMPUSES.length - 1].name);
+    }
+
+    if (property.amenities) {
+      setSelectedAmenities(
+        property.amenities.map((a: any) =>
+          String(typeof a === "string" ? a : a.id),
+        ),
+      );
+    }
+
     const sourceImages =
       Array.isArray((property as any).images) &&
       (property as any).images.length > 0
@@ -177,7 +200,7 @@ export default function EditPropertyScreen() {
       sourceImages.map((image: any, index: number) => ({
         id: `${image.id ?? index}`,
         uri: image.url ?? image.secure_url ?? image.path ?? "",
-        isPrimary: Boolean(image.isPrimary),
+        isPrimary: Boolean(image.isPrimary) || index === 0,
         isLocal: false,
         isUploading: false,
         progress: 0,
@@ -185,68 +208,77 @@ export default function EditPropertyScreen() {
     );
   }, [property]);
 
-  // Debugging & resilience: if property is unexpectedly missing but we have an id,
-  // try one automatic refetch and surface error details in the UI so we can
-  // diagnose backend responses for properties without images.
-  React.useEffect(() => {
-    if (!property && !isPropertyLoading && propertyId && !didRefetchOnce) {
-      console.warn(
-        "[EditPropertyScreen] property missing for id, attempting one refetch",
-        { propertyId, error },
-      );
-      refetch?.();
-      setDidRefetchOnce(true);
-    }
-  }, [property, isPropertyLoading, propertyId, didRefetchOnce, refetch, error]);
-
-  if (propertyId && isPropertyLoading && !property) {
-    return (
-      <SafeAreaView style={[styles.container, dynamicStyles.container]}>
-        <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color={theme.primary} />
-          <Text
-            style={[styles.emptyTitle, dynamicStyles.text, { marginTop: 12 }]}
-          >
-            Loading property...
-          </Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
   const handleChange = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const normalizeNumberInput = (value: string) => value.replace(/[^\d]/g, "");
+  const handleNumberChange = (field: keyof typeof formData, value: string) => {
+    const digits = value.replace(/[^\d]/g, "");
+    setFormData((prev) => ({ ...prev, [field]: digits }));
+  };
 
   const formatNumberInput = (value: string) => {
-    const digits = normalizeNumberInput(value);
+    const digits = value.replace(/[^\d]/g, "");
     if (!digits) return "";
     return Number(digits).toLocaleString("en-NG");
   };
 
-  const handleNumberChange = (field: keyof typeof formData, value: string) => {
+  const toggleAmenity = (amenityId: string) => {
+    Haptics.selectionAsync().catch(() => {});
+    setSelectedAmenities((prev) =>
+      prev.includes(amenityId)
+        ? prev.filter((id) => id !== amenityId)
+        : [...prev, amenityId],
+    );
+  };
+
+  const handleCampusSelect = (campus: (typeof CAMPUSES)[0]) => {
+    Haptics.selectionAsync().catch(() => {});
+    setSelectedCampus(campus.name);
+    if (campus.city) {
+      setFormData((prev) => ({
+        ...prev,
+        city: campus.city,
+        state: campus.state,
+        latitude: String(campus.lat),
+        longitude: String(campus.lng),
+      }));
+    }
+  };
+
+  const appendSuggestion = (text: string) => {
+    Haptics.selectionAsync().catch(() => {});
+    setFormData((prev) => {
+      const current = prev.description.trim();
+      const bullet = `• ${text}`;
+      if (!current) return { ...prev, description: bullet };
+      if (current.includes(text)) return prev;
+      return { ...prev, description: `${current}\n${bullet}` };
+    });
+  };
+
+  const handleIncrement = (field: "numberOfRooms" | "capacity") => {
+    Haptics.selectionAsync().catch(() => {});
     setFormData((prev) => ({
       ...prev,
-      [field]: normalizeNumberInput(value),
+      [field]: String(Math.max(1, (parseInt(prev[field], 10) || 1) + 1)),
     }));
   };
 
-  const toggleAmenity = (amenityId: string) => {
-    setSelectedAmenities((previous) =>
-      previous.includes(amenityId)
-        ? previous.filter((id) => id !== amenityId)
-        : [...previous, amenityId],
-    );
+  const handleDecrement = (field: "numberOfRooms" | "capacity") => {
+    Haptics.selectionAsync().catch(() => {});
+    setFormData((prev) => ({
+      ...prev,
+      [field]: String(Math.max(1, (parseInt(prev[field], 10) || 1) - 1)),
+    }));
   };
 
   const addImages = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
       Alert.alert(
-        "Permission required",
-        "Please allow photo library access to update property images.",
+        "Permission Required",
+        "Please grant photo library access to add property photos.",
       );
       return;
     }
@@ -268,27 +300,19 @@ export default function EditPropertyScreen() {
               const resized = await manipulateAsync(
                 asset.uri,
                 [{ resize: { width: IMAGE_MAX_WIDTH } }],
-                {
-                  compress: IMAGE_COMPRESS,
-                  format: SaveFormat.JPEG,
-                },
+                { compress: IMAGE_COMPRESS, format: SaveFormat.JPEG },
               );
-
               return {
-                id: `${Date.now()}-${index}-${Math.random()
-                  .toString(36)
-                  .slice(2, 8)}`,
+                id: `${Date.now()}-${index}-${Math.random().toString(36).slice(2, 8)}`,
                 uri: resized.uri,
                 isPrimary: selectedImages.length === 0 && index === 0,
                 isLocal: true,
                 isUploading: false,
                 progress: 0,
               } satisfies PropertyImageItem;
-            } catch (_) {
+            } catch {
               return {
-                id: `${Date.now()}-${index}-${Math.random()
-                  .toString(36)
-                  .slice(2, 8)}`,
+                id: `${Date.now()}-${index}-${Math.random().toString(36).slice(2, 8)}`,
                 uri: asset.uri,
                 isPrimary: selectedImages.length === 0 && index === 0,
                 isLocal: true,
@@ -299,10 +323,7 @@ export default function EditPropertyScreen() {
           }),
         );
 
-        setSelectedImages((currentImages) => [
-          ...currentImages,
-          ...compressedAssets,
-        ]);
+        setSelectedImages((prev) => [...prev, ...compressedAssets]);
       }
     } finally {
       setIsPreparingImages(false);
@@ -310,94 +331,83 @@ export default function EditPropertyScreen() {
   };
 
   const removeImage = (imageId: string) => {
-    setSelectedImages((currentImages) => {
-      const nextImages = currentImages.filter((image) => image.id !== imageId);
-      if (!nextImages.some((image) => image.isPrimary) && nextImages[0]) {
-        nextImages[0] = { ...nextImages[0], isPrimary: true };
+    Haptics.selectionAsync().catch(() => {});
+    setSelectedImages((prev) => {
+      const filtered = prev.filter((img) => img.id !== imageId);
+      if (!filtered.some((img) => img.isPrimary) && filtered[0]) {
+        filtered[0] = { ...filtered[0], isPrimary: true };
       }
-      return nextImages;
+      return filtered;
     });
   };
 
   const setPrimaryImage = (imageId: string) => {
-    setSelectedImages((currentImages) =>
-      currentImages.map((image) => ({
-        ...image,
-        isPrimary: image.id === imageId,
+    Haptics.selectionAsync().catch(() => {});
+    setSelectedImages((prev) =>
+      prev.map((img) => ({
+        ...img,
+        isPrimary: img.id === imageId,
       })),
     );
   };
 
   const validateForm = () => {
     if (!formData.title.trim()) {
-      Alert.alert("Validation error", "Property title is required.");
+      Alert.alert("Missing Title", "Please enter a property title.");
+      setCurrentStep(1);
       return false;
     }
-
     if (!formData.description.trim()) {
-      Alert.alert("Validation error", "Property description is required.");
+      Alert.alert("Missing Description", "Please enter a description for students.");
+      setCurrentStep(1);
       return false;
     }
-
-    if (!formData.category.trim()) {
-      Alert.alert("Validation error", "Property category is required.");
+    if (!formData.address.trim()) {
+      Alert.alert("Missing Address", "Please provide the street address or lodge landmark.");
+      setCurrentStep(2);
       return false;
     }
-
-    if (
-      !formData.address.trim() ||
-      !formData.city.trim() ||
-      !formData.state.trim()
-    ) {
-      Alert.alert("Validation error", "Location fields are required.");
+    if (!formData.city.trim() || !formData.state.trim()) {
+      Alert.alert("Missing City / State", "Please provide the city and state.");
+      setCurrentStep(2);
       return false;
     }
-
-    if (
-      !formData.rent.trim() ||
-      !formData.numberOfRooms.trim() ||
-      !formData.capacity.trim()
-    ) {
-      Alert.alert(
-        "Validation error",
-        "Rent, room count and capacity are required.",
-      );
+    if (!formData.rent.trim()) {
+      Alert.alert("Missing Rent", "Please enter the annual rent amount.");
+      setCurrentStep(3);
       return false;
     }
-
     return true;
   };
 
   const handleSubmit = async () => {
-    if (!propertyId || !validateForm()) {
-      return;
-    }
+    if (!propertyId || !validateForm()) return;
 
     try {
       setIsUploadingAnyImage(true);
+
       const uploadedImages = await Promise.all(
         selectedImages.map(async (image, index) => {
           if (!image.isLocal) {
             return {
               url: image.uri,
-              isPrimary: image.isPrimary,
+              isPrimary: image.isPrimary || index === 0,
             };
           }
 
-          const uploadResult =
-            await CloudinaryService.uploadFromUriWithProgress(
-              image.uri,
-              undefined,
-              (progress) => {
-                setSelectedImages((currentImages) =>
-                  currentImages.map((currentImage) =>
-                    currentImage.id === image.id
-                      ? { ...currentImage, isUploading: true, progress }
-                      : currentImage,
-                  ),
-                );
-              },
-            );
+          const uploadResult = await CloudinaryService.uploadFromUriWithProgress(
+            image.uri,
+            undefined,
+            (progress) => {
+              setSelectedImages((prev) =>
+                prev.map((item) =>
+                  item.id === image.id
+                    ? { ...item, isUploading: true, progress }
+                    : item,
+                ),
+              );
+            },
+          );
 
           return {
             url: uploadResult,
@@ -415,11 +425,9 @@ export default function EditPropertyScreen() {
         city: formData.city.trim(),
         state: formData.state.trim(),
         rent: Number(formData.rent),
-        serviceFee: formData.serviceFee
-          ? Number(formData.serviceFee)
-          : undefined,
-        numberOfRooms: Number(formData.numberOfRooms),
-        capacity: Number(formData.capacity),
+        serviceFee: formData.serviceFee ? Number(formData.serviceFee) : undefined,
+        numberOfRooms: Number(formData.numberOfRooms) || 1,
+        capacity: Number(formData.capacity) || 1,
         distanceToCampus: formData.distanceToCampus
           ? Number(formData.distanceToCampus)
           : undefined,
@@ -429,356 +437,1086 @@ export default function EditPropertyScreen() {
         images: uploadedImages,
       }).unwrap();
 
-      Alert.alert("Success", "Property updated successfully.", [
-        { text: "OK", onPress: () => router.back() },
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      Alert.alert("Property Updated", "Your changes have been saved successfully.", [
+        { text: "Done", onPress: () => router.back() },
       ]);
-    } catch (submitError) {
+    } catch (err: any) {
       Alert.alert(
-        "Update failed",
-        submitError instanceof Error
-          ? submitError.message
-          : "Unable to update property.",
+        "Update Failed",
+        err?.data?.message || err?.message || "Failed to update property.",
       );
     } finally {
       setIsUploadingAnyImage(false);
     }
   };
 
-  const formatCategoryTitle = (category: string) => {
-    return category
-      .split("-")
-      .map((segment) => segment.charAt(0).toUpperCase() + segment.slice(1))
-      .join(" ");
+  const handleStepJump = (stepId: number) => {
+    Haptics.selectionAsync().catch(() => {});
+    setCurrentStep(stepId);
   };
 
-  const validateStep = (step: number): boolean => {
-    switch (step) {
-      case 1:
-        if (!formData.title.trim()) {
-          Alert.alert("Validation error", "Property title is required.");
-          return false;
-        }
-        if (!formData.description.trim()) {
-          Alert.alert("Validation error", "Property description is required.");
-          return false;
-        }
-        return true;
+  if (propertyId && isPropertyLoading && !property) {
+    return (
+      <SafeAreaView
+        style={[styles.container, { backgroundColor: isDark ? "#0A100D" : "#FAF8F5" }]}
+      >
+        <View style={styles.centerContainer}>
+          <ActivityIndicator size="large" color={theme.primary} />
+          <Text
+            style={[
+              styles.loadingText,
+              { color: isDark ? "#9CA3AF" : "#6B7280" },
+            ]}
+          >
+            Loading property details...
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
-      case 2:
-        if (!formData.category.trim()) {
-          Alert.alert("Validation error", "Property category is required.");
-          return false;
-        }
-        if (!formData.address.trim()) {
-          Alert.alert("Validation error", "Property address is required.");
-          return false;
-        }
-        if (!formData.city.trim()) {
-          Alert.alert("Validation error", "Property city is required.");
-          return false;
-        }
-        if (!formData.state.trim()) {
-          Alert.alert("Validation error", "Property state is required.");
-          return false;
-        }
-        return true;
+  const parsedRent = Number(formData.rent) || 0;
+  const parsedService = Number(formData.serviceFee) || 0;
+  const totalCost = parsedRent + parsedService;
 
-      case 3:
-        if (!formData.rent.trim()) {
-          Alert.alert("Validation error", "Monthly rent is required.");
-          return false;
-        }
-        if (!formData.numberOfRooms.trim()) {
-          Alert.alert("Validation error", "Number of rooms is required.");
-          return false;
-        }
-        if (!formData.capacity.trim()) {
-          Alert.alert("Validation error", "Capacity is required.");
-          return false;
-        }
-        return true;
-
-      case 4:
-        return true;
-
-      case 5:
-        return true;
-
-      default:
-        return true;
-    }
-  };
-
-  const handleNext = () => {
-    if (validateStep(currentStep)) {
-      if (currentStep < TOTAL_STEPS) {
-        setCurrentStep(currentStep + 1);
-      }
-    }
-  };
-
-  const handlePrevious = () => {
-    if (currentStep > 1) {
-      setCurrentStep(currentStep - 1);
-    }
-  };
-
-  const stepTitles: Record<number, string> = {
-    1: "Basic Information",
-    2: "Location & Category",
-    3: "Pricing & Details",
-    4: "Select Amenities",
-    5: "Add Property Images",
-  };
-
-  const renderStepContent = () => {
-    switch (currentStep) {
-      case 1:
-        return (
-          <View style={[styles.card, dynamicStyles.card]}>
-            <View style={styles.formGroup}>
-              <Text style={[styles.label, dynamicStyles.label]}>
-                Property Title *
-              </Text>
-              <TextInput
-                style={[styles.input, dynamicStyles.input]}
-                placeholder="e.g., Modern 2-Bedroom Apartment"
-                value={formData.title}
-                onChangeText={(text) => handleChange("title", text)}
-                placeholderTextColor={theme.textSecondary}
+  return (
+    <SafeAreaView
+      style={[
+        styles.container,
+        { backgroundColor: isDark ? "#0A100D" : "#FAF8F5" },
+      ]}
+      edges={["top"]}
+    >
+      <KeyboardAvoidingView
+        style={styles.keyboardAvoiding}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        {/* Top Header Bar */}
+        <View
+          style={[
+            styles.headerBar,
+            { borderBottomColor: isDark ? "#1F2F27" : "#E5E7EB" },
+          ]}
+        >
+          <View style={styles.headerLeft}>
+            <TouchableOpacity
+              style={[
+                styles.backCircleBtn,
+                {
+                  backgroundColor: isDark ? "#17221C" : "#FFFFFF",
+                  borderColor: isDark ? "#24372D" : "#E5E7EB",
+                },
+              ]}
+              onPress={() => router.back()}
+              activeOpacity={0.7}
+            >
+              <MaterialIcons
+                name="arrow-back"
+                size={20}
+                color={isDark ? "#F3F4F6" : "#111827"}
               />
-            </View>
+            </TouchableOpacity>
 
-            <View style={styles.formGroup}>
-              <Text style={[styles.label, dynamicStyles.label]}>
-                Description *
+            <View style={{ flex: 1, marginLeft: 10 }}>
+              <Text
+                style={[
+                  styles.headerTitle,
+                  { color: isDark ? "#F3F4F6" : "#111827" },
+                ]}
+                numberOfLines={1}
+              >
+                Edit Property
               </Text>
-              <TextInput
-                style={[styles.input, styles.textArea, dynamicStyles.input]}
-                placeholder="Property description..."
-                value={formData.description}
-                onChangeText={(text) => handleChange("description", text)}
-                multiline
-                numberOfLines={4}
-                textAlignVertical="top"
-                placeholderTextColor={theme.textSecondary}
-              />
+              <Text
+                style={[
+                  styles.headerSubtitle,
+                  { color: isDark ? "#9CA3AF" : "#6B7280" },
+                ]}
+                numberOfLines={1}
+              >
+                {formData.title || "Editing Lodge Specs"}
+              </Text>
             </View>
           </View>
-        );
 
-      case 2:
-        return (
-          <View style={[styles.card, dynamicStyles.card]}>
-            <View style={styles.formGroup}>
-              <Text style={[styles.label, dynamicStyles.label]}>
-                Category *
-              </Text>
-              <TextInput
-                style={[styles.input, dynamicStyles.input]}
-                placeholder="e.g., hostel, apartment, flat"
-                value={formData.category}
-                onChangeText={(text) => handleChange("category", text)}
-                placeholderTextColor={theme.textSecondary}
-              />
-            </View>
+          <TouchableOpacity
+            style={[
+              styles.headerSavePill,
+              { backgroundColor: theme.primary },
+            ]}
+            onPress={handleSubmit}
+            disabled={isSaving || isUploadingAnyImage}
+            activeOpacity={0.8}
+          >
+            {isSaving || isUploadingAnyImage ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <>
+                <MaterialIcons name="check" size={16} color="#FFFFFF" />
+                <Text style={styles.headerSavePillText}>Save</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
 
-            <View style={styles.formGroup}>
-              <Text style={[styles.label, dynamicStyles.label]}>Address *</Text>
-              <TextInput
-                style={[styles.input, dynamicStyles.input]}
-                placeholder="e.g., 123 Main Street"
-                value={formData.address}
-                onChangeText={(text) => handleChange("address", text)}
-                placeholderTextColor={theme.textSecondary}
-              />
-            </View>
-
-            <View style={styles.row}>
-              <View style={[styles.formGroup, styles.flex1]}>
-                <Text style={[styles.label, dynamicStyles.label]}>City *</Text>
-                <TextInput
-                  style={[styles.input, dynamicStyles.input]}
-                  placeholder="e.g., Lagos"
-                  value={formData.city}
-                  onChangeText={(text) => handleChange("city", text)}
-                  placeholderTextColor={theme.textSecondary}
-                />
-              </View>
-              <View style={[styles.formGroup, styles.flex1]}>
-                <Text style={[styles.label, dynamicStyles.label]}>State *</Text>
-                <TextInput
-                  style={[styles.input, dynamicStyles.input]}
-                  placeholder="e.g., Lagos State"
-                  value={formData.state}
-                  onChangeText={(text) => handleChange("state", text)}
-                  placeholderTextColor={theme.textSecondary}
-                />
-              </View>
-            </View>
-          </View>
-        );
-
-      case 3:
-        return (
-          <View style={[styles.card, dynamicStyles.card]}>
-            <View style={styles.row}>
-              <View style={[styles.formGroup, styles.flex1]}>
-                <Text style={[styles.label, dynamicStyles.label]}>
-                  Monthly Rent (₦) *
-                </Text>
-                <TextInput
-                  style={[styles.input, dynamicStyles.input]}
-                  placeholder="250000"
-                  value={formatNumberInput(formData.rent)}
-                  onChangeText={(text) => handleNumberChange("rent", text)}
-                  keyboardType="numeric"
-                  placeholderTextColor={theme.textSecondary}
-                />
-              </View>
-              <View style={[styles.formGroup, styles.flex1]}>
-                <Text style={[styles.label, dynamicStyles.label]}>
-                  Service Fee (₦)
-                </Text>
-                <TextInput
-                  style={[styles.input, dynamicStyles.input]}
-                  placeholder="25000"
-                  value={formatNumberInput(formData.serviceFee)}
-                  onChangeText={(text) =>
-                    handleNumberChange("serviceFee", text)
-                  }
-                  keyboardType="numeric"
-                  placeholderTextColor={theme.textSecondary}
-                />
-              </View>
-            </View>
-
-            <View style={styles.row}>
-              <View style={[styles.formGroup, styles.flex1]}>
-                <Text style={[styles.label, dynamicStyles.label]}>
-                  Number of Rooms *
-                </Text>
-                <TextInput
-                  style={[styles.input, dynamicStyles.input]}
-                  placeholder="2"
-                  value={formData.numberOfRooms}
-                  onChangeText={(text) => handleChange("numberOfRooms", text)}
-                  keyboardType="numeric"
-                  placeholderTextColor={theme.textSecondary}
-                />
-              </View>
-              <View style={[styles.formGroup, styles.flex1]}>
-                <Text style={[styles.label, dynamicStyles.label]}>
-                  Capacity *
-                </Text>
-                <TextInput
-                  style={[styles.input, dynamicStyles.input]}
-                  placeholder="4"
-                  value={formData.capacity}
-                  onChangeText={(text) => handleChange("capacity", text)}
-                  keyboardType="numeric"
-                  placeholderTextColor={theme.textSecondary}
-                />
-              </View>
-            </View>
-
-            <View style={styles.row}>
-              <View style={[styles.formGroup, styles.flex1]}>
-                <Text style={[styles.label, dynamicStyles.label]}>
-                  Distance To Campus (km)
-                </Text>
-                <TextInput
-                  style={[styles.input, dynamicStyles.input]}
-                  placeholder="3.5"
-                  value={formData.distanceToCampus}
-                  onChangeText={(text) =>
-                    handleChange("distanceToCampus", text)
-                  }
-                  keyboardType="numeric"
-                  placeholderTextColor={theme.textSecondary}
-                />
-              </View>
-              <View style={[styles.formGroup, styles.flex1]}>
-                <Text style={[styles.label, dynamicStyles.label]}>
-                  Coordinates
-                </Text>
-                <Text style={[styles.coordinatesHint, dynamicStyles.label]}>
-                  Optional latitude and longitude below
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.row}>
-              <View style={[styles.formGroup, styles.flex1]}>
-                <Text style={[styles.label, dynamicStyles.label]}>
-                  Latitude (optional)
-                </Text>
-                <TextInput
-                  style={[styles.input, dynamicStyles.input]}
-                  placeholder="6.5244"
-                  value={formData.latitude}
-                  onChangeText={(text) => handleChange("latitude", text)}
-                  keyboardType="numeric"
-                  placeholderTextColor={theme.textSecondary}
-                />
-              </View>
-              <View style={[styles.formGroup, styles.flex1]}>
-                <Text style={[styles.label, dynamicStyles.label]}>
-                  Longitude (optional)
-                </Text>
-                <TextInput
-                  style={[styles.input, dynamicStyles.input]}
-                  placeholder="3.3792"
-                  value={formData.longitude}
-                  onChangeText={(text) => handleChange("longitude", text)}
-                  keyboardType="numeric"
-                  placeholderTextColor={theme.textSecondary}
-                />
-              </View>
-            </View>
-          </View>
-        );
-
-      case 4:
-        return (
-          <View style={[styles.card, dynamicStyles.card]}>
-            <Text style={[styles.helperText, dynamicStyles.label]}>
-              Select the amenities this property provides. We will send only
-              their IDs to the backend.
-            </Text>
-
-            {isAmenitiesLoading ? (
-              <View style={styles.loadingAmenities}>
-                <ActivityIndicator size="small" color={theme.primary} />
-                <Text
-                  style={[styles.loadingAmenitiesText, dynamicStyles.label]}
+        {/* Section Navigation Tabs (Click any to jump!) */}
+        <View
+          style={[
+            styles.stepTabsWrapper,
+            { borderBottomColor: isDark ? "#1F2F27" : "#E5E7EB" },
+          ]}
+        >
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.stepTabsScroll}
+          >
+            {STEPS.map((step) => {
+              const isSelected = currentStep === step.id;
+              return (
+                <TouchableOpacity
+                  key={step.id}
+                  style={[
+                    styles.stepTabChip,
+                    {
+                      backgroundColor: isSelected
+                        ? theme.primary
+                        : isDark
+                          ? "#17221C"
+                          : "#FFFFFF",
+                      borderColor: isSelected
+                        ? theme.primary
+                        : isDark
+                          ? "#24372D"
+                          : "#E5E7EB",
+                    },
+                  ]}
+                  onPress={() => handleStepJump(step.id)}
+                  activeOpacity={0.8}
                 >
-                  Loading amenities...
-                </Text>
-              </View>
-            ) : Object.keys(amenitiesByCategory).length > 0 ? (
-              Object.entries(amenitiesByCategory).map(([category, items]) => (
-                <View key={category} style={styles.amenityGroup}>
-                  <Text style={[styles.amenityGroupTitle, dynamicStyles.text]}>
-                    {formatCategoryTitle(category)}
+                  <MaterialIcons
+                    name={step.icon as any}
+                    size={15}
+                    color={
+                      isSelected
+                        ? "#FFFFFF"
+                        : isDark
+                          ? "#9CA3AF"
+                          : "#6B7280"
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.stepTabChipText,
+                      {
+                        color: isSelected
+                          ? "#FFFFFF"
+                          : isDark
+                            ? "#F3F4F6"
+                            : "#374151",
+                        fontFamily: isSelected
+                          ? typography.fonts.bold
+                          : typography.fonts.medium,
+                      },
+                    ]}
+                  >
+                    {step.id}. {step.title}
                   </Text>
-                  <View style={styles.amenityGrid}>
-                    {(items as Amenity[]).map((amenity: Amenity) => {
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          {/* Micro Progress Bar */}
+          <View
+            style={[
+              styles.progressTrack,
+              { backgroundColor: isDark ? "#1F2F27" : "#E5E7EB" },
+            ]}
+          >
+            <View
+              style={[
+                styles.progressFill,
+                {
+                  backgroundColor: theme.primary,
+                  width: `${(currentStep / STEPS.length) * 100}%`,
+                },
+              ]}
+            />
+          </View>
+        </View>
+
+        {/* Form Content Area */}
+        <ScrollView
+          style={styles.scrollArea}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: insets.bottom + 100 },
+          ]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* STEP 1: OVERVIEW & CATEGORY */}
+          {currentStep === 1 && (
+            <View>
+              {/* Category Selector Card */}
+              <View
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: isDark ? "#17221C" : "#FFFFFF",
+                    borderColor: isDark ? "#24372D" : "#E5E7EB",
+                  },
+                  shadows.subtle,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.sectionHeaderLabel,
+                    { color: isDark ? "#F3F4F6" : "#111827" },
+                  ]}
+                >
+                  Property Category *
+                </Text>
+                <Text
+                  style={[
+                    styles.sectionSubLabel,
+                    { color: isDark ? "#9CA3AF" : "#6B7280" },
+                  ]}
+                >
+                  Choose the structural accommodation type
+                </Text>
+
+                <View style={styles.categoryGrid}>
+                  {CATEGORIES.map((cat) => {
+                    const isSelected = formData.category === cat.key;
+                    return (
+                      <TouchableOpacity
+                        key={cat.key}
+                        style={[
+                          styles.categoryCard,
+                          {
+                            backgroundColor: isSelected
+                              ? isDark
+                                ? "#1A3D2F"
+                                : "#E8F5EF"
+                              : isDark
+                                ? "#111814"
+                                : "#F9FAFB",
+                            borderColor: isSelected
+                              ? theme.primary
+                              : isDark
+                                ? "#24372D"
+                                : "#E5E7EB",
+                          },
+                        ]}
+                        onPress={() => {
+                          Haptics.selectionAsync().catch(() => {});
+                          handleChange("category", cat.key);
+                        }}
+                        activeOpacity={0.8}
+                      >
+                        <MaterialIcons
+                          name={cat.icon as any}
+                          size={24}
+                          color={
+                            isSelected
+                              ? theme.primary
+                              : isDark
+                                ? "#9CA3AF"
+                                : "#6B7280"
+                          }
+                        />
+                        <Text
+                          style={[
+                            styles.categoryLabel,
+                            {
+                              color: isSelected
+                                ? theme.primary
+                                : isDark
+                                  ? "#F3F4F6"
+                                  : "#374151",
+                              fontFamily: isSelected
+                                ? typography.fonts.bold
+                                : typography.fonts.medium,
+                            },
+                          ]}
+                        >
+                          {cat.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {/* Title & Description Card */}
+              <View
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: isDark ? "#17221C" : "#FFFFFF",
+                    borderColor: isDark ? "#24372D" : "#E5E7EB",
+                  },
+                  shadows.subtle,
+                ]}
+              >
+                {/* Title Input */}
+                <View style={styles.formGroup}>
+                  <View style={styles.labelCountRow}>
+                    <Text
+                      style={[
+                        styles.inputLabel,
+                        { color: isDark ? "#F3F4F6" : "#111827" },
+                      ]}
+                    >
+                      Property Title *
+                    </Text>
+                    <Text
+                      style={[
+                        styles.counterText,
+                        { color: isDark ? "#9CA3AF" : "#6B7280" },
+                      ]}
+                    >
+                      {formData.title.length}/80
+                    </Text>
+                  </View>
+                  <TextInput
+                    style={[
+                      styles.textInput,
+                      {
+                        backgroundColor: isDark ? "#111814" : "#F9FAFB",
+                        borderColor: isDark ? "#24372D" : "#E5E7EB",
+                        color: isDark ? "#F3F4F6" : "#111827",
+                      },
+                    ]}
+                    placeholder="e.g. Executive Self-contain near Gate"
+                    placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                    value={formData.title}
+                    onChangeText={(text) => handleChange("title", text)}
+                    maxLength={80}
+                  />
+
+                  {/* Quick Title Suggestions */}
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.suggestionRow}
+                  >
+                    {QUICK_TITLE_SUGGESTIONS.map((sug) => (
+                      <TouchableOpacity
+                        key={sug}
+                        style={[
+                          styles.suggestionChip,
+                          {
+                            backgroundColor: isDark ? "#1A2E24" : "#EBF5F0",
+                            borderColor: isDark ? "#2A4E3D" : "#D1E7DD",
+                          },
+                        ]}
+                        onPress={() => {
+                          Haptics.selectionAsync().catch(() => {});
+                          handleChange("title", sug);
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.suggestionChipText,
+                            { color: theme.primary },
+                          ]}
+                        >
+                          + {sug}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+
+                {/* Description Input */}
+                <View style={[styles.formGroup, { marginBottom: 0 }]}>
+                  <View style={styles.labelCountRow}>
+                    <Text
+                      style={[
+                        styles.inputLabel,
+                        { color: isDark ? "#F3F4F6" : "#111827" },
+                      ]}
+                    >
+                      Detailed Description *
+                    </Text>
+                    <Text
+                      style={[
+                        styles.counterText,
+                        { color: isDark ? "#9CA3AF" : "#6B7280" },
+                      ]}
+                    >
+                      {formData.description.length}/800
+                    </Text>
+                  </View>
+                  <TextInput
+                    style={[
+                      styles.textInput,
+                      styles.textArea,
+                      {
+                        backgroundColor: isDark ? "#111814" : "#F9FAFB",
+                        borderColor: isDark ? "#24372D" : "#E5E7EB",
+                        color: isDark ? "#F3F4F6" : "#111827",
+                      },
+                    ]}
+                    placeholder="Describe room layout, water/light reliability, security, and hostel environment..."
+                    placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                    value={formData.description}
+                    onChangeText={(text) => handleChange("description", text)}
+                    multiline
+                    numberOfLines={6}
+                    textAlignVertical="top"
+                    maxLength={800}
+                  />
+
+                  {/* Quick Feature Bullet Points */}
+                  <Text
+                    style={[
+                      styles.bulletHelperText,
+                      { color: isDark ? "#9CA3AF" : "#6B7280" },
+                    ]}
+                  >
+                    Tap to add standard student lodge highlights:
+                  </Text>
+                  <View style={styles.rulesChipsGrid}>
+                    {QUICK_RULE_SUGGESTIONS.map((rule) => (
+                      <TouchableOpacity
+                        key={rule}
+                        style={[
+                          styles.rulePill,
+                          {
+                            backgroundColor: isDark ? "#1A2E24" : "#EBF5F0",
+                            borderColor: isDark ? "#2A4E3D" : "#D1E7DD",
+                          },
+                        ]}
+                        onPress={() => appendSuggestion(rule)}
+                      >
+                        <MaterialIcons
+                          name="add"
+                          size={14}
+                          color={theme.primary}
+                        />
+                        <Text
+                          style={[
+                            styles.rulePillText,
+                            { color: theme.primary },
+                          ]}
+                        >
+                          {rule}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              </View>
+            </View>
+          )}
+
+          {/* STEP 2: LOCATION & CAMPUS */}
+          {currentStep === 2 && (
+            <View>
+              {/* Target Campus Card */}
+              <View
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: isDark ? "#17221C" : "#FFFFFF",
+                    borderColor: isDark ? "#24372D" : "#E5E7EB",
+                  },
+                  shadows.subtle,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.sectionHeaderLabel,
+                    { color: isDark ? "#F3F4F6" : "#111827" },
+                  ]}
+                >
+                  Nearby Campus *
+                </Text>
+                <Text
+                  style={[
+                    styles.sectionSubLabel,
+                    { color: isDark ? "#9CA3AF" : "#6B7280" },
+                  ]}
+                >
+                  Select the institution where students search for your lodge
+                </Text>
+
+                <View style={styles.campusChipsContainer}>
+                  {CAMPUSES.map((c) => {
+                    const isSelected = selectedCampus === c.name;
+                    return (
+                      <TouchableOpacity
+                        key={c.name}
+                        style={[
+                          styles.campusChip,
+                          {
+                            backgroundColor: isSelected
+                              ? theme.primary
+                              : isDark
+                                ? "#111814"
+                                : "#F3F4F6",
+                            borderColor: isSelected
+                              ? theme.primary
+                              : isDark
+                                ? "#24372D"
+                                : "#E5E7EB",
+                          },
+                        ]}
+                        onPress={() => handleCampusSelect(c)}
+                      >
+                        <Text
+                          style={[
+                            styles.campusChipText,
+                            {
+                              color: isSelected
+                                ? "#FFFFFF"
+                                : isDark
+                                  ? "#D1D5DB"
+                                  : "#374151",
+                              fontFamily: isSelected
+                                ? typography.fonts.bold
+                                : typography.fonts.medium,
+                            },
+                          ]}
+                        >
+                          {c.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {/* Physical Address Card */}
+              <View
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: isDark ? "#17221C" : "#FFFFFF",
+                    borderColor: isDark ? "#24372D" : "#E5E7EB",
+                  },
+                  shadows.subtle,
+                ]}
+              >
+                <View style={styles.formGroup}>
+                  <Text
+                    style={[
+                      styles.inputLabel,
+                      { color: isDark ? "#F3F4F6" : "#111827" },
+                    ]}
+                  >
+                    Street Address & Landmark *
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.textInput,
+                      {
+                        backgroundColor: isDark ? "#111814" : "#F9FAFB",
+                        borderColor: isDark ? "#24372D" : "#E5E7EB",
+                        color: isDark ? "#F3F4F6" : "#111827",
+                      },
+                    ]}
+                    placeholder="e.g. 14 Bosso Road, Behind School Gate"
+                    placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                    value={formData.address}
+                    onChangeText={(text) => handleChange("address", text)}
+                  />
+                </View>
+
+                {/* City & State Row */}
+                <View style={styles.twoColumnRow}>
+                  <View style={[styles.formGroup, { flex: 1 }]}>
+                    <Text
+                      style={[
+                        styles.inputLabel,
+                        { color: isDark ? "#F3F4F6" : "#111827" },
+                      ]}
+                    >
+                      City *
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.textInput,
+                        {
+                          backgroundColor: isDark ? "#111814" : "#F9FAFB",
+                          borderColor: isDark ? "#24372D" : "#E5E7EB",
+                          color: isDark ? "#F3F4F6" : "#111827",
+                        },
+                      ]}
+                      placeholder="e.g. Minna"
+                      placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                      value={formData.city}
+                      onChangeText={(text) => handleChange("city", text)}
+                    />
+                  </View>
+
+                  <View style={[styles.formGroup, { flex: 1 }]}>
+                    <Text
+                      style={[
+                        styles.inputLabel,
+                        { color: isDark ? "#F3F4F6" : "#111827" },
+                      ]}
+                    >
+                      State *
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.textInput,
+                        {
+                          backgroundColor: isDark ? "#111814" : "#F9FAFB",
+                          borderColor: isDark ? "#24372D" : "#E5E7EB",
+                          color: isDark ? "#F3F4F6" : "#111827",
+                        },
+                      ]}
+                      placeholder="e.g. Niger"
+                      placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                      value={formData.state}
+                      onChangeText={(text) => handleChange("state", text)}
+                    />
+                  </View>
+                </View>
+
+                {/* Distance Presets */}
+                <View style={[styles.formGroup, { marginBottom: 0 }]}>
+                  <Text
+                    style={[
+                      styles.inputLabel,
+                      { color: isDark ? "#F3F4F6" : "#111827" },
+                    ]}
+                  >
+                    Distance to Campus (km)
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.textInput,
+                      {
+                        backgroundColor: isDark ? "#111814" : "#F9FAFB",
+                        borderColor: isDark ? "#24372D" : "#E5E7EB",
+                        color: isDark ? "#F3F4F6" : "#111827",
+                      },
+                    ]}
+                    placeholder="1.5"
+                    placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                    value={formData.distanceToCampus}
+                    onChangeText={(text) => handleChange("distanceToCampus", text)}
+                    keyboardType="numeric"
+                  />
+
+                  <View style={styles.presetButtonsRow}>
+                    {DISTANCE_PRESETS.map((preset) => (
+                      <TouchableOpacity
+                        key={preset.value}
+                        style={[
+                          styles.presetChip,
+                          {
+                            backgroundColor:
+                              formData.distanceToCampus === preset.value
+                                ? theme.primary
+                                : isDark
+                                  ? "#1A2E24"
+                                  : "#EBF5F0",
+                            borderColor:
+                              formData.distanceToCampus === preset.value
+                                ? theme.primary
+                                : isDark
+                                  ? "#2A4E3D"
+                                  : "#D1E7DD",
+                          },
+                        ]}
+                        onPress={() => {
+                          Haptics.selectionAsync().catch(() => {});
+                          handleChange("distanceToCampus", preset.value);
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.presetChipText,
+                            {
+                              color:
+                                formData.distanceToCampus === preset.value
+                                  ? "#FFFFFF"
+                                  : theme.primary,
+                            },
+                          ]}
+                        >
+                          {preset.label}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              </View>
+            </View>
+          )}
+
+          {/* STEP 3: PRICING & CAPACITY */}
+          {currentStep === 3 && (
+            <View>
+              <View
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: isDark ? "#17221C" : "#FFFFFF",
+                    borderColor: isDark ? "#24372D" : "#E5E7EB",
+                  },
+                  shadows.subtle,
+                ]}
+              >
+                {/* Annual Rent Input */}
+                <View style={styles.formGroup}>
+                  <Text
+                    style={[
+                      styles.inputLabel,
+                      { color: isDark ? "#F3F4F6" : "#111827" },
+                    ]}
+                  >
+                    Annual Rent per Academic Session (₦) *
+                  </Text>
+                  <View
+                    style={[
+                      styles.currencyInputContainer,
+                      {
+                        backgroundColor: isDark ? "#111814" : "#F9FAFB",
+                        borderColor: isDark ? "#24372D" : "#E5E7EB",
+                      },
+                    ]}
+                  >
+                    <View style={styles.currencyPrefix}>
+                      <Text
+                        style={[
+                          styles.currencySymbol,
+                          { color: theme.primary },
+                        ]}
+                      >
+                        ₦
+                      </Text>
+                    </View>
+                    <TextInput
+                      style={[
+                        styles.currencyTextInput,
+                        { color: isDark ? "#F3F4F6" : "#111827" },
+                      ]}
+                      placeholder="e.g. 250,000"
+                      placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                      value={formatNumberInput(formData.rent)}
+                      onChangeText={(text) => handleNumberChange("rent", text)}
+                      keyboardType="numeric"
+                    />
+                  </View>
+                  <Text
+                    style={[
+                      styles.fieldExplainer,
+                      { color: isDark ? "#9CA3AF" : "#6B7280" },
+                    ]}
+                  >
+                    Protected in Kampus Escrow until student inspection check-in
+                  </Text>
+                </View>
+
+                {/* Service / Caution Fee */}
+                <View style={styles.formGroup}>
+                  <Text
+                    style={[
+                      styles.inputLabel,
+                      { color: isDark ? "#F3F4F6" : "#111827" },
+                    ]}
+                  >
+                    Service / Caution Fee (₦) (Optional)
+                  </Text>
+                  <View
+                    style={[
+                      styles.currencyInputContainer,
+                      {
+                        backgroundColor: isDark ? "#111814" : "#F9FAFB",
+                        borderColor: isDark ? "#24372D" : "#E5E7EB",
+                      },
+                    ]}
+                  >
+                    <View style={styles.currencyPrefix}>
+                      <Text
+                        style={[
+                          styles.currencySymbol,
+                          { color: isDark ? "#9CA3AF" : "#6B7280" },
+                        ]}
+                      >
+                        ₦
+                      </Text>
+                    </View>
+                    <TextInput
+                      style={[
+                        styles.currencyTextInput,
+                        { color: isDark ? "#F3F4F6" : "#111827" },
+                      ]}
+                      placeholder="e.g. 25,000"
+                      placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                      value={formatNumberInput(formData.serviceFee)}
+                      onChangeText={(text) =>
+                        handleNumberChange("serviceFee", text)
+                      }
+                      keyboardType="numeric"
+                    />
+                  </View>
+                </View>
+
+                {/* Steppers: Rooms & Capacity */}
+                <View style={styles.steppersRow}>
+                  {/* Number of Rooms */}
+                  <View style={styles.stepperBox}>
+                    <Text
+                      style={[
+                        styles.inputLabel,
+                        { color: isDark ? "#F3F4F6" : "#111827" },
+                      ]}
+                    >
+                      Number of Rooms *
+                    </Text>
+                    <View style={styles.stepperControl}>
+                      <TouchableOpacity
+                        style={[
+                          styles.stepperBtn,
+                          { backgroundColor: isDark ? "#1F2F27" : "#F3F4F6" },
+                        ]}
+                        onPress={() => handleDecrement("numberOfRooms")}
+                      >
+                        <MaterialIcons
+                          name="remove"
+                          size={18}
+                          color={isDark ? "#F3F4F6" : "#111827"}
+                        />
+                      </TouchableOpacity>
+                      <Text
+                        style={[
+                          styles.stepperValueText,
+                          { color: isDark ? "#F3F4F6" : "#111827" },
+                        ]}
+                      >
+                        {formData.numberOfRooms}
+                      </Text>
+                      <TouchableOpacity
+                        style={[
+                          styles.stepperBtn,
+                          { backgroundColor: isDark ? "#1F2F27" : "#F3F4F6" },
+                        ]}
+                        onPress={() => handleIncrement("numberOfRooms")}
+                      >
+                        <MaterialIcons
+                          name="add"
+                          size={18}
+                          color={isDark ? "#F3F4F6" : "#111827"}
+                        />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  {/* Student Capacity */}
+                  <View style={styles.stepperBox}>
+                    <Text
+                      style={[
+                        styles.inputLabel,
+                        { color: isDark ? "#F3F4F6" : "#111827" },
+                      ]}
+                    >
+                      Student Capacity *
+                    </Text>
+                    <View style={styles.stepperControl}>
+                      <TouchableOpacity
+                        style={[
+                          styles.stepperBtn,
+                          { backgroundColor: isDark ? "#1F2F27" : "#F3F4F6" },
+                        ]}
+                        onPress={() => handleDecrement("capacity")}
+                      >
+                        <MaterialIcons
+                          name="remove"
+                          size={18}
+                          color={isDark ? "#F3F4F6" : "#111827"}
+                        />
+                      </TouchableOpacity>
+                      <Text
+                        style={[
+                          styles.stepperValueText,
+                          { color: isDark ? "#F3F4F6" : "#111827" },
+                        ]}
+                      >
+                        {formData.capacity}
+                      </Text>
+                      <TouchableOpacity
+                        style={[
+                          styles.stepperBtn,
+                          { backgroundColor: isDark ? "#1F2F27" : "#F3F4F6" },
+                        ]}
+                        onPress={() => handleIncrement("capacity")}
+                      >
+                        <MaterialIcons
+                          name="add"
+                          size={18}
+                          color={isDark ? "#F3F4F6" : "#111827"}
+                        />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
+
+                {/* Calculation Summary Card */}
+                <View
+                  style={[
+                    styles.payoutSummaryBox,
+                    {
+                      backgroundColor: isDark ? "#102319" : "#F2F9F6",
+                      borderColor: isDark ? "#1C4331" : "#CFE8DC",
+                    },
+                  ]}
+                >
+                  <View style={styles.summaryItemRow}>
+                    <Text
+                      style={[
+                        styles.summaryItemLabel,
+                        { color: isDark ? "#9CA3AF" : "#6B7280" },
+                      ]}
+                    >
+                      Session Rent:
+                    </Text>
+                    <Text
+                      style={[
+                        styles.summaryItemValue,
+                        { color: isDark ? "#F3F4F6" : "#111827" },
+                      ]}
+                    >
+                      {formatCurrency(parsedRent)}
+                    </Text>
+                  </View>
+
+                  {parsedService > 0 && (
+                    <View style={styles.summaryItemRow}>
+                      <Text
+                        style={[
+                          styles.summaryItemLabel,
+                          { color: isDark ? "#9CA3AF" : "#6B7280" },
+                        ]}
+                      >
+                        Service & Caution Fee:
+                      </Text>
+                      <Text
+                        style={[
+                          styles.summaryItemValue,
+                          { color: isDark ? "#F3F4F6" : "#111827" },
+                        ]}
+                      >
+                        {formatCurrency(parsedService)}
+                      </Text>
+                    </View>
+                  )}
+
+                  <View
+                    style={[
+                      styles.summaryDivider,
+                      { backgroundColor: isDark ? "#1C4331" : "#CFE8DC" },
+                    ]}
+                  />
+
+                  <View style={styles.summaryItemRow}>
+                    <Text
+                      style={[
+                        styles.summaryTotalLabel,
+                        { color: isDark ? "#A7F3D0" : "#0E4D38" },
+                      ]}
+                    >
+                      Total Student Check-in Cost:
+                    </Text>
+                    <Text
+                      style={[
+                        styles.summaryTotalValue,
+                        { color: isDark ? "#A7F3D0" : "#0E4D38" },
+                      ]}
+                    >
+                      {formatCurrency(totalCost)}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </View>
+          )}
+
+          {/* STEP 4: AMENITIES */}
+          {currentStep === 4 && (
+            <View>
+              <View
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: isDark ? "#17221C" : "#FFFFFF",
+                    borderColor: isDark ? "#24372D" : "#E5E7EB",
+                  },
+                  shadows.subtle,
+                ]}
+              >
+                <View style={styles.amenityHeaderRow}>
+                  <View>
+                    <Text
+                      style={[
+                        styles.sectionHeaderLabel,
+                        { color: isDark ? "#F3F4F6" : "#111827" },
+                      ]}
+                    >
+                      Lodge Amenities
+                    </Text>
+                    <Text
+                      style={[
+                        styles.sectionSubLabel,
+                        { color: isDark ? "#9CA3AF" : "#6B7280" },
+                      ]}
+                    >
+                      Highlight verified features student tenants enjoy
+                    </Text>
+                  </View>
+
+                  <View style={styles.countBadgePill}>
+                    <Text style={styles.countBadgePillText}>
+                      {selectedAmenities.length} Selected
+                    </Text>
+                  </View>
+                </View>
+
+                {isAmenitiesLoading ? (
+                  <View style={styles.amenitiesLoader}>
+                    <ActivityIndicator size="small" color={theme.primary} />
+                    <Text
+                      style={{
+                        color: isDark ? "#9CA3AF" : "#6B7280",
+                        marginLeft: 8,
+                      }}
+                    >
+                      Loading available amenities...
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.amenityPillsGrid}>
+                    {amenities.map((amenity) => {
                       const amenityIdStr = String(amenity.id);
-                      const preselected = getPreselectedAmenities();
-                      const isSelected = preselected.includes(amenityIdStr);
+                      const isSelected = selectedAmenities.includes(amenityIdStr);
                       return (
                         <TouchableOpacity
                           key={amenityIdStr}
                           style={[
-                            styles.amenityChip,
+                            styles.amenityTile,
                             {
+                              backgroundColor: isSelected
+                                ? isDark
+                                  ? "#1A3D2F"
+                                  : "#E8F5EF"
+                              : isDark
+                                ? "#111814"
+                                : "#F9FAFB",
                               borderColor: isSelected
                                 ? theme.primary
-                                : theme.border,
-                              backgroundColor: isSelected
-                                ? `${theme.primary}14`
-                                : theme.surface,
+                                : isDark
+                                  ? "#24372D"
+                                  : "#E5E7EB",
                             },
                           ]}
                           onPress={() => toggleAmenity(amenityIdStr)}
@@ -786,20 +1524,25 @@ export default function EditPropertyScreen() {
                         >
                           <MaterialIcons
                             name={
-                              isSelected
-                                ? "check-box"
-                                : "check-box-outline-blank"
+                              isSelected ? "check-circle" : "radio-button-unchecked"
                             }
                             size={18}
                             color={
-                              isSelected ? theme.primary : theme.textSecondary
+                              isSelected ? theme.primary : isDark ? "#6B7280" : "#9CA3AF"
                             }
                           />
                           <Text
                             style={[
-                              styles.amenityChipText,
+                              styles.amenityTileText,
                               {
-                                color: isSelected ? theme.primary : theme.text,
+                                color: isSelected
+                                  ? theme.primary
+                                  : isDark
+                                    ? "#F3F4F6"
+                                    : "#374151",
+                                fontFamily: isSelected
+                                  ? typography.fonts.bold
+                                  : typography.fonts.regular,
                               },
                             ]}
                           >
@@ -809,385 +1552,269 @@ export default function EditPropertyScreen() {
                       );
                     })}
                   </View>
-                </View>
-              ))
-            ) : (
+                )}
+              </View>
+            </View>
+          )}
+
+          {/* STEP 5: PHOTOS */}
+          {currentStep === 5 && (
+            <View>
               <View
                 style={[
-                  styles.emptyAmenitiesState,
-                  { borderColor: theme.border },
+                  styles.card,
+                  {
+                    backgroundColor: isDark ? "#17221C" : "#FFFFFF",
+                    borderColor: isDark ? "#24372D" : "#E5E7EB",
+                  },
+                  shadows.subtle,
                 ]}
               >
-                <MaterialIcons
-                  name="info-outline"
-                  size={20}
-                  color={theme.textSecondary}
-                />
-                <Text style={[styles.emptyAmenitiesText, dynamicStyles.label]}>
-                  No amenities available.
-                </Text>
-              </View>
-            )}
-
-            <View style={styles.selectedCountRow}>
-              <Text style={[styles.selectedCountText, dynamicStyles.label]}>
-                Selected amenities: {getPreselectedAmenities().length}
-              </Text>
-            </View>
-          </View>
-        );
-
-      case 5:
-        return (
-          <>
-            <View style={[styles.card, dynamicStyles.card]}>
-              <Text style={[styles.helperText, dynamicStyles.label]}>
-                Add one or more images. The first image is marked as primary by
-                default. Long press to drag and reorder.
-              </Text>
-
-              <TouchableOpacity
-                style={[
-                  styles.imagePickerButton,
-                  dynamicStyles.secondaryButton,
-                ]}
-                onPress={addImages}
-                activeOpacity={0.8}
-                disabled={isPreparingImages}
-              >
-                <MaterialIcons
-                  name="photo-library"
-                  size={20}
-                  color={theme.primary}
-                />
-                <Text
-                  style={[styles.imagePickerText, { color: theme.primary }]}
-                >
-                  Add Images
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {isPreparingImages && selectedImages.length === 0 && (
-              <View
-                style={[
-                  styles.preparingImagesContainer,
-                  { backgroundColor: theme.surfaceVariant },
-                ]}
-              >
-                <ActivityIndicator size="large" color={theme.primary} />
-                <Text style={[styles.preparingImagesText, dynamicStyles.label]}>
-                  Preparing images for preview...
-                </Text>
-              </View>
-            )}
-
-            {selectedImages.length > 0 && (
-              <View style={styles.imagesGridContainer}>
-                {isUploadingAnyImage && (
-                  <View
-                    style={[
-                      styles.uploadingOverlay,
-                      { backgroundColor: theme.surfaceVariant },
-                    ]}
-                  >
-                    <ActivityIndicator size="large" color={theme.primary} />
+                <View style={styles.photoHeaderRow}>
+                  <View>
                     <Text
-                      style={[styles.uploadingOverlayText, dynamicStyles.label]}
+                      style={[
+                        styles.sectionHeaderLabel,
+                        { color: isDark ? "#F3F4F6" : "#111827" },
+                      ]}
                     >
-                      Uploading images...
+                      Property Photos ({selectedImages.length})
+                    </Text>
+                    <Text
+                      style={[
+                        styles.sectionSubLabel,
+                        { color: isDark ? "#9CA3AF" : "#6B7280" },
+                      ]}
+                    >
+                      The primary photo is showcased on student search results
+                    </Text>
+                  </View>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.addPhotosBtn,
+                      { backgroundColor: theme.primary },
+                    ]}
+                    onPress={addImages}
+                    disabled={isPreparingImages}
+                  >
+                    <MaterialIcons
+                      name="add-photo-alternate"
+                      size={18}
+                      color="#FFFFFF"
+                    />
+                    <Text style={styles.addPhotosBtnText}>Add More</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {isPreparingImages && (
+                  <View style={styles.photoPreparingBox}>
+                    <ActivityIndicator size="small" color={theme.primary} />
+                    <Text
+                      style={{
+                        color: isDark ? "#9CA3AF" : "#6B7280",
+                        marginLeft: 8,
+                      }}
+                    >
+                      Optimizing selected photos...
                     </Text>
                   </View>
                 )}
-                <View style={styles.imagesGrid}>
-                  {selectedImages.map((img) => (
-                    <View
-                      key={img.id}
-                      style={[styles.previewCard, { width: "48%" }]}
+
+                {/* Photo Grid */}
+                {selectedImages.length === 0 ? (
+                  <TouchableOpacity
+                    style={[
+                      styles.emptyPhotosDashed,
+                      { borderColor: isDark ? "#24372D" : "#D1D5DB" },
+                    ]}
+                    onPress={addImages}
+                  >
+                    <MaterialIcons
+                      name="cloud-upload"
+                      size={36}
+                      color={theme.primary}
+                    />
+                    <Text
+                      style={[
+                        styles.emptyPhotosTitle,
+                        { color: isDark ? "#F3F4F6" : "#111827" },
+                      ]}
                     >
-                      <TouchableOpacity
-                        activeOpacity={0.9}
-                        onPress={() => {
-                          setGalleryIndex(
-                            selectedImages.findIndex((s) => s.id === img.id),
-                          );
-                          setGalleryVisible(true);
-                        }}
-                        style={{ flex: 1 }}
+                      Upload Property Images
+                    </Text>
+                    <Text
+                      style={[
+                        styles.emptyPhotosSubtitle,
+                        { color: isDark ? "#9CA3AF" : "#6B7280" },
+                      ]}
+                    >
+                      Tap here to choose exterior, interior & room photos
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View style={styles.photoGrid}>
+                    {selectedImages.map((img, idx) => (
+                      <View
+                        key={img.id}
+                        style={[
+                          styles.photoCard,
+                          {
+                            borderColor: img.isPrimary
+                              ? "#D49E35"
+                              : isDark
+                                ? "#24372D"
+                                : "#E5E7EB",
+                          },
+                        ]}
                       >
-                        {img.uri ? (
-                          <Image
-                            source={{ uri: img.uri }}
-                            style={{ flex: 1 }}
-                            contentFit="cover"
-                          />
-                        ) : null}
-                        {img.isUploading && (
-                          <View
-                            style={[
-                              styles.imageUploadingOverlay,
-                              { backgroundColor: "rgba(0,0,0,0.5)" },
-                            ]}
-                          >
-                            <ActivityIndicator size="small" color="#fff" />
-                            <Text
-                              style={{
-                                color: "#fff",
-                                fontSize: 10,
-                                marginTop: 4,
-                                fontFamily: "Atkinson-Regular",
-                              }}
+                        <Image
+                          source={{ uri: img.uri }}
+                          style={styles.photoImage}
+                          contentFit="cover"
+                        />
+
+                        {/* Top Action Pills */}
+                        <View style={styles.photoTopRow}>
+                          {img.isPrimary ? (
+                            <View style={styles.primaryCoverBadge}>
+                              <MaterialIcons
+                                name="star"
+                                size={12}
+                                color="#FFFFFF"
+                              />
+                              <Text style={styles.primaryCoverText}>
+                                Cover Photo
+                              </Text>
+                            </View>
+                          ) : (
+                            <TouchableOpacity
+                              style={styles.setCoverBtn}
+                              onPress={() => setPrimaryImage(img.id)}
                             >
-                              {Math.min(
-                                100,
-                                Math.max(
-                                  0,
-                                  Math.round((img.progress || 0) * 100),
-                                ),
-                              )}
-                              %
+                              <Text style={styles.setCoverText}>Make Cover</Text>
+                            </TouchableOpacity>
+                          )}
+
+                          <TouchableOpacity
+                            style={styles.deletePhotoBtn}
+                            onPress={() => removeImage(img.id)}
+                          >
+                            <MaterialIcons
+                              name="delete-outline"
+                              size={16}
+                              color="#FFFFFF"
+                            />
+                          </TouchableOpacity>
+                        </View>
+
+                        {/* Upload Progress Overlay */}
+                        {img.isUploading && (
+                          <View style={styles.photoUploadOverlay}>
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                            <Text style={styles.photoUploadProgressText}>
+                              {Math.round((img.progress || 0) * 100)}%
                             </Text>
                           </View>
                         )}
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        style={[
-                          styles.primaryImageButton,
-                          {
-                            backgroundColor: img.isPrimary
-                              ? theme.primary
-                              : "rgba(0,0,0,0.3)",
-                          },
-                        ]}
-                        onPress={() => setPrimaryImage(img.id)}
-                        activeOpacity={0.7}
-                      >
-                        <MaterialIcons
-                          name={img.isPrimary ? "star" : "star-outline"}
-                          size={18}
-                          color="#fff"
-                        />
-                      </TouchableOpacity>
-
-                      <View style={styles.imageSmallPreviewBadge}>
-                        <Text
-                          style={[
-                            styles.imageCounterText,
-                            { color: theme.primary },
-                          ]}
-                        >
-                          {selectedImages.indexOf(img) + 1}
-                        </Text>
                       </View>
-                    </View>
-                  ))}
-                </View>
+                    ))}
+                  </View>
+                )}
               </View>
-            )}
-          </>
-        );
-
-      default:
-        return null;
-    }
-  };
-
-  return (
-    <SafeAreaView style={[styles.container, dynamicStyles.container]}>
-      <KeyboardAvoidingView
-        style={styles.keyboardAvoiding}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 80 : 0}
-      >
-        <View style={styles.header}>
-          <Text style={[styles.headerTitle, dynamicStyles.text]}>
-            Edit Property
-          </Text>
-          <Text style={[styles.stepCounter, dynamicStyles.label]}>
-            {stepTitles[currentStep]}
-          </Text>
-        </View>
-
-        <StepperIndicator
-          currentStep={currentStep}
-          totalSteps={TOTAL_STEPS}
-          theme={theme}
-        />
-
-        <ScrollView
-          style={styles.scrollViewContainer}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          {renderStepContent()}
+            </View>
+          )}
         </ScrollView>
 
-        <View style={[styles.bottomNavigation, dynamicStyles.card]}>
+        {/* Sticky Conversion Bottom Bar */}
+        <View
+          style={[
+            styles.stickyBottomBar,
+            {
+              backgroundColor: isDark ? "#121A15" : "#FFFFFF",
+              borderTopColor: isDark ? "#1F2F27" : "#E5E7EB",
+              paddingBottom: Math.max(insets.bottom, 14),
+            },
+            shadows.card,
+          ]}
+        >
+          {/* Back/Discard */}
           <TouchableOpacity
             style={[
-              styles.navButton,
-              styles.cancelButton,
-              { borderColor: theme.primary },
+              styles.navSecondaryBtn,
+              {
+                backgroundColor: isDark ? "#1B2820" : "#F3F4F6",
+                borderColor: isDark ? "#24372D" : "#E5E7EB",
+              },
             ]}
-            onPress={() =>
-              currentStep === 1 ? router.back() : handlePrevious()
-            }
-            disabled={isSaving || isUploadingAnyImage}
+            onPress={() => {
+              if (currentStep > 1) {
+                handleStepJump(currentStep - 1);
+              } else {
+                router.back();
+              }
+            }}
           >
-            <Text style={[styles.navButtonText, { color: theme.primary }]}>
-              {currentStep === 1 ? "Cancel" : "Back"}
+            <Text
+              style={[
+                styles.navSecondaryText,
+                { color: isDark ? "#F3F4F6" : "#374151" },
+              ]}
+            >
+              {currentStep > 1 ? "Previous" : "Discard"}
             </Text>
           </TouchableOpacity>
 
-          {currentStep === TOTAL_STEPS ? (
+          {/* Primary Save Action */}
+          <TouchableOpacity
+            style={[
+              styles.navPrimaryBtn,
+              { backgroundColor: theme.primary },
+            ]}
+            onPress={handleSubmit}
+            disabled={isSaving || isUploadingAnyImage}
+            activeOpacity={0.85}
+          >
+            {isSaving || isUploadingAnyImage ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <View style={styles.btnRow}>
+                <MaterialIcons name="check-circle" size={18} color="#FFFFFF" />
+                <Text style={styles.navPrimaryText}>Save Changes</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+
+          {/* Next Button (if not on last step) */}
+          {currentStep < STEPS.length && (
             <TouchableOpacity
               style={[
-                styles.navButton,
-                styles.submitButton,
-                dynamicStyles.button,
+                styles.navNextBtn,
+                {
+                  backgroundColor: isDark ? "#1B2820" : "#F3F4F6",
+                  borderColor: isDark ? "#24372D" : "#E5E7EB",
+                },
               ]}
-              onPress={handleSubmit}
-              disabled={isSaving || isUploadingAnyImage}
+              onPress={() => handleStepJump(currentStep + 1)}
             >
-              {isSaving || isUploadingAnyImage ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <>
-                  <MaterialIcons name="check" size={20} color="#fff" />
-                  <Text style={styles.submitButtonText}>Update Property</Text>
-                </>
-              )}
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity
-              style={[
-                styles.navButton,
-                styles.nextButton,
-                dynamicStyles.button,
-              ]}
-              onPress={handleNext}
-              disabled={isSaving || isUploadingAnyImage}
-            >
-              <Text style={styles.nextButtonText}>Next</Text>
-              <MaterialIcons name="arrow-forward" size={20} color="#fff" />
+              <Text
+                style={[
+                  styles.navNextText,
+                  { color: isDark ? "#F3F4F6" : "#374151" },
+                ]}
+              >
+                Next
+              </Text>
+              <MaterialIcons
+                name="chevron-right"
+                size={18}
+                color={isDark ? "#F3F4F6" : "#374151"}
+              />
             </TouchableOpacity>
           )}
         </View>
       </KeyboardAvoidingView>
-
-      <Modal
-        visible={galleryVisible}
-        transparent={false}
-        onRequestClose={() => setGalleryVisible(false)}
-      >
-        <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
-          <View style={{ flex: 1, backgroundColor: "#000" }}>
-            {selectedImages[galleryIndex] ? (
-              <Image
-                source={{ uri: selectedImages[galleryIndex].uri }}
-                style={{ width: "100%", height: "100%" }}
-                contentFit="contain"
-              />
-            ) : null}
-            <View style={{ position: "absolute", top: 12, right: 12 }}>
-              <TouchableOpacity onPress={() => setGalleryVisible(false)}>
-                <MaterialIcons name="close" size={28} color="#fff" />
-              </TouchableOpacity>
-            </View>
-            <View style={{ position: "absolute", left: 12, top: "45%" }}>
-              <TouchableOpacity
-                onPress={() => setGalleryIndex((i) => Math.max(0, i - 1))}
-              >
-                <MaterialIcons name="chevron-left" size={48} color="#fff" />
-              </TouchableOpacity>
-            </View>
-            <View style={{ position: "absolute", right: 12, top: "45%" }}>
-              <TouchableOpacity
-                onPress={() =>
-                  setGalleryIndex((i) =>
-                    Math.min(selectedImages.length - 1, i + 1),
-                  )
-                }
-              >
-                <MaterialIcons name="chevron-right" size={48} color="#fff" />
-              </TouchableOpacity>
-            </View>
-          </View>
-        </SafeAreaView>
-      </Modal>
     </SafeAreaView>
-  );
-}
-
-// StepperIndicator Component
-function StepperIndicator({
-  currentStep,
-  totalSteps,
-  theme,
-}: {
-  currentStep: number;
-  totalSteps: number;
-  theme: any;
-}) {
-  const steps = Array.from({ length: totalSteps }, (_, i) => i + 1);
-
-  return (
-    <View style={styles.stepperContainer}>
-      <View style={styles.stepsRow}>
-        {steps.map((step, index) => {
-          const isCompleted = step < currentStep;
-          const isCurrent = step === currentStep;
-
-          return (
-            <View key={step} style={styles.stepItemContainer}>
-              <View
-                style={[
-                  styles.stepCircle,
-                  {
-                    backgroundColor: isCompleted
-                      ? theme.primary
-                      : isCurrent
-                        ? theme.primary
-                        : theme.surfaceVariant,
-                    borderColor: theme.border,
-                  },
-                ]}
-              >
-                {isCompleted ? (
-                  <MaterialIcons name="check" size={20} color="#fff" />
-                ) : (
-                  <Text
-                    style={[
-                      styles.stepNumber,
-                      {
-                        color: isCurrent ? "#fff" : theme.textSecondary,
-                      },
-                    ]}
-                  >
-                    {step}
-                  </Text>
-                )}
-              </View>
-
-              {index < totalSteps - 1 && (
-                <View
-                  style={[
-                    styles.stepLine,
-                    {
-                      backgroundColor: isCompleted
-                        ? theme.primary
-                        : theme.border,
-                    },
-                  ]}
-                />
-              )}
-            </View>
-          );
-        })}
-      </View>
-    </View>
   );
 }
 
@@ -1198,545 +1825,544 @@ const styles = StyleSheet.create({
   keyboardAvoiding: {
     flex: 1,
   },
-  header: {
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(0,0,0,0.08)",
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontFamily: "Atkinson-Bold",
-    marginBottom: 6,
-  },
-  stepCounter: {
-    fontSize: 13,
-    fontFamily: "Atkinson-Regular",
-  },
-  stepperContainer: {
-    paddingHorizontal: 16,
-    paddingVertical: 20,
-    backgroundColor: "rgba(0,0,0,0.01)",
-  },
-  stepsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  stepItemContainer: {
-    flex: 1,
-    alignItems: "center",
-    flexDirection: "row",
-  },
-  stepCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    shadowColor: "#000",
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 1,
-  },
-  stepNumber: {
-    fontSize: 16,
-    fontFamily: "Atkinson-Bold",
-  },
-  stepLine: {
-    flex: 1,
-    height: 2,
-    marginHorizontal: 8,
-  },
   centerContainer: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
   },
-  scrollViewContainer: {
+  loadingText: {
+    marginTop: 12,
+    fontSize: 14,
+    fontFamily: typography.fonts.regular,
+  },
+
+  // Top Header Bar
+  headerBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+  },
+  headerLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 1,
+    paddingRight: 10,
+  },
+  backCircleBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontFamily: typography.fonts.bold,
+  },
+  headerSubtitle: {
+    fontSize: 11,
+    fontFamily: typography.fonts.regular,
+    marginTop: 1,
+  },
+  headerSavePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+  },
+  headerSavePillText: {
+    color: "#FFFFFF",
+    fontSize: 12,
+    fontFamily: typography.fonts.bold,
+  },
+
+  // Section Navigation Tabs
+  stepTabsWrapper: {
+    borderBottomWidth: 1,
+  },
+  stepTabsScroll: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  stepTabChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  stepTabChipText: {
+    fontSize: 12,
+  },
+  progressTrack: {
+    height: 2,
+    width: "100%",
+  },
+  progressFill: {
+    height: "100%",
+  },
+
+  // Scroll Content Area
+  scrollArea: {
     flex: 1,
   },
   scrollContent: {
     padding: 16,
-    paddingBottom: 24,
   },
-  imageGalleryContent: {
-    paddingBottom: 8,
-  },
-  bottomNavigation: {
-    flexDirection: "row",
-    gap: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderTopWidth: 1,
-    backgroundColor: "rgba(0,0,0,0.01)",
-  },
-  navButton: {
-    flex: 1,
-    paddingVertical: 13,
-    borderRadius: 10,
-    justifyContent: "center",
-    alignItems: "center",
-    minHeight: 48,
-  },
+
+  // Shared Card Styles
   card: {
-    borderRadius: 16,
-    padding: 20,
+    borderRadius: radius.xl,
     borderWidth: 1,
-    marginBottom: 24,
-    shadowColor: "#000",
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    padding: 18,
+    marginBottom: 16,
   },
-  sectionTitle: {
-    fontSize: 18,
-    fontFamily: "Atkinson-Bold",
-    marginBottom: 12,
-    letterSpacing: 0.2,
+  sectionHeaderLabel: {
+    fontSize: 16,
+    fontFamily: typography.fonts.bold,
   },
-  helperText: {
-    fontSize: 13,
-    fontFamily: "Atkinson-Regular",
-    marginBottom: 20,
-    lineHeight: 20,
-  },
-  formGroup: {
-    marginBottom: 20,
-  },
-  label: {
-    fontSize: 13,
-    fontFamily: "Atkinson-Bold",
-    marginBottom: 10,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
-  coordinatesHint: {
+  sectionSubLabel: {
     fontSize: 12,
-    fontFamily: "Atkinson-Regular",
+    fontFamily: typography.fonts.regular,
     marginTop: 2,
-    fontStyle: "italic",
+    marginBottom: 14,
   },
-  input: {
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    fontSize: 14,
-    fontFamily: "Atkinson-Regular",
-    minHeight: 48,
-  },
-  textArea: {
-    minHeight: 120,
-    paddingVertical: 14,
-  },
-  row: {
-    flexDirection: "row",
-    gap: 14,
-  },
-  flex1: {
-    flex: 1,
-  },
-  loadingAmenities: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 12,
-  },
-  loadingAmenitiesText: {
-    fontSize: 13,
-    fontFamily: "Atkinson-Regular",
-  },
-  amenityGroup: {
-    marginBottom: 20,
-  },
-  amenityGroupTitle: {
-    fontSize: 13,
-    fontFamily: "Atkinson-Bold",
-    marginBottom: 12,
-    textTransform: "capitalize",
-    letterSpacing: 0.3,
-  },
-  amenityGrid: {
+
+  // Category Grid
+  categoryGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 10,
   },
-  amenityChip: {
-    flexDirection: "row",
+  categoryCard: {
+    width: "48%",
+    borderRadius: radius.lg,
+    borderWidth: 1.5,
+    paddingVertical: 16,
+    paddingHorizontal: 12,
     alignItems: "center",
-    gap: 10,
-    borderWidth: 1.2,
-    borderRadius: 999,
+    justifyContent: "center",
+    gap: 8,
+  },
+  categoryLabel: {
+    fontSize: 12,
+    textAlign: "center",
+  },
+
+  // Form Groups & Inputs
+  formGroup: {
+    marginBottom: 16,
+  },
+  labelCountRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 6,
+  },
+  inputLabel: {
+    fontSize: 13,
+    fontFamily: typography.fonts.semiBold,
+    marginBottom: 6,
+  },
+  counterText: {
+    fontSize: 11,
+    fontFamily: typography.fonts.regular,
+  },
+  textInput: {
+    borderRadius: radius.md,
+    borderWidth: 1,
     paddingHorizontal: 14,
     paddingVertical: 11,
-    marginBottom: 4,
-    minHeight: 44,
-  },
-  amenityChipText: {
-    fontSize: 13,
-    fontFamily: "Atkinson-Regular",
-  },
-  selectedCountRow: {
-    marginTop: 20,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(0,0,0,0.08)",
-  },
-  selectedCountText: {
-    fontSize: 12,
-    fontFamily: "Atkinson-Bold",
-  },
-  emptyAmenitiesState: {
-    borderWidth: 1.5,
-    borderStyle: "dashed",
-    borderRadius: 12,
-    padding: 20,
-    alignItems: "center",
-    gap: 10,
-  },
-  emptyAmenitiesText: {
-    fontSize: 13,
-    fontFamily: "Atkinson-Regular",
-    textAlign: "center",
-  },
-  imagePickerButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12,
-    borderWidth: 1.5,
-    borderRadius: 12,
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-    marginBottom: 20,
-    borderStyle: "dashed",
-    minHeight: 48,
-  },
-  imagePickerText: {
     fontSize: 14,
-    fontFamily: "Atkinson-Bold",
+    fontFamily: typography.fonts.regular,
   },
-  previewRow: {
-    gap: 4,
-    marginBottom: 4,
+  textArea: {
+    minHeight: 110,
+    lineHeight: 20,
   },
-  previewGrid: {
+
+  // Suggestions
+  suggestionRow: {
+    gap: 6,
+    marginTop: 8,
+  },
+  suggestionChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  suggestionChipText: {
+    fontSize: 11,
+    fontFamily: typography.fonts.medium,
+  },
+  bulletHelperText: {
+    fontSize: 11,
+    fontFamily: typography.fonts.regular,
+    marginTop: 8,
+    marginBottom: 6,
+  },
+  rulesChipsGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
+    gap: 6,
+  },
+  rulePill: {
+    flexDirection: "row",
+    alignItems: "center",
     gap: 4,
-  },
-  previewCard: {
-    width: "48%",
-    aspectRatio: 1,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "transparent",
-    backgroundColor: "rgba(0,0,0,0.04)",
-    overflow: "hidden",
-    position: "relative",
-    shadowColor: "#000",
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
-    paddingHorizontal: 0,
-  },
-  previewCardActive: {
-    transform: [{ scale: 1.04 }],
-    borderColor: "rgba(0,0,0,0.08)",
-    shadowOpacity: 0.18,
-    shadowRadius: 16,
-    elevation: 9,
-  },
-  previewImage: {
-    width: "100%",
-    height: "100%",
-  },
-  previewOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    justifyContent: "space-between",
-    padding: 10,
-    backgroundColor: "rgba(0,0,0,0.18)",
-  },
-  previewTopRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  dragHandle: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    alignSelf: "flex-start",
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.86)",
+    borderRadius: radius.pill,
+    borderWidth: 1,
   },
-  dragHandleActive: {
-    backgroundColor: "rgba(255,255,255,0.97)",
+  rulePillText: {
+    fontSize: 11,
+    fontFamily: typography.fonts.medium,
   },
-  dragHandleText: {
-    fontSize: 10,
-    fontFamily: "Atkinson-Bold",
-    letterSpacing: 0.4,
-  },
-  primaryBadge: {
-    alignSelf: "flex-start",
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  primaryBadgeText: {
-    color: "#fff",
-    fontSize: 10,
-    fontFamily: "Atkinson-Bold",
-  },
-  previewActions: {
+
+  // Campus Selector
+  campusChipsContainer: {
     flexDirection: "row",
-    justifyContent: "flex-end",
+    flexWrap: "wrap",
     gap: 6,
   },
-  previewActionButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(0,0,0,0.6)",
+  campusChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  campusChipText: {
+    fontSize: 11,
+  },
+  twoColumnRow: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  presetButtonsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    marginTop: 8,
+  },
+  presetChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  presetChipText: {
+    fontSize: 11,
+    fontFamily: typography.fonts.medium,
+  },
+
+  // Pricing & Steppers
+  currencyInputContainer: {
+    flexDirection: "row",
     alignItems: "center",
+    borderRadius: radius.md,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  currencyPrefix: {
+    paddingHorizontal: 14,
     justifyContent: "center",
-  },
-  uploadingBadge: {
-    flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    alignSelf: "flex-start",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.94)",
-    borderWidth: 1,
   },
-  uploadProgressRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+  currencySymbol: {
+    fontSize: 18,
+    fontFamily: typography.fonts.bold,
   },
-  uploadingBadgeText: {
+  currencyTextInput: {
+    flex: 1,
+    paddingVertical: 11,
+    paddingRight: 14,
+    fontSize: 16,
+    fontFamily: typography.fonts.bold,
+  },
+  fieldExplainer: {
     fontSize: 10,
-    fontFamily: "Atkinson-Bold",
-    letterSpacing: 0.3,
-  },
-  uploadProgressContainer: {
-    backgroundColor: "rgba(0,0,0,0.58)",
-    borderRadius: 12,
-    padding: 10,
-    gap: 8,
-  },
-  uploadProgressText: {
-    color: "#fff",
-    fontSize: 11,
-    fontFamily: "Atkinson-Bold",
-  },
-  uploadProgressLabel: {
-    color: "#fff",
-    fontSize: 11,
-    fontFamily: "Atkinson-Bold",
-    opacity: 0.9,
-  },
-  uploadProgressTrack: {
-    height: 6,
-    borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.18)",
-    overflow: "hidden",
-  },
-  uploadProgressFill: {
-    height: "100%",
-    borderRadius: 999,
-  },
-  emptyPreviewContainer: {
+    fontFamily: typography.fonts.regular,
     marginTop: 4,
   },
-  imagePreviewContainer: {
-    position: "relative",
-    borderRadius: 12,
-    overflow: "hidden",
-  },
-  imagePreview: {
-    width: "100%",
-    height: 220,
-    borderRadius: 12,
-  },
-  removeImageButton: {
-    position: "absolute",
-    top: 12,
-    right: 12,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: "rgba(0,0,0,0.6)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  imagePlaceholder: {
-    height: 200,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderStyle: "dashed",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-  },
-  imagePlaceholderText: {
-    fontSize: 13,
-    fontFamily: "Atkinson-Regular",
-  },
-  buttonContainer: {
+  steppersRow: {
     flexDirection: "row",
     gap: 12,
+    marginBottom: 16,
   },
-  cancelButton: {
-    paddingVertical: 13,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    justifyContent: "center",
-    alignItems: "center",
+  stepperBox: {
+    flex: 1,
   },
-  cancelButtonText: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Bold",
-  },
-  navButtonText: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Bold",
-    color: "white",
-  },
-  nextButton: {
-    backgroundColor: undefined,
+  stepperControl: {
     flexDirection: "row",
-    justifyContent: "center",
     alignItems: "center",
-    gap: 8,
-  },
-  nextButtonText: {
-    color: "white",
-    fontSize: 14,
-    fontFamily: "Atkinson-Bold",
-  },
-  submitButton: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 8,
-    shadowColor: "#000",
-    shadowOpacity: 0.12,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 3,
-  },
-  submitButtonText: {
-    color: "white",
-    fontSize: 14,
-    fontFamily: "Atkinson-Bold",
-  },
-  preparingImagesContainer: {
-    height: 220,
-    borderRadius: 14,
+    justifyContent: "space-between",
     borderWidth: 1,
-    borderColor: "transparent",
-    alignItems: "center",
+    borderColor: "rgba(150, 150, 150, 0.2)",
+    borderRadius: radius.md,
+    padding: 4,
+  },
+  stepperBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.sm,
     justifyContent: "center",
-    marginTop: 20,
-    gap: 14,
-  },
-  preparingImagesText: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Regular",
-    textAlign: "center",
-  },
-  uploadingOverlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
     alignItems: "center",
-    justifyContent: "center",
-    gap: 14,
-    zIndex: 10,
-    borderRadius: 12,
   },
-  uploadingOverlayText: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Regular",
-    textAlign: "center",
+  stepperValueText: {
+    fontSize: 16,
+    fontFamily: typography.fonts.bold,
   },
-  imageUploadingOverlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
+  payoutSummaryBox: {
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    padding: 14,
+    marginTop: 8,
+  },
+  summaryItemRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 12,
-    zIndex: 5,
+    marginBottom: 4,
   },
-  imagesGridContainer: {
-    marginTop: 20,
+  summaryItemLabel: {
+    fontSize: 12,
+    fontFamily: typography.fonts.regular,
   },
-  imagesGrid: {
+  summaryItemValue: {
+    fontSize: 12,
+    fontFamily: typography.fonts.semiBold,
+  },
+  summaryDivider: {
+    height: 1,
+    marginVertical: 8,
+  },
+  summaryTotalLabel: {
+    fontSize: 13,
+    fontFamily: typography.fonts.bold,
+  },
+  summaryTotalValue: {
+    fontSize: 15,
+    fontFamily: typography.fonts.bold,
+  },
+
+  // Amenities
+  amenityHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+  },
+  countBadgePill: {
+    backgroundColor: "rgba(14, 77, 56, 0.12)",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+  },
+  countBadgePillText: {
+    color: "#0E4D38",
+    fontSize: 11,
+    fontFamily: typography.fonts.bold,
+  },
+  amenitiesLoader: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 20,
+  },
+  amenityPillsGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8,
-    justifyContent: "flex-start",
   },
-  imageSmallPreviewBadge: {
-    position: "absolute",
-    bottom: 10,
-    right: 10,
-    backgroundColor: "rgba(255,255,255,0.95)",
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+  amenityTile: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: radius.pill,
+    borderWidth: 1.2,
+  },
+  amenityTileText: {
+    fontSize: 12,
+  },
+
+  // Photos
+  photoHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    marginBottom: 14,
+  },
+  addPhotosBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    shadowColor: "#000",
-    shadowOpacity: 0.12,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 3,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
   },
-  primaryImageButton: {
-    position: "absolute",
-    top: 10,
-    right: 10,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+  addPhotosBtnText: {
+    color: "#FFFFFF",
+    fontSize: 11,
+    fontFamily: typography.fonts.bold,
+  },
+  photoPreparingBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 12,
+  },
+  emptyPhotosDashed: {
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderRadius: radius.lg,
+    paddingVertical: 36,
     alignItems: "center",
     justifyContent: "center",
-    zIndex: 10,
-    shadowColor: "#000",
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 4,
+    gap: 6,
   },
-  imageCounterText: {
+  emptyPhotosTitle: {
+    fontSize: 14,
+    fontFamily: typography.fonts.bold,
+    marginTop: 4,
+  },
+  emptyPhotosSubtitle: {
+    fontSize: 11,
+    fontFamily: typography.fonts.regular,
+  },
+  photoGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  photoCard: {
+    width: "48%",
+    aspectRatio: 1,
+    borderRadius: radius.lg,
+    borderWidth: 2,
+    overflow: "hidden",
+    position: "relative",
+  },
+  photoImage: {
+    width: "100%",
+    height: "100%",
+  },
+  photoTopRow: {
+    position: "absolute",
+    top: 8,
+    left: 8,
+    right: 8,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  primaryCoverBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: "#D49E35",
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: radius.sm,
+  },
+  primaryCoverText: {
+    color: "#FFFFFF",
+    fontSize: 9,
+    fontFamily: typography.fonts.bold,
+  },
+  setCoverBtn: {
+    backgroundColor: "rgba(0, 0, 0, 0.6)",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: radius.sm,
+  },
+  setCoverText: {
+    color: "#FFFFFF",
+    fontSize: 9,
+    fontFamily: typography.fonts.bold,
+  },
+  deletePhotoBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "rgba(0, 0, 0, 0.65)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  photoUploadOverlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: "rgba(0, 0, 0, 0.6)",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 4,
+  },
+  photoUploadProgressText: {
+    color: "#FFFFFF",
     fontSize: 12,
-    fontFamily: "Atkinson-Bold",
+    fontFamily: typography.fonts.bold,
   },
-  emptyTitle: {
-    fontSize: 18,
-    fontFamily: "Atkinson-Bold",
-    marginBottom: 16,
-    textAlign: "center",
+
+  // Sticky Conversion Bottom Bar
+  stickyBottomBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    gap: 10,
+  },
+  navSecondaryBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  navSecondaryText: {
+    fontSize: 13,
+    fontFamily: typography.fonts.semiBold,
+  },
+  navPrimaryBtn: {
+    flex: 1,
+    paddingVertical: 13,
+    borderRadius: radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  btnRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  navPrimaryText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontFamily: typography.fonts.bold,
+  },
+  navNextBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    justifyContent: "center",
+  },
+  navNextText: {
+    fontSize: 13,
+    fontFamily: typography.fonts.semiBold,
   },
 });

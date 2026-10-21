@@ -4,6 +4,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useAppDispatch } from "@/store/hooks";
 import { addBooking, setCurrentBooking } from "@/store/slices/bookingsSlice";
 import { formatCurrency } from "@/utils/formatters";
+import { Button } from "@/components/ui";
 import { MaterialIcons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { Image } from "expo-image";
@@ -366,49 +367,134 @@ export default function CheckoutScreen() {
           />
         </View>
 
-        <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
-            What happens next
-          </Text>
-          <View style={[styles.nextStepRow]}>
-            <MaterialIcons name="shield" size={18} color={theme.text} />
-            <Text style={[styles.nextStepText, dynamicStyles.nextStepText]}>
-              Your booking is created with escrow protection.
-            </Text>
+        {/* Kampus Escrow Protection Guarantee Card */}
+        <View
+          style={[
+            styles.sectionCard,
+            dynamicStyles.sectionCard,
+            {
+              backgroundColor: isDark ? "#1E293B" : "#F0FDF4",
+              borderColor: isDark ? "#334155" : "#BBF7D0",
+              borderWidth: 1.5,
+            },
+          ]}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 }}>
+            <View
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                backgroundColor: isDark ? "#0F172A" : "#DCFCE7",
+                justifyContent: "center",
+                alignItems: "center",
+              }}
+            >
+              <MaterialIcons
+                name="verified-user"
+                size={22}
+                color={isDark ? "#4ADE80" : "#16A34A"}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text
+                style={{
+                  fontSize: 16,
+                  fontFamily: "Atkinson-Bold",
+                  color: isDark ? "#F1F5F9" : "#14532D",
+                }}
+              >
+                Kampus Escrow Guarantee
+              </Text>
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontFamily: "Atkinson-Regular",
+                  color: isDark ? "#94A3B8" : "#166534",
+                }}
+              >
+                Zero-risk student housing protection
+              </Text>
+            </View>
           </View>
-          <View style={styles.nextStepRow}>
-            <MaterialIcons name="verified-user" size={18} color={theme.text} />
-            <Text style={[styles.nextStepText, dynamicStyles.nextStepText]}>
-              You can review it in the booking details screen.
-            </Text>
+
+          <View style={{ gap: 10, marginTop: 4 }}>
+            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
+              <MaterialIcons
+                name="lock"
+                size={18}
+                color={isDark ? "#4ADE80" : "#16A34A"}
+                style={{ marginTop: 2 }}
+              />
+              <Text
+                style={{
+                  flex: 1,
+                  fontSize: 13,
+                  fontFamily: "Atkinson-Regular",
+                  color: isDark ? "#CBD5E1" : "#1F2937",
+                  lineHeight: 18,
+                }}
+              >
+                <Text style={{ fontFamily: "Atkinson-Bold" }}>100% Escrow Hold: </Text>
+                Your rent is safely held by Kampus. The landlord does not receive payment until you physically inspect and receive keys.
+              </Text>
+            </View>
+
+            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
+              <MaterialIcons
+                name="verified"
+                size={18}
+                color={isDark ? "#4ADE80" : "#16A34A"}
+                style={{ marginTop: 2 }}
+              />
+              <Text
+                style={{
+                  flex: 1,
+                  fontSize: 13,
+                  fontFamily: "Atkinson-Regular",
+                  color: isDark ? "#CBD5E1" : "#1F2937",
+                  lineHeight: 18,
+                }}
+              >
+                <Text style={{ fontFamily: "Atkinson-Bold" }}>Inspection Window: </Text>
+                You have a full inspection window after your move-in date to confirm the lodge matches all listing photos and amenities.
+              </Text>
+            </View>
+
+            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
+              <MaterialIcons
+                name="replay"
+                size={18}
+                color={isDark ? "#4ADE80" : "#16A34A"}
+                style={{ marginTop: 2 }}
+              />
+              <Text
+                style={{
+                  flex: 1,
+                  fontSize: 13,
+                  fontFamily: "Atkinson-Regular",
+                  color: isDark ? "#CBD5E1" : "#1F2937",
+                  lineHeight: 18,
+                }}
+              >
+                <Text style={{ fontFamily: "Atkinson-Bold" }}>Money-Back Guarantee: </Text>
+                If the property is unavailable, misrepresented, or disputed, Kampus guarantees an immediate full refund.
+              </Text>
+            </View>
           </View>
         </View>
       </ScrollView>
 
       <View style={[styles.footer, dynamicStyles.footer]}>
-        <TouchableOpacity
-          style={[
-            styles.primaryButton,
-            dynamicStyles.primaryButton,
-            isLoading && styles.primaryButtonDisabled,
-          ]}
-          onPress={handleConfirmBooking}
+        <Button
+          title="Confirm Booking with Escrow"
+          variant="primary"
+          size="lg"
+          loading={isLoading}
           disabled={isLoading}
-          activeOpacity={0.8}
-        >
-          {isLoading ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text
-              style={[
-                styles.primaryButtonText,
-                dynamicStyles.primaryButtonText,
-              ]}
-            >
-              Confirm booking
-            </Text>
-          )}
-        </TouchableOpacity>
+          onPress={handleConfirmBooking}
+          fullWidth
+        />
       </View>
     </SafeAreaView>
   );

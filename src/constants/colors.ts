@@ -1,123 +1,178 @@
 /**
- * Color theme configuration for light and dark modes
+ * Kampus Global Design System - Color Palette
+ * Deep Emerald, Warm Sand Neutrals, and Architectural Gold.
  */
 
 export const lightTheme = {
-  // Background colors
-  background: "#FFFFFF",
-  surfaceBackground: "#F5F5F5",
+  // Background & Canvas (Warm Sand & Ivory)
+  background: "#FAF8F5",
+  surfaceBackground: "#F3EFEA",
   surface: "#FFFFFF",
-  surfaceVariant: "#F0F0F0",
+  surfaceVariant: "#EDE7DF",
+  surfaceMuted: "#F7F5F0",
 
-  // Text colors
-  text: "#1D1D1D",
+  // Text colors (Deep Forest Ink & Slate Moss - WCAG AA compliant)
+  text: "#15201A",
   textOn: "#FFFFFF",
-  textSecondary: "#666666",
-  textTertiary: "#999999",
+  textSecondary: "#4E5D55",
+  textTertiary: "#63736A",
+  textMuted: "#7E8E85",
 
-  // Border and divider colors
-  border: "#E0E0E0",
-  divider: "#E0E0E0",
+  // Border & Divider (Soft warm stone)
+  border: "#E5DDD3",
+  borderLight: "#EFEAE2",
+  divider: "#EDE5DB",
 
-  // Accent and status colors
-  primary: "#1D1D1D",
-  primaryVariant: "#2D2D2D",
-  accent: "#FF6B6B",
-  success: "#4CAF50",
-  warning: "#FFA726",
-  error: "#F44336",
-  info: "#2196F3",
+  // Brand Emerald & Forest Shades
+  primary: "#0E4D38",
+  primaryHover: "#093829",
+  primaryVariant: "#146247",
+  primaryLight: "#E8F5EF",
+  primarySubtle: "#D1EBE0",
+  primaryDark: "#072B1F",
+
+  // Accent & Prestige Gold
+  accent: "#D49E35",
+  accentLight: "#FAF3E6",
+  accentDark: "#A67822",
+  accentText: "#A67417",
+  gold: "#D49E35",
+  goldLight: "#FBF5E8",
+
+  // Coral / Terracotta (Alerts, favorites, hot highlights)
+  accentCoral: "#E25542",
+  accentCoralLight: "#FDEEEB",
+
+  // Status colors
+  success: "#1B8755",
+  successLight: "#EAF6EF",
+  warning: "#D97706",
+  warningLight: "#FEF3C7",
+  error: "#DC2626",
+  errorLight: "#FEE2E2",
+  info: "#1E65D6",
+  infoLight: "#EFF6FF",
 
   // Component colors
-  badge: "#FF6B6B",
-  badgeText: "#121212",
+  badge: "#0E4D38",
+  badgeText: "#FFFFFF",
+  badgeLight: "#E8F5EF",
+  badgeLightText: "#0E4D38",
   input: "#FFFFFF",
-  inputBorder: "#E0E0E0",
-  inputPlaceholder: "#999999",
-  button: "#1D1D1D",
+  inputBorder: "#DFD7CD",
+  inputBorderFocused: "#0E4D38",
+  inputPlaceholder: "#6E7E75",
+  button: "#0E4D38",
   buttonText: "#FFFFFF",
-  buttonOutline: "#1D1D1D",
-  buttonOutlineText: "#1D1D1D",
+  buttonOutline: "#0E4D38",
+  buttonOutlineText: "#0E4D38",
 
   // Card and list colors
   card: "#FFFFFF",
-  cardBorder: "#E0E0E0",
+  cardBorder: "#EAE3D9",
   listItem: "#FFFFFF",
-  listItemHover: "#F9F9F9",
+  listItemHover: "#F6F3EE",
 
   // Modal and sheet colors
   modal: "#FFFFFF",
-  modalScrim: "rgba(0, 0, 0, 0.5)",
+  modalScrim: "rgba(10, 20, 16, 0.55)",
   bottomSheet: "#FFFFFF",
 
   // Specific component colors
-  avatarPlaceholder: "#F5F5F5",
-  avatarPlaceholderIcon: "#999999",
+  avatarPlaceholder: "#E8E3D9",
+  avatarPlaceholderIcon: "#7A8A81",
   statCard: "#FFFFFF",
-  statCardBorder: "#E8E8E8",
-  sortButton: "#F3F3F3",
-  sortButtonBorder: "#E0E0E0",
+  statCardBorder: "#EAE3D9",
+  sortButton: "#F3EFEA",
+  sortButtonBorder: "#DFD7CD",
   sheetBackground: "#FFFFFF",
-  sheetHandle: "#E0E0E0",
+  sheetHandle: "#D8D0C3",
 };
 
 export const darkTheme = {
-  // Background colors
-  background: "#121212",
-  surfaceBackground: "#1E1E1E",
-  surface: "#1E1E1E",
-  surfaceVariant: "#2A2A2A",
+  // Background & Canvas (Obsidian Emerald Base)
+  background: "#0B110E",
+  surfaceBackground: "#111815",
+  surface: "#151F1B",
+  surfaceVariant: "#1C2924",
+  surfaceMuted: "#131C18",
 
-  // Text colors
-  text: "#FFFFFF",
-  textOn: "#121212",
-  textSecondary: "#B0B0B0",
-  textTertiary: "#808080",
+  // Text colors (Clean Ivory & Muted Sage - WCAG AA compliant)
+  text: "#F1F5F3",
+  textOn: "#0B110E",
+  textSecondary: "#A5B5AD",
+  textTertiary: "#82948B",
+  textMuted: "#617269",
 
-  // Border and divider colors
-  border: "#333333",
-  divider: "#333333",
+  // Border & Divider (Deep Forest Slate)
+  border: "#23332B",
+  borderLight: "#1C2A23",
+  divider: "#23332B",
 
-  // Accent and status colors
-  primary: "#FFFFFF",
-  primaryVariant: "#E0E0E0",
-  accent: "#FF6B6B",
-  success: "#4CAF50",
-  warning: "#FFA726",
-  error: "#F44336",
-  info: "#2196F3",
+  // Brand Emerald & Forest Shades (Radiant in dark mode)
+  primary: "#26B87D",
+  primaryHover: "#30CD8E",
+  primaryVariant: "#1FA06C",
+  primaryLight: "#112A1F",
+  primarySubtle: "#163527",
+  primaryDark: "#0B1D16",
+
+  // Accent & Prestige Gold
+  accent: "#E5AA38",
+  accentLight: "#2C220E",
+  accentDark: "#C99126",
+  accentText: "#FBBF24",
+  gold: "#E5AA38",
+  goldLight: "#2C220E",
+
+  // Coral / Terracotta
+  accentCoral: "#F87171",
+  accentCoralLight: "#331615",
+
+  // Status colors
+  success: "#34D399",
+  successLight: "#102E21",
+  warning: "#FBBF24",
+  warningLight: "#2E240D",
+  error: "#F87171",
+  errorLight: "#331615",
+  info: "#60A5FA",
+  infoLight: "#12253B",
 
   // Component colors
-  badge: "#FF6B6B",
-  badgeText: "#121212",
-  input: "#2A2A2A",
-  inputBorder: "#333333",
-  inputPlaceholder: "#808080",
-  button: "#FFFFFF",
-  buttonText: "#121212",
-  buttonOutline: "#FFFFFF",
-  buttonOutlineText: "#FFFFFF",
+  badge: "#26B87D",
+  badgeText: "#0B110E",
+  badgeLight: "#112A1F",
+  badgeLightText: "#26B87D",
+  input: "#18241F",
+  inputBorder: "#273830",
+  inputBorderFocused: "#26B87D",
+  inputPlaceholder: "#63766D",
+  button: "#26B87D",
+  buttonText: "#0B110E",
+  buttonOutline: "#26B87D",
+  buttonOutlineText: "#26B87D",
 
   // Card and list colors
-  card: "#1E1E1E",
-  cardBorder: "#333333",
-  listItem: "#1E1E1E",
-  listItemHover: "#252525",
+  card: "#151F1B",
+  cardBorder: "#23332B",
+  listItem: "#151F1B",
+  listItemHover: "#1C2924",
 
   // Modal and sheet colors
-  modal: "#1E1E1E",
-  modalScrim: "rgba(0, 0, 0, 0.8)",
-  bottomSheet: "#1E1E1E",
+  modal: "#151F1B",
+  modalScrim: "rgba(0, 0, 0, 0.75)",
+  bottomSheet: "#151F1B",
 
   // Specific component colors
-  avatarPlaceholder: "#2A2A2A",
-  avatarPlaceholderIcon: "#808080",
-  statCard: "#1E1E1E",
-  statCardBorder: "#333333",
-  sortButton: "#2A2A2A",
-  sortButtonBorder: "#333333",
-  sheetBackground: "#1E1E1E",
-  sheetHandle: "#333333",
+  avatarPlaceholder: "#1E2B25",
+  avatarPlaceholderIcon: "#6A7D73",
+  statCard: "#151F1B",
+  statCardBorder: "#23332B",
+  sortButton: "#1C2924",
+  sortButtonBorder: "#273830",
+  sheetBackground: "#151F1B",
+  sheetHandle: "#304339",
 };
 
 export type Theme = typeof lightTheme;

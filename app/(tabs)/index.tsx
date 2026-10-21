@@ -3,6 +3,8 @@ import CategoryTab from "@/components/categoryTab";
 import LodgeListing from "@/components/lodgeListing";
 import SearchBar from "@/components/searchBar";
 import TopBar from "@/components/topBar";
+import { SectionHeader } from "@/components/ui";
+import { radius, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
 import useDebounce from "@/hooks/useDebounce";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -10,8 +12,10 @@ import {
   resetFilters,
   setCategory,
   setPriceRange,
+  setUniversity,
 } from "@/store/slices/filtersSlice";
 import { Lodge } from "@/types/lodge.types";
+import { NIGERIAN_UNIVERSITIES } from "@/utils/constants";
 import { MaterialIcons } from "@expo/vector-icons";
 import {
   BottomSheetBackdrop,
@@ -19,7 +23,6 @@ import {
   BottomSheetScrollView,
   BottomSheetTextInput,
 } from "@gorhom/bottom-sheet";
-import { skipToken } from "@reduxjs/toolkit/query";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -34,7 +37,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function Index() {
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const { theme } = useTheme();
+  const { theme, isDark } = useTheme();
   const isSessionRestored = useAppSelector(
     (state) => state.auth.isSessionRestored,
   );
@@ -42,112 +45,139 @@ export default function Index() {
   const biometricUnlocked = useAppSelector(
     (state) => state.auth.biometricUnlocked,
   );
-  const accessToken = useAppSelector((state) => state.auth.accessToken);
-  const user = useAppSelector((state) => state.auth.user);
   const userRole = useAppSelector((state) => state.auth.userRole);
-  const profileCompleted = useAppSelector(
-    (state) => state.auth.profileCompleted,
-  );
-  const isCompleteStudentProfile = Boolean(
-    user &&
-    (user as any).fullName &&
-    (user as any).matricNumber &&
-    (user as any).department,
-  );
-  const canViewStudentDashboard =
-    isSessionRestored &&
-    isAuthenticated &&
-    biometricUnlocked &&
-    !!accessToken &&
-    !!user &&
-    userRole === "student" &&
-    profileCompleted;
+
   const [searchQuery, setSearchQuery] = useState("");
   const debouncedSearchQuery = useDebounce(searchQuery, 500);
   const [refreshing, setRefreshing] = useState(false);
   const [draftPriceMin, setDraftPriceMin] = useState("");
   const [draftPriceMax, setDraftPriceMax] = useState("");
+  const [campusSearchQuery, setCampusSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<
     "price-asc" | "price-desc" | "newest" | "popularity"
   >("popularity");
   const filterSheetRef = useRef<BottomSheetModal>(null);
   const sortSheetRef = useRef<BottomSheetModal>(null);
+  const campusSheetRef = useRef<BottomSheetModal>(null);
   const snapPoints = useMemo(() => ["55%", "88%"], []);
   const sortSnapPoints = useMemo(() => ["35%"], []);
+  const campusSnapPoints = useMemo(() => ["65%", "90%"], []);
   const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
 
   // Get filters from Redux
-  const { category, priceMin, priceMax } = useAppSelector(
+  const { category, priceMin, priceMax, university } = useAppSelector(
     (state) => state.filters,
   );
 
-  // Fetch lodges from RTK Query
+  const selectedCampus = useMemo(
+    () =>
+      NIGERIAN_UNIVERSITIES.find((u) => u.id === university) ||
+      NIGERIAN_UNIVERSITIES[0],
+    [university],
+  );
+
+  const filteredUniversities = useMemo(() => {
+    if (!campusSearchQuery.trim()) return NIGERIAN_UNIVERSITIES;
+    const query = campusSearchQuery.toLowerCase();
+    return NIGERIAN_UNIVERSITIES.filter(
+      (u) =>
+        u.name.toLowerCase().includes(query) ||
+        u.shortName.toLowerCase().includes(query) ||
+        u.state.toLowerCase().includes(query),
+    );
+  }, [campusSearchQuery]);
+
+  // Fetch lodges from RTK Query (publicly accessible for guests & students)
   const {
     data: lodgesData,
     isLoading,
     error,
     refetch,
-  } = useGetLodgesQuery(
-    canViewStudentDashboard
-      ? {
-          page: 1,
-          pageSize: 20,
-          filters: {
-            search: debouncedSearchQuery || undefined,
-            category:
-              category && category.toLowerCase() !== "all"
-                ? category
-                : undefined,
-            minPrice: priceMin,
-            maxPrice: priceMax,
-            sortBy:
-              sortBy === "price-asc"
-                ? "price_asc"
-                : sortBy === "price-desc"
-                  ? "price_desc"
-                  : sortBy === "newest"
-                    ? "new"
-                    : "rating",
-          },
-        }
-      : skipToken,
-  );
+  } = useGetLodgesQuery({
+    page: 1,
+    pageSize: 20,
+    filters: {
+      search: debouncedSearchQuery || undefined,
+      category:
+        category && category.toLowerCase() !== "all"
+          ? category
+          : undefined,
+      minPrice:
+        typeof priceMin === "number" && priceMin > 0 ? priceMin : undefined,
+      maxPrice:
+        typeof priceMax === "number" && priceMax < 1000000
+          ? priceMax
+          : undefined,
+      university: university && university !== "all" ? university : undefined,
+      sortBy:
+        sortBy === "price-asc"
+          ? "price_asc"
+          : sortBy === "price-desc"
+            ? "price_desc"
+            : sortBy === "newest"
+              ? "new"
+              : "rating",
+    },
+  });
 
-  const [filteredLodges, setFilteredLodges] = useState<Lodge[]>([]);
-
-  // Keep a small client-side sort pass for deterministic ordering,
-  // but let the backend handle search and filtering.
-  useEffect(() => {
-    if (lodgesData?.items) {
-      let filtered = [...lodgesData.items];
-
-      // Apply sorting
-      switch (sortBy) {
-        case "price-asc":
-          filtered.sort((a, b) => a.rent - b.rent);
-          break;
-        case "price-desc":
-          filtered.sort((a, b) => b.rent - a.rent);
-          break;
-        case "newest":
-          filtered.sort(
-            (a, b) =>
-              new Date(b.createdAt ?? 0).getTime() -
-              new Date(a.createdAt ?? 0).getTime(),
-          );
-          break;
-        case "popularity":
-        default:
-          // Sort by landlord rating, highest first
-          filtered.sort(
-            (a, b) => (b.landlord?.rating ?? 0) - (a.landlord?.rating ?? 0),
-          );
-          break;
-      }
-
-      setFilteredLodges(filtered);
+  // Apply sorting and campus filtering synchronously via useMemo
+  const filteredLodges = useMemo(() => {
+    if (!lodgesData?.items) {
+      return [];
     }
-  }, [lodgesData, debouncedSearchQuery, category, priceMin, priceMax, sortBy]);
+
+    let filtered = [...lodgesData.items];
+
+    // Filter by university campus if selected
+    if (university && university !== "all") {
+      const campusObj = NIGERIAN_UNIVERSITIES.find((u) => u.id === university);
+      const terms = [
+        campusObj?.name.toLowerCase(),
+        campusObj?.shortName.toLowerCase(),
+        campusObj?.state.toLowerCase(),
+        campusObj?.id.toLowerCase(),
+      ].filter(Boolean) as string[];
+
+      filtered = filtered.filter((l) => {
+        const text =
+          `${l.title} ${l.description} ${l.address} ${l.city} ${l.state} ${(l as any).university ?? ""}`.toLowerCase();
+        return terms.some((t) => text.includes(t));
+      });
+    }
+
+    // Apply sorting
+    switch (sortBy) {
+      case "price-asc":
+        filtered.sort((a, b) => a.rent - b.rent);
+        break;
+      case "price-desc":
+        filtered.sort((a, b) => b.rent - a.rent);
+        break;
+      case "newest":
+        filtered.sort(
+          (a, b) =>
+            new Date(b.createdAt ?? 0).getTime() -
+            new Date(a.createdAt ?? 0).getTime(),
+        );
+        break;
+      case "popularity":
+      default:
+        filtered.sort(
+          (a, b) => (b.landlord?.rating ?? 0) - (a.landlord?.rating ?? 0),
+        );
+        break;
+    }
+
+    return filtered;
+  }, [
+    lodgesData,
+    debouncedSearchQuery,
+    category,
+    priceMin,
+    priceMax,
+    university,
+    sortBy,
+  ]);
 
   const handleSearch = (text: string) => {
     setSearchQuery(text);
@@ -155,6 +185,11 @@ export default function Index() {
 
   const handleCategoryChange = (selectedCategory: string) => {
     dispatch(setCategory(selectedCategory));
+  };
+
+  const handleSelectCampus = (campusId: string) => {
+    dispatch(setUniversity(campusId));
+    campusSheetRef.current?.dismiss();
   };
 
   const handleRefresh = async () => {
@@ -171,40 +206,24 @@ export default function Index() {
       return;
     }
 
-    if (!isAuthenticated || !accessToken || !user) {
-      router.replace("/(auth)/splash");
-      return;
-    }
-
-    if (userRole === "landlord") {
+    // Only redirect if logged in as a landlord
+    if (isAuthenticated && userRole === "landlord") {
       router.replace("/(landlord)/dashboard");
       return;
     }
 
-    if (!biometricUnlocked) {
+    // If authenticated with biometrics enabled, verify unlock
+    if (isAuthenticated && !biometricUnlocked) {
       router.replace("/(auth)/splash");
       return;
     }
-
-    // Only enforce profile setup when the explicit `profileCompleted` flag is false.
-    if (!profileCompleted) {
-      router.replace("/(auth)/profile-setup");
-    }
   }, [
-    accessToken,
     biometricUnlocked,
     isAuthenticated,
-    isCompleteStudentProfile,
     isSessionRestored,
-    profileCompleted,
     router,
-    user,
     userRole,
   ]);
-
-  if (!canViewStudentDashboard) {
-    return null;
-  }
 
   const handleLodgePress = (lodge: Lodge) => {
     // Navigate to property detail screen
@@ -268,144 +287,107 @@ export default function Index() {
   };
 
   // Empty state
-  const renderEmptyState = () => {
-    if (isLoading) {
-      return (
-        <View style={styles.centeredContainer}>
-          <ActivityIndicator size="large" color="#1D1D1D" />
-          <Text style={styles.loadingText}>Loading lodges...</Text>
-        </View>
-      );
-    }
-
-    if (error) {
-      return (
-        <View style={styles.centeredContainer}>
-          <Text style={styles.errorText}>Failed to load lodges</Text>
-          <Text style={styles.errorSubtext}>Please try again</Text>
-        </View>
-      );
-    }
-
-    if (filteredLodges.length === 0) {
-      return (
-        <View style={styles.centeredContainer}>
-          <Text style={styles.emptyText}>No lodges found</Text>
-          <Text style={styles.emptySubtext}>Try adjusting your search</Text>
-        </View>
-      );
-    }
-
-    return null;
-  };
-
-  const renderDashboardHeader = () => (
-    <View style={styles.headerContainer}>
-      {/* Top Bar */}
-      <View style={styles.topBarSection}>
-        <TopBar />
-      </View>
-
-      {/* Dashboard Hero Section */}
-      {/* <View style={styles.heroSection}>
-        <View style={styles.statsRow}>
-          <View style={styles.statCard}>
-            <Text style={styles.statValue}>{lodgesData?.total || 0}</Text>
-            <Text style={styles.statLabel}>Available</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Text style={styles.statValue}>
-              {lodgesData?.items?.filter((l) => l.landlord?.isVerified)
-                .length || 0}
-            </Text>
-            <Text style={styles.statLabel}>Verified</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Text style={styles.statValue}>
-              ₦
-              {Math.min(
-                ...(lodgesData?.items?.map((l) => l.rent) || [100000]),
-              ).toLocaleString()}
-            </Text>
-            <Text style={styles.statLabel}>Min Price</Text>
-          </View>
-        </View>
-      </View> */}
-
-      {/* Quick Actions */}
-      {/* <View style={styles.quickActionsContainer}>
-        <TouchableOpacity
-          style={styles.quickActionButton}
-          onPress={handleOpenFilters}
-          activeOpacity={0.7}
-        >
-          <MaterialIcons name="filter-list" size={18} color="#1D1D1D" />
-          <Text style={styles.quickActionText}>Filters</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.quickActionButton}
-          onPress={handleOpenMap}
-          activeOpacity={0.7}
-        >
-          <MaterialIcons name="map" size={18} color="#1D1D1D" />
-          <Text style={styles.quickActionText}>Map</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.quickActionButton} activeOpacity={0.7}>
-          <MaterialIcons name="favorite" size={18} color="#1D1D1D" />
-          <Text style={styles.quickActionText}>Saved</Text>
-        </TouchableOpacity>
-      </View> */}
-
-      {/* Search Bar */}
-      <SearchBar
-        onSearch={handleSearch}
-        searchQuery={searchQuery}
-        onOpenFilters={handleOpenFilters}
-      />
-
-      {/* Category Tab */}
-      <CategoryTab onCategoryChange={handleCategoryChange} />
-
-      {/* Browse Section with Sort */}
-      <View style={styles.browseSectionHeader}>
-        <View style={styles.browseSection}>
-          <Text style={[styles.browseTitle, dynamicStyles.textColor]}>
-            Browse Lodges
-          </Text>
-          <Text style={styles.browseSubtitle}>
-            {filteredLodges.length} result
-            {filteredLodges.length !== 1 ? "s" : ""}
-          </Text>
-        </View>
-        <TouchableOpacity
-          style={styles.sortButton}
-          onPress={handleOpenSort}
-          activeOpacity={0.7}
-        >
-          <MaterialIcons name="sort" size={20} color="#1D1D1D" />
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-
-  const emptyStateNode = renderEmptyState();
-
   return (
     <SafeAreaView
       style={[styles.container, dynamicStyles.container]}
       edges={["top"]}
     >
       <View style={styles.pageContent}>
-        {renderDashboardHeader()}
+        {/* Pinned Top Bar & Search */}
+        <View
+          style={[
+            styles.topBarSection,
+            {
+              backgroundColor: theme.background,
+              paddingBottom: 10,
+              gap: 12,
+            },
+          ]}
+        >
+          <TopBar
+            selectedCampusName={selectedCampus.shortName}
+            onPressCampus={() => campusSheetRef.current?.present()}
+          />
+          <SearchBar
+            onSearch={handleSearch}
+            searchQuery={searchQuery}
+            onOpenFilters={handleOpenFilters}
+          />
+        </View>
 
-        {emptyStateNode ? (
-          emptyStateNode
+        {isLoading ? (
+          <View style={styles.centeredContainer}>
+            <ActivityIndicator size="large" color={theme.primary} />
+            <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
+              Finding verified lodges...
+            </Text>
+          </View>
+        ) : error ? (
+          <View style={styles.centeredContainer}>
+            <MaterialIcons name="error-outline" size={48} color={theme.error} />
+            <Text style={[styles.errorText, { color: theme.text }]}>
+              Failed to load lodges
+            </Text>
+            <Text style={[styles.errorSubtext, { color: theme.textSecondary }]}>
+              Please check your connection and tap below to retry
+            </Text>
+            <TouchableOpacity
+              style={{
+                marginTop: 16,
+                backgroundColor: theme.primary,
+                paddingHorizontal: 24,
+                paddingVertical: 12,
+                borderRadius: radius.md,
+              }}
+              onPress={() => refetch()}
+              activeOpacity={0.8}
+            >
+              <Text
+                style={{
+                  color: "#FFFFFF",
+                  fontFamily: typography.fonts.bold,
+                  fontSize: 14,
+                }}
+              >
+                Retry
+              </Text>
+            </TouchableOpacity>
+          </View>
         ) : (
           <LodgeListing
             lodges={filteredLodges}
             onLodgePress={handleLodgePress}
             refreshing={refreshing}
             onRefresh={handleRefresh}
+            ListHeaderComponent={
+              <View style={{ paddingTop: 2, paddingBottom: 2, gap: 14 }}>
+                <CategoryTab onCategoryChange={handleCategoryChange} />
+                <SectionHeader
+                  title="Browse Lodges"
+                  subtitle={`${filteredLodges.length} lodge${filteredLodges.length !== 1 ? "s" : ""} available`}
+                  count={filteredLodges.length}
+                  rightElement={
+                    <TouchableOpacity
+                      style={[
+                        styles.sortButton,
+                        {
+                          backgroundColor: theme.surfaceVariant,
+                          borderColor: theme.border,
+                        },
+                      ]}
+                      onPress={handleOpenSort}
+                      activeOpacity={0.7}
+                    >
+                      <MaterialIcons
+                        name="sort"
+                        size={20}
+                        color={theme.text}
+                      />
+                    </TouchableOpacity>
+                  }
+                />
+              </View>
+            }
           />
         )}
       </View>
@@ -612,6 +594,144 @@ export default function Index() {
           </TouchableOpacity>
         </BottomSheetScrollView>
       </BottomSheetModal>
+
+      {/* Campus Selector Modal */}
+      <BottomSheetModal
+        ref={campusSheetRef}
+        index={0}
+        snapPoints={campusSnapPoints}
+        enablePanDownToClose
+        backdropComponent={renderBackdrop}
+        handleIndicatorStyle={dynamicStyles.sheetHandle}
+        backgroundStyle={dynamicStyles.sheetBackground}
+      >
+        <BottomSheetScrollView
+          style={[styles.sheetContent, dynamicStyles.sheetContent]}
+          contentContainerStyle={styles.campusSheetContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.sortModalHeader}>
+            <Text style={[styles.sortModalTitle, dynamicStyles.sortModalTitle]}>
+              Select Campus
+            </Text>
+            <Text
+              style={[
+                styles.campusModalSubtitle,
+                { color: theme.textSecondary },
+              ]}
+            >
+              Show verified student accommodations near your institution
+            </Text>
+          </View>
+
+          <View
+            style={[
+              styles.campusSearchInputContainer,
+              {
+                backgroundColor: isDark ? "#16281F" : "#F0F4F2",
+                borderColor: theme.border,
+              },
+            ]}
+          >
+            <MaterialIcons
+              name="search"
+              size={20}
+              color={theme.textTertiary}
+            />
+            <BottomSheetTextInput
+              placeholder="Search university or campus..."
+              placeholderTextColor={theme.textTertiary}
+              value={campusSearchQuery}
+              onChangeText={setCampusSearchQuery}
+              style={[styles.campusSearchInput, { color: theme.text }]}
+            />
+            {campusSearchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setCampusSearchQuery("")}>
+                <MaterialIcons
+                  name="close"
+                  size={18}
+                  color={theme.textSecondary}
+                />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {filteredUniversities.map((uni) => {
+            const isSelected = (university || "all") === uni.id;
+            return (
+              <TouchableOpacity
+                key={uni.id}
+                style={[
+                  styles.campusItem,
+                  {
+                    backgroundColor: isSelected
+                      ? isDark
+                        ? "#153326"
+                        : "#E8F5EF"
+                      : theme.surface,
+                    borderColor: isSelected ? theme.primary : theme.border,
+                  },
+                ]}
+                onPress={() => handleSelectCampus(uni.id)}
+                activeOpacity={0.7}
+              >
+                <View style={styles.campusItemLeft}>
+                  <View
+                    style={[
+                      styles.campusIconBox,
+                      {
+                        backgroundColor: isSelected
+                          ? theme.primary
+                          : isDark
+                            ? "#1F3329"
+                            : "#EDE8E1",
+                      },
+                    ]}
+                  >
+                    <MaterialIcons
+                      name={uni.id === "all" ? "public" : "school"}
+                      size={20}
+                      color={isSelected ? theme.buttonText : theme.primary}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={[
+                        styles.campusName,
+                        {
+                          color: isSelected ? theme.primary : theme.text,
+                          fontFamily: isSelected
+                            ? typography.fonts.bold
+                            : typography.fonts.medium,
+                        },
+                      ]}
+                    >
+                      {uni.name}
+                    </Text>
+                    {uni.state !== "All" && (
+                      <Text
+                        style={[
+                          styles.campusState,
+                          { color: theme.textSecondary },
+                        ]}
+                      >
+                        {uni.shortName} • {uni.state} State
+                      </Text>
+                    )}
+                  </View>
+                </View>
+                {isSelected && (
+                  <MaterialIcons
+                    name="check-circle"
+                    size={22}
+                    color={theme.primary}
+                  />
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </BottomSheetScrollView>
+      </BottomSheetModal>
     </SafeAreaView>
   );
 }
@@ -680,14 +800,13 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     paddingHorizontal: 20,
-    paddingTop: 12,
-    backgroundColor: "#FFF",
+    paddingTop: 4,
   },
   headerContainer: {
     gap: 24,
   },
   topBarSection: {
-    marginBottom: 4,
+    marginBottom: 0,
   },
   heroSection: {
     // backgroundColor: "#F5F5F5",
@@ -766,14 +885,12 @@ const styles = StyleSheet.create({
     color: "#888",
   },
   sortButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 8,
-    backgroundColor: "#F3F3F3",
+    width: 40,
+    height: 40,
+    borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#E0E0E0",
   },
   centeredContainer: {
     justifyContent: "center",
@@ -934,5 +1051,62 @@ const styles = StyleSheet.create({
   sortOptionTextSelected: {
     fontFamily: "Atkinson-Bold",
     color: "#1D1D1D",
+  },
+  campusSheetContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 40,
+  },
+  campusModalSubtitle: {
+    fontSize: 13,
+    marginTop: 4,
+    marginBottom: 16,
+    fontFamily: typography.fonts.regular,
+  },
+  campusSearchInputContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    marginBottom: 16,
+  },
+  campusSearchInput: {
+    flex: 1,
+    fontSize: 14,
+    padding: 0,
+    fontFamily: typography.fonts.medium,
+  },
+  campusItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    marginBottom: 8,
+  },
+  campusItemLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    flex: 1,
+  },
+  campusIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.sm,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  campusName: {
+    fontSize: 14,
+  },
+  campusState: {
+    fontSize: 11,
+    marginTop: 2,
+    fontFamily: typography.fonts.regular,
   },
 });

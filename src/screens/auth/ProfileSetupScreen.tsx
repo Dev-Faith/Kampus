@@ -1226,7 +1226,7 @@ const styles = StyleSheet.create({
     fontFamily: "Atkinson-Bold",
   },
   photoOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: "center",
     alignItems: "center",
     borderRadius: 12,

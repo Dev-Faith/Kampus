@@ -140,13 +140,16 @@ const landlordSlice = createSlice({
       state.bookings = action.payload;
       state.bookingsError = null;
       state.pendingBookingsCount = action.payload.filter(
-        (b) => b.status === "pending",
+        (b) => b.status === "pending" || b.status === "PENDING",
       ).length;
     },
 
     addBooking(state, action: PayloadAction<BookingConfirmationRequest>) {
       state.bookings.unshift(action.payload);
-      if (action.payload.status === "pending") {
+      if (
+        action.payload.status === "pending" ||
+        action.payload.status === "PENDING"
+      ) {
         state.pendingBookingsCount += 1;
       }
     },
@@ -158,12 +161,13 @@ const landlordSlice = createSlice({
         state.bookings[index] = action.payload;
 
         // Update pending count
-        if (oldStatus === "pending" && action.payload.status !== "pending") {
+        const wasPending = oldStatus === "pending" || oldStatus === "PENDING";
+        const isNowPending =
+          action.payload.status === "pending" ||
+          action.payload.status === "PENDING";
+        if (wasPending && !isNowPending) {
           state.pendingBookingsCount -= 1;
-        } else if (
-          oldStatus !== "pending" &&
-          action.payload.status === "pending"
-        ) {
+        } else if (!wasPending && isNowPending) {
           state.pendingBookingsCount += 1;
         }
       }
@@ -171,7 +175,10 @@ const landlordSlice = createSlice({
 
     removeBooking(state, action: PayloadAction<string>) {
       const booking = state.bookings.find((b) => b.id === action.payload);
-      if (booking && booking.status === "pending") {
+      if (
+        booking &&
+        (booking.status === "pending" || booking.status === "PENDING")
+      ) {
         state.pendingBookingsCount -= 1;
       }
       state.bookings = state.bookings.filter((b) => b.id !== action.payload);

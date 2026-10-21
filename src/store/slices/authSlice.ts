@@ -11,7 +11,7 @@ import type {
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 
 const hasCompletedProfile = (
-  user: AuthUser | Student | null,
+  user: AuthUser | Student | CurrentUserResponse | null,
   userRole: "student" | "landlord" | null,
 ) => {
   if (!user) return false;
@@ -147,13 +147,14 @@ export const authSlice = createSlice({
     restoreSession: (
       state,
       action: PayloadAction<{
-        user: AuthUser | Student;
+        user: AuthUser | Student | CurrentUserResponse;
         accessToken: string;
         refreshToken: string;
         userRole?: "student" | "landlord" | null;
         profileCompleted?: boolean;
         onboardingCompleted?: boolean;
         loginMethod?: "otp" | "password" | null;
+        biometricUnlocked?: boolean;
       }>,
     ) => {
       state.user = action.payload.user;
@@ -175,7 +176,11 @@ export const authSlice = createSlice({
           action.payload.user,
           action.payload.userRole ?? state.userRole,
         );
-      state.biometricUnlocked = true;
+      if (action.payload.biometricUnlocked !== undefined) {
+        state.biometricUnlocked = action.payload.biometricUnlocked;
+      } else {
+        state.biometricUnlocked = true;
+      }
       state.isSessionRestored = true;
       if (action.payload.onboardingCompleted !== undefined) {
         state.onboardingCompleted = action.payload.onboardingCompleted;

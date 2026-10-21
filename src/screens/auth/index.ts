@@ -3,10 +3,10 @@
  */
 
 export { default as BiometricSetupScreen } from "./BiometricSetupScreen";
-export { LandlordProfileSetupScreen } from "./LandlordProfileSetupScreen";
-export { LoginScreen } from "./LoginScreen";
-export { OnboardingScreen } from "./OnboardingScreen";
-export { OTPVerificationScreen } from "./OTPVerificationScreen";
-export { ProfileSetupScreen } from "./ProfileSetupScreen";
-export { RoleSelectionScreen } from "./RoleSelectionScreen";
-export { SplashScreen } from "./SplashScreen";
+export { default as LandlordProfileSetupScreen } from "./LandlordProfileSetupScreen";
+export { default as LoginScreen } from "./LoginScreen";
+export { default as OnboardingScreen } from "./OnboardingScreen";
+export { default as OTPVerificationScreen } from "./OTPVerificationScreen";
+export { default as ProfileSetupScreen } from "./ProfileSetupScreen";
+export { default as RoleSelectionScreen } from "./RoleSelectionScreen";
+export { default as SplashScreen } from "./SplashScreen";
