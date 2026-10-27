@@ -32,8 +32,8 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         style={[
           styles.iconCircle,
           {
-            backgroundColor: isDark ? "#172820" : "#E8F5EF",
-            borderColor: isDark ? "#233A30" : "#D2ECDF",
+            backgroundColor: isDark ? theme.primarySubtle : theme.infoLight,
+            borderColor: theme.border,
           },
         ]}
       >

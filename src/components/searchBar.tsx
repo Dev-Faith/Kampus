@@ -22,10 +22,10 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   searchQuery,
   onSearch,
   onOpenFilters,
-  placeholder = "Search by lodge name, city, or area...",
+  placeholder = "Search lodges or areas...",
   activeFilterCount = 0,
 }) => {
-  const { theme, isDark } = useTheme();
+  const { theme } = useTheme();
 
   return (
     <View
@@ -39,7 +39,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
       ]}
     >
       <View style={styles.leftItems}>
-        <Ionicons name="search" size={20} color={theme.primary} />
+        <Ionicons name="search" size={20} color={theme.accentCoral} />
         <TextInput
           style={[
             styles.input,
@@ -60,7 +60,11 @@ export const SearchBar: React.FC<SearchBarProps> = ({
             hitSlop={8}
             style={styles.clearButton}
           >
-            <Ionicons name="close-circle" size={18} color={theme.textTertiary} />
+            <Ionicons
+              name="close-circle"
+              size={18}
+              color={theme.textTertiary}
+            />
           </TouchableOpacity>
         )}
       </View>
@@ -74,17 +78,15 @@ export const SearchBar: React.FC<SearchBarProps> = ({
             {
               backgroundColor:
                 activeFilterCount > 0
-                  ? theme.primary
-                  : isDark
-                    ? "#1E2A24"
-                    : "#F0EAE2",
+                  ? theme.accentCoral
+                  : theme.primary,
             },
           ]}
         >
           <Ionicons
             name="options-outline"
             size={18}
-            color={activeFilterCount > 0 ? theme.buttonText : theme.text}
+            color={theme.buttonText}
           />
         </Pressable>
       )}
@@ -101,8 +103,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 14,
     paddingVertical: 6,
-    borderRadius: radius.pill,
-    minHeight: 50,
+    borderRadius: radius.lg,
+    minHeight: 54,
     borderWidth: 1,
   },
   leftItems: {
@@ -121,9 +123,9 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   filterButton: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.pill,
+    width: 42,
+    height: 42,
+    borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
     marginLeft: 8,

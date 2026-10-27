@@ -2,23 +2,14 @@
  * RTK Query API for booking and escrow endpoints
  */
 
-import type {
-  Booking,
-  BookingRequest,
-  BookingResponse,
-  Dispute,
-  DisputeInitiationRequest,
-  EscrowTransaction,
-  PaymentInitRequest,
-  PaymentInitResponse,
-} from "@/types";
+import type { Booking, BookingRequest, BookingResponse, DisputeInitiationRequest, EscrowTransaction, PaymentInitRequest, PaymentInitResponse } from "@/types";
 import { createApi } from "@reduxjs/toolkit/query/react";
 import { baseQueryWithReauth } from "./baseQuery";
 
 export const bookingsApi = createApi({
   reducerPath: "bookingsApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["Bookings", "Booking", "Escrow", "Disputes"],
+  tagTypes: ["Bookings", "Booking", "Escrow"],
   endpoints: (builder) => ({
     createBooking: builder.mutation<BookingResponse, BookingRequest>({
       query: (data) => ({
@@ -26,6 +17,19 @@ export const bookingsApi = createApi({
         method: "POST",
         body: data,
       }),
+      transformResponse: (response: any): BookingResponse => {
+        const root = response?.data ?? response;
+        const payload = root?.data ?? root;
+        const booking = payload?.booking ?? (payload?.id ? payload : undefined);
+        const escrow = payload?.escrow;
+        const paymentUrl = payload?.paymentUrl;
+
+        return {
+          booking,
+          escrow,
+          paymentUrl,
+        };
+      },
       invalidatesTags: ["Bookings"],
     }),
 
@@ -94,66 +98,35 @@ export const bookingsApi = createApi({
         method: "POST",
         body: data,
       }),
+      transformResponse: (response: any) => response?.data ?? response,
     }),
 
-    verifyPayment: builder.mutation<
-      { success: boolean },
-      { reference: string; amount: number }
+    initializeInspectionExtension: builder.mutation<
+      PaymentInitResponse,
+      PaymentInitRequest
     >({
       query: (data) => ({
-        url: "/payments/verify",
+        url: "/payments/inspection-extension/init",
         method: "POST",
         body: data,
       }),
-      invalidatesTags: ["Bookings", "Escrow"],
+      transformResponse: (response: any) => response?.data ?? response,
+      invalidatesTags: (result, error, { bookingId }) => [
+        { type: "Booking", id: bookingId },
+        "Bookings",
+      ],
     }),
 
-    submitInspection: builder.mutation<
-      void,
-      {
-        bookingId: string;
-        inspectionCode: string;
-        evidence?: { imageUri: string }[];
-      }
-    >({
-      query: ({ bookingId, inspectionCode, evidence }) => ({
-        url: `/bookings/${bookingId}/submit-inspection`,
+    initiateDispute: builder.mutation<any, DisputeInitiationRequest>({
+      query: ({ bookingId, reason, category, description, evidence }) => ({
+        url: `/bookings/${bookingId}/dispute`,
         method: "POST",
-        body: { inspectionCode, evidence },
+        body: { reason: [category, reason, description].filter(Boolean).join(" — "), evidence: evidence ?? [] },
       }),
       invalidatesTags: (result, error, { bookingId }) => [
         { type: "Booking", id: bookingId },
         "Bookings",
-        "Escrow",
       ],
-    }),
-
-    initiateDispute: builder.mutation<Dispute, DisputeInitiationRequest>({
-      query: (data) => ({
-        url: "/disputes",
-        method: "POST",
-        body: data,
-      }),
-      invalidatesTags: ["Disputes", "Bookings"],
-    }),
-
-    getDisputes: builder.query<
-      { items: Dispute[]; total: number },
-      { page?: number; pageSize?: number }
-    >({
-      query: ({ page = 1, pageSize = 20 }) => {
-        const params = new URLSearchParams({
-          page: String(page),
-          pageSize: String(pageSize),
-        });
-        return `/disputes?${params.toString()}`;
-      },
-      providesTags: ["Disputes"],
-    }),
-
-    getDisputeById: builder.query<Dispute, string>({
-      query: (id) => `/disputes/${id}`,
-      providesTags: (result, error, id) => [{ type: "Disputes", id }],
     }),
   }),
 });
@@ -165,9 +138,6 @@ export const {
   useCancelBookingMutation,
   useGetEscrowTransactionQuery,
   useInitializePaymentMutation,
-  useVerifyPaymentMutation,
-  useSubmitInspectionMutation,
+  useInitializeInspectionExtensionMutation,
   useInitiateDisputeMutation,
-  useGetDisputesQuery,
-  useGetDisputeByIdQuery,
 } = bookingsApi;

@@ -111,20 +111,13 @@ export default function LandlordProfileScreen() {
     return trimmed ? trimmed : fallback;
   };
 
-  const fullName = displayValue(profile.fullName, "Kampus Host");
-  const email = displayValue(profile.email, "host@kampus.ng");
+  const fullName = displayValue(profile.fullName, "Host account");
+  const email = displayValue(profile.email, "Email not provided");
   const phone = displayValue(profile.phone, "No phone number added");
   const bankName = displayValue(profile.bankName, "Not set");
   const bankAccountName = displayValue(profile.bankAccountName, "Not set");
   const bankAccountNumber = displayValue(profile.bankAccountNumber, "Not set");
   const bvn = displayValue(profile.bvn, "Not set");
-
-  const isProfileComplete =
-    profile.profileStatus?.toLowerCase() === "completed" ||
-    (fullName !== "Not set" &&
-      bankName !== "Not set" &&
-      bankAccountName !== "Not set" &&
-      bankAccountNumber !== "Not set");
 
   const handleRefresh = async () => {
     if (canFetch) {
@@ -221,7 +214,7 @@ export default function LandlordProfileScreen() {
       Toast.show({
         type: "success",
         text1: "Bank Account Saved",
-        text2: "Your automated rent escrow payouts are now active.",
+        text2: "Your payout bank details have been saved.",
       });
       setIsBankModalVisible(false);
     } catch (err: any) {
@@ -280,7 +273,7 @@ export default function LandlordProfileScreen() {
     <SafeAreaView
       style={[
         styles.safeArea,
-        { backgroundColor: isDark ? "#0A100D" : "#FAF8F5" },
+        { backgroundColor: theme.background },
       ]}
       edges={["top"]}
     >
@@ -290,7 +283,7 @@ export default function LandlordProfileScreen() {
           <Text
             style={[
               styles.screenTitle,
-              { color: isDark ? "#F3F4F6" : "#111827" },
+              { color: theme.text },
             ]}
           >
             Host Account
@@ -298,7 +291,7 @@ export default function LandlordProfileScreen() {
           <Text
             style={[
               styles.screenSubtitle,
-              { color: isDark ? "#9CA3AF" : "#6B7280" },
+              { color: theme.textSecondary },
             ]}
           >
             Manage payouts, verification & preferences
@@ -309,8 +302,8 @@ export default function LandlordProfileScreen() {
           style={[
             styles.helpIconBtn,
             {
-              backgroundColor: isDark ? "#17221C" : "#FFFFFF",
-              borderColor: isDark ? "#24372D" : "#E5E7EB",
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
             },
           ]}
           onPress={handleContactSupport}
@@ -319,7 +312,7 @@ export default function LandlordProfileScreen() {
           <MaterialIcons
             name="help-outline"
             size={20}
-            color={isDark ? "#D1D5DB" : "#374151"}
+            color={theme.textSecondary}
           />
         </TouchableOpacity>
       </View>
@@ -339,15 +332,14 @@ export default function LandlordProfileScreen() {
           />
         }
       >
-        {/* Luxury Hero Host Card */}
+        {/* Host account */}
         <View
           style={[
             styles.heroCard,
             {
-              backgroundColor: isDark ? "#0B261D" : "#0E4D38",
-              borderColor: isDark ? "#163E30" : "#135C44",
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
             },
-            shadows.card,
           ]}
         >
           <View style={styles.heroTopRow}>
@@ -356,149 +348,61 @@ export default function LandlordProfileScreen() {
               {profile.profilePicture ? (
                 <Image
                   source={{ uri: profile.profilePicture }}
-                  style={styles.avatarImage}
+                  style={[styles.avatarImage, { borderColor: theme.border }]}
                 />
               ) : (
-                <View style={styles.avatarInitialsContainer}>
-                  <Text style={styles.avatarInitialsText}>{initials}</Text>
+                <View
+                  style={[
+                    styles.avatarInitialsContainer,
+                    { backgroundColor: theme.surfaceVariant, borderColor: theme.border },
+                  ]}
+                >
+                  <Text style={[styles.avatarInitialsText, { color: theme.text }]}>{initials}</Text>
                 </View>
               )}
-              <View style={styles.verifiedDot}>
-                <MaterialIcons name="verified" size={16} color="#D49E35" />
-              </View>
+              {profile.isVerified && (
+                <View style={styles.verifiedDot}>
+                  <MaterialIcons name="verified" size={16} color={theme.success} />
+                </View>
+              )}
             </View>
 
             {/* Host Identity Details */}
             <View style={styles.heroDetails}>
               <View style={styles.nameRow}>
-                <Text style={styles.heroName} numberOfLines={1}>
+                <Text style={[styles.heroName, { color: theme.text }]} numberOfLines={1}>
                   {fullName}
                 </Text>
               </View>
 
-              <View style={styles.badgeRow}>
-                <View style={styles.superhostBadge}>
-                  <MaterialIcons name="star" size={12} color="#D49E35" />
-                  <Text style={styles.superhostText}>Superhost 4.9</Text>
-                </View>
-                <View style={styles.roleBadge}>
-                  <Text style={styles.roleBadgeText}>Verified Landlord</Text>
-                </View>
-              </View>
-
-              <Text style={styles.heroEmail} numberOfLines={1}>
+              <Text style={[styles.heroEmail, { color: theme.textSecondary }]} numberOfLines={1}>
                 {email}
+              </Text>
+              <Text style={[styles.accountStatus, { color: theme.textSecondary }]}>
+                {profile.isVerified ? "Verified landlord" : "Landlord account"}
               </Text>
             </View>
           </View>
 
           {/* Quick Perspective Switcher */}
           <TouchableOpacity
-            style={styles.perspectiveSwitchBtn}
+            style={[
+              styles.perspectiveSwitchBtn,
+              { backgroundColor: theme.surfaceVariant, borderColor: theme.border },
+            ]}
             onPress={handleSwitchToStudent}
             activeOpacity={0.85}
           >
-            <MaterialIcons name="swap-horiz" size={18} color="#D49E35" />
-            <Text style={styles.perspectiveSwitchText}>
+            <MaterialIcons name="swap-horiz" size={18} color={theme.textSecondary} />
+            <Text style={[styles.perspectiveSwitchText, { color: theme.text }]}>
               Switch to Student View
             </Text>
             <MaterialIcons
               name="chevron-right"
               size={16}
-              color="rgba(255,255,255,0.7)"
+              color={theme.textSecondary}
             />
           </TouchableOpacity>
-        </View>
-
-        {/* Host Reliability & Trust Metrics Strip */}
-        <View style={styles.metricsContainer}>
-          <View
-            style={[
-              styles.metricCard,
-              {
-                backgroundColor: isDark ? "#17221C" : "#FFFFFF",
-                borderColor: isDark ? "#24372D" : "#E5E7EB",
-              },
-            ]}
-          >
-            <MaterialIcons name="shield" size={18} color={theme.primary} />
-            <Text
-              style={[
-                styles.metricValue,
-                { color: isDark ? "#F3F4F6" : "#111827" },
-              ]}
-            >
-              Tier 1
-            </Text>
-            <Text
-              style={[
-                styles.metricLabel,
-                { color: isDark ? "#9CA3AF" : "#6B7280" },
-              ]}
-            >
-              KYC Status
-            </Text>
-          </View>
-
-          <View
-            style={[
-              styles.metricCard,
-              {
-                backgroundColor: isDark ? "#17221C" : "#FFFFFF",
-                borderColor: isDark ? "#24372D" : "#E5E7EB",
-              },
-            ]}
-          >
-            <MaterialIcons
-              name="lock-clock"
-              size={18}
-              color="#D49E35"
-            />
-            <Text
-              style={[
-                styles.metricValue,
-                { color: isDark ? "#F3F4F6" : "#111827" },
-              ]}
-            >
-              100%
-            </Text>
-            <Text
-              style={[
-                styles.metricLabel,
-                { color: isDark ? "#9CA3AF" : "#6B7280" },
-              ]}
-            >
-              Escrow Release
-            </Text>
-          </View>
-
-          <View
-            style={[
-              styles.metricCard,
-              {
-                backgroundColor: isDark ? "#17221C" : "#FFFFFF",
-                borderColor: isDark ? "#24372D" : "#E5E7EB",
-              },
-            ]}
-          >
-            <MaterialIcons name="bolt" size={18} color="#10B981" />
-            <Text
-              style={[
-                styles.metricValue,
-                { color: isDark ? "#F3F4F6" : "#111827" },
-              ]}
-            >
-              24–48h
-            </Text>
-            <Text
-              style={[
-                styles.metricLabel,
-                { color: isDark ? "#9CA3AF" : "#6B7280" },
-              ]}
-            >
-              Disbursement
-            </Text>
-          </View>
         </View>
 
         {/* Payout & Settlement Hub (Financial Grade) */}
@@ -509,18 +413,18 @@ export default function LandlordProfileScreen() {
                 style={[
                   styles.sectionTitle,
                   styles.titleInRow,
-                  { color: isDark ? "#F3F4F6" : "#111827" },
+                  { color: theme.text },
                 ]}
               >
-                Payout Settlement Account
+                Payout account
               </Text>
 
               <TouchableOpacity
                 style={[
                   styles.editPillBtn,
                   {
-                    backgroundColor: isDark ? "#1C2F25" : "#E8F5EF",
-                    borderColor: isDark ? "#294D3B" : "#CFE7DC",
+                    backgroundColor: theme.surfaceVariant,
+                    borderColor: theme.border,
                   },
                 ]}
                 onPress={handleOpenBankEditor}
@@ -536,10 +440,10 @@ export default function LandlordProfileScreen() {
             <Text
               style={[
                 styles.sectionSubtitle,
-                { color: isDark ? "#9CA3AF" : "#6B7280" },
+                { color: theme.textSecondary },
               ]}
             >
-              Automated direct deposit for confirmed room bookings
+              Bank details for property payouts
             </Text>
           </View>
 
@@ -548,8 +452,8 @@ export default function LandlordProfileScreen() {
             style={[
               styles.bankAccountCard,
               {
-                backgroundColor: isDark ? "#17221C" : "#FFFFFF",
-                borderColor: isDark ? "#24372D" : "#E5E7EB",
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
               },
               shadows.subtle,
             ]}
@@ -567,7 +471,7 @@ export default function LandlordProfileScreen() {
                 <Text
                   style={[
                     styles.bankCardBankName,
-                    { color: isDark ? "#F3F4F6" : "#111827" },
+                    { color: theme.text },
                   ]}
                 >
                   {bankName !== "Not set" ? bankName : "No Bank Added Yet"}
@@ -575,7 +479,7 @@ export default function LandlordProfileScreen() {
                 <Text
                   style={[
                     styles.bankCardHolderName,
-                    { color: isDark ? "#9CA3AF" : "#6B7280" },
+                    { color: theme.textSecondary },
                   ]}
                 >
                   {bankAccountName !== "Not set"
@@ -584,18 +488,12 @@ export default function LandlordProfileScreen() {
                 </Text>
               </View>
 
-              {bankAccountNumber !== "Not set" && (
-                <View style={styles.activeEscrowChip}>
-                  <View style={styles.activeDot} />
-                  <Text style={styles.activeEscrowText}>Active</Text>
-                </View>
-              )}
             </View>
 
             <View
               style={[
                 styles.cardDivider,
-                { backgroundColor: isDark ? "#24372D" : "#F3F4F6" },
+                { backgroundColor: theme.surfaceVariant },
               ]}
             />
 
@@ -604,7 +502,7 @@ export default function LandlordProfileScreen() {
                 <Text
                   style={[
                     styles.bankFooterLabel,
-                    { color: isDark ? "#9CA3AF" : "#6B7280" },
+                    { color: theme.textSecondary },
                   ]}
                 >
                   NUBAN Account Number
@@ -612,7 +510,7 @@ export default function LandlordProfileScreen() {
                 <Text
                   style={[
                     styles.bankAccountNumberText,
-                    { color: isDark ? "#F3F4F6" : "#111827" },
+                    { color: theme.text },
                   ]}
                 >
                   {bankAccountNumber !== "Not set"
@@ -641,45 +539,12 @@ export default function LandlordProfileScreen() {
           </View>
         </View>
 
-        {/* Kampus Escrow Guarantee Notice */}
-        <View
-          style={[
-            styles.escrowNoticeCard,
-            {
-              backgroundColor: isDark ? "#11261D" : "#EFFBF5",
-              borderColor: isDark ? "#1C4333" : "#C8EBD9",
-            },
-          ]}
-        >
-          <MaterialIcons name="verified-user" size={22} color={theme.primary} />
-          <View style={styles.escrowNoticeContent}>
-            <Text
-              style={[
-                styles.escrowNoticeTitle,
-                { color: isDark ? "#A7F3D0" : "#0E4D38" },
-              ]}
-            >
-              100% Kampus Escrow Protection
-            </Text>
-            <Text
-              style={[
-                styles.escrowNoticeBody,
-                { color: isDark ? "#6EE7B7" : "#1C6B50" },
-              ]}
-            >
-              Student rent is held safely in our licensed custodial escrow
-              account. Payouts are transferred automatically to your verified
-              bank within 24 hours of successful room check-in.
-            </Text>
-          </View>
-        </View>
-
         {/* Contact Information Group */}
         <View style={styles.section}>
           <Text
             style={[
               styles.sectionTitle,
-              { color: isDark ? "#F3F4F6" : "#111827" },
+              { color: theme.text },
             ]}
           >
             Contact Information
@@ -689,8 +554,8 @@ export default function LandlordProfileScreen() {
             style={[
               styles.groupCard,
               {
-                backgroundColor: isDark ? "#17221C" : "#FFFFFF",
-                borderColor: isDark ? "#24372D" : "#E5E7EB",
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
               },
             ]}
           >
@@ -702,7 +567,7 @@ export default function LandlordProfileScreen() {
                 <Text
                   style={[
                     styles.itemLabel,
-                    { color: isDark ? "#9CA3AF" : "#6B7280" },
+                    { color: theme.textSecondary },
                   ]}
                 >
                   Phone Number
@@ -710,7 +575,7 @@ export default function LandlordProfileScreen() {
                 <Text
                   style={[
                     styles.itemValue,
-                    { color: isDark ? "#F3F4F6" : "#111827" },
+                    { color: theme.text },
                   ]}
                 >
                   {phone}
@@ -721,7 +586,7 @@ export default function LandlordProfileScreen() {
             <View
               style={[
                 styles.cardDivider,
-                { backgroundColor: isDark ? "#24372D" : "#F3F4F6" },
+                { backgroundColor: theme.surfaceVariant },
               ]}
             />
 
@@ -733,7 +598,7 @@ export default function LandlordProfileScreen() {
                 <Text
                   style={[
                     styles.itemLabel,
-                    { color: isDark ? "#9CA3AF" : "#6B7280" },
+                    { color: theme.textSecondary },
                   ]}
                 >
                   Email Address
@@ -741,7 +606,7 @@ export default function LandlordProfileScreen() {
                 <Text
                   style={[
                     styles.itemValue,
-                    { color: isDark ? "#F3F4F6" : "#111827" },
+                    { color: theme.text },
                   ]}
                 >
                   {email}
@@ -756,7 +621,7 @@ export default function LandlordProfileScreen() {
           <Text
             style={[
               styles.sectionTitle,
-              { color: isDark ? "#F3F4F6" : "#111827" },
+              { color: theme.text },
             ]}
           >
             Preferences & Security
@@ -766,8 +631,8 @@ export default function LandlordProfileScreen() {
             style={[
               styles.groupCard,
               {
-                backgroundColor: isDark ? "#17221C" : "#FFFFFF",
-                borderColor: isDark ? "#24372D" : "#E5E7EB",
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
               },
             ]}
           >
@@ -782,7 +647,7 @@ export default function LandlordProfileScreen() {
                 <Text
                   style={[
                     styles.settingTitle,
-                    { color: isDark ? "#F3F4F6" : "#111827" },
+                    { color: theme.text },
                   ]}
                 >
                   Dark Mode Theme
@@ -802,7 +667,7 @@ export default function LandlordProfileScreen() {
             <View
               style={[
                 styles.cardDivider,
-                { backgroundColor: isDark ? "#24372D" : "#F3F4F6" },
+                { backgroundColor: theme.surfaceVariant },
               ]}
             />
 
@@ -818,7 +683,7 @@ export default function LandlordProfileScreen() {
                   <Text
                     style={[
                       styles.settingTitle,
-                      { color: isDark ? "#F3F4F6" : "#111827" },
+                      { color: theme.text },
                     ]}
                   >
                     Booking & Escrow Alerts
@@ -826,7 +691,7 @@ export default function LandlordProfileScreen() {
                   <Text
                     style={[
                       styles.settingSub,
-                      { color: isDark ? "#9CA3AF" : "#6B7280" },
+                      { color: theme.textSecondary },
                     ]}
                   >
                     Instant SMS & push for new student reservations
@@ -847,7 +712,7 @@ export default function LandlordProfileScreen() {
             <View
               style={[
                 styles.cardDivider,
-                { backgroundColor: isDark ? "#24372D" : "#F3F4F6" },
+                { backgroundColor: theme.surfaceVariant },
               ]}
             />
 
@@ -863,7 +728,7 @@ export default function LandlordProfileScreen() {
                   <Text
                     style={[
                       styles.settingTitle,
-                      { color: isDark ? "#F3F4F6" : "#111827" },
+                      { color: theme.text },
                     ]}
                   >
                     Biometric Payout Protection
@@ -871,7 +736,7 @@ export default function LandlordProfileScreen() {
                   <Text
                     style={[
                       styles.settingSub,
-                      { color: isDark ? "#9CA3AF" : "#6B7280" },
+                      { color: theme.textSecondary },
                     ]}
                   >
                     Require Face ID / Touch ID before editing bank details
@@ -896,7 +761,7 @@ export default function LandlordProfileScreen() {
           <Text
             style={[
               styles.sectionTitle,
-              { color: isDark ? "#F3F4F6" : "#111827" },
+              { color: theme.text },
             ]}
           >
             Support & Host Concierge
@@ -906,8 +771,8 @@ export default function LandlordProfileScreen() {
             style={[
               styles.groupCard,
               {
-                backgroundColor: isDark ? "#17221C" : "#FFFFFF",
-                borderColor: isDark ? "#24372D" : "#E5E7EB",
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
               },
             ]}
           >
@@ -921,7 +786,7 @@ export default function LandlordProfileScreen() {
                 <Text
                   style={[
                     styles.menuText,
-                    { color: isDark ? "#F3F4F6" : "#111827" },
+                    { color: theme.text },
                   ]}
                 >
                   WhatsApp Landlord Concierge
@@ -930,14 +795,14 @@ export default function LandlordProfileScreen() {
               <MaterialIcons
                 name="chevron-right"
                 size={20}
-                color={isDark ? "#6B7280" : "#9CA3AF"}
+                color={theme.textTertiary}
               />
             </TouchableOpacity>
 
             <View
               style={[
                 styles.cardDivider,
-                { backgroundColor: isDark ? "#24372D" : "#F3F4F6" },
+                { backgroundColor: theme.surfaceVariant },
               ]}
             />
 
@@ -946,7 +811,7 @@ export default function LandlordProfileScreen() {
               onPress={() =>
                 Alert.alert(
                   "Escrow Settlement Policy",
-                  "Kampus Escrow holds student accommodation fees in trust. Funds are disbursed to verified landlord bank accounts after physical inspection completion.",
+                  "Kampus records provider-confirmed payments and inspection approval. Verification queues payout processing; fund custody and transfer timing depend on the configured payment provider.",
                 )
               }
               activeOpacity={0.7}
@@ -956,7 +821,7 @@ export default function LandlordProfileScreen() {
                 <Text
                   style={[
                     styles.menuText,
-                    { color: isDark ? "#F3F4F6" : "#111827" },
+                    { color: theme.text },
                   ]}
                 >
                   Landlord Terms & Payout Policy
@@ -965,7 +830,7 @@ export default function LandlordProfileScreen() {
               <MaterialIcons
                 name="chevron-right"
                 size={20}
-                color={isDark ? "#6B7280" : "#9CA3AF"}
+                color={theme.textTertiary}
               />
             </TouchableOpacity>
           </View>
@@ -1002,8 +867,8 @@ export default function LandlordProfileScreen() {
             style={[
               styles.modalSheet,
               {
-                backgroundColor: isDark ? "#17221C" : "#FFFFFF",
-                borderColor: isDark ? "#24372D" : "#E5E7EB",
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
               },
             ]}
           >
@@ -1012,7 +877,7 @@ export default function LandlordProfileScreen() {
                 <Text
                   style={[
                     styles.modalTitle,
-                    { color: isDark ? "#F3F4F6" : "#111827" },
+                    { color: theme.text },
                   ]}
                 >
                   Payout Settlement Details
@@ -1020,7 +885,7 @@ export default function LandlordProfileScreen() {
                 <Text
                   style={[
                     styles.modalSubtitle,
-                    { color: isDark ? "#9CA3AF" : "#6B7280" },
+                    { color: theme.textSecondary },
                   ]}
                 >
                   Enter your verified Nigerian bank account for automated rent payouts
@@ -1034,7 +899,7 @@ export default function LandlordProfileScreen() {
                 <MaterialIcons
                   name="close"
                   size={22}
-                  color={isDark ? "#9CA3AF" : "#6B7280"}
+                  color={theme.textSecondary}
                 />
               </TouchableOpacity>
             </View>
@@ -1047,7 +912,7 @@ export default function LandlordProfileScreen() {
               <Text
                 style={[
                   styles.fieldLabel,
-                  { color: isDark ? "#D1D5DB" : "#374151" },
+                  { color: theme.textSecondary },
                 ]}
               >
                 Select Commercial Bank
@@ -1063,14 +928,10 @@ export default function LandlordProfileScreen() {
                         {
                           backgroundColor: isSelected
                             ? theme.primary
-                            : isDark
-                              ? "#1F2F27"
-                              : "#F3F4F6",
+                            : theme.surfaceVariant,
                           borderColor: isSelected
                             ? theme.primary
-                            : isDark
-                              ? "#2F4A3C"
-                              : "#E5E7EB",
+                            : theme.border,
                         },
                       ]}
                       onPress={() => setEditedBankName(b)}
@@ -1081,9 +942,7 @@ export default function LandlordProfileScreen() {
                           {
                             color: isSelected
                               ? "#FFFFFF"
-                              : isDark
-                                ? "#D1D5DB"
-                                : "#374151",
+                              : theme.textSecondary,
                             fontFamily: isSelected
                               ? typography.fonts.bold
                               : typography.fonts.medium,
@@ -1102,7 +961,7 @@ export default function LandlordProfileScreen() {
                 <Text
                   style={[
                     styles.fieldLabel,
-                    { color: isDark ? "#D1D5DB" : "#374151" },
+                    { color: theme.textSecondary },
                   ]}
                 >
                   Bank Name *
@@ -1111,13 +970,13 @@ export default function LandlordProfileScreen() {
                   style={[
                     styles.textInput,
                     {
-                      backgroundColor: isDark ? "#101814" : "#F9FAFB",
-                      borderColor: isDark ? "#24372D" : "#D1D5DB",
-                      color: isDark ? "#F3F4F6" : "#111827",
+                      backgroundColor: theme.surfaceMuted,
+                      borderColor: theme.border,
+                      color: theme.text,
                     },
                   ]}
                   placeholder="e.g. Access Bank"
-                  placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                  placeholderTextColor={theme.textTertiary}
                   value={editedBankName}
                   onChangeText={setEditedBankName}
                 />
@@ -1129,7 +988,7 @@ export default function LandlordProfileScreen() {
                   <Text
                     style={[
                       styles.fieldLabel,
-                      { color: isDark ? "#D1D5DB" : "#374151" },
+                      { color: theme.textSecondary },
                     ]}
                   >
                     10-Digit NUBAN Account Number *
@@ -1141,9 +1000,7 @@ export default function LandlordProfileScreen() {
                         color:
                           editedBankAccountNumber.length === 10
                             ? "#10B981"
-                            : isDark
-                              ? "#9CA3AF"
-                              : "#6B7280",
+                            : theme.textSecondary,
                       },
                     ]}
                   >
@@ -1154,18 +1011,16 @@ export default function LandlordProfileScreen() {
                   style={[
                     styles.textInput,
                     {
-                      backgroundColor: isDark ? "#101814" : "#F9FAFB",
+                      backgroundColor: theme.surfaceMuted,
                       borderColor:
                         editedBankAccountNumber.length === 10
                           ? "#10B981"
-                          : isDark
-                            ? "#24372D"
-                            : "#D1D5DB",
-                      color: isDark ? "#F3F4F6" : "#111827",
+                          : theme.border,
+                      color: theme.text,
                     },
                   ]}
                   placeholder="0123456789"
-                  placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                  placeholderTextColor={theme.textTertiary}
                   value={editedBankAccountNumber}
                   onChangeText={setEditedBankAccountNumber}
                   keyboardType="numeric"
@@ -1178,7 +1033,7 @@ export default function LandlordProfileScreen() {
                 <Text
                   style={[
                     styles.fieldLabel,
-                    { color: isDark ? "#D1D5DB" : "#374151" },
+                    { color: theme.textSecondary },
                   ]}
                 >
                   Account Name as Registered on Bank *
@@ -1187,13 +1042,13 @@ export default function LandlordProfileScreen() {
                   style={[
                     styles.textInput,
                     {
-                      backgroundColor: isDark ? "#101814" : "#F9FAFB",
-                      borderColor: isDark ? "#24372D" : "#D1D5DB",
-                      color: isDark ? "#F3F4F6" : "#111827",
+                      backgroundColor: theme.surfaceMuted,
+                      borderColor: theme.border,
+                      color: theme.text,
                     },
                   ]}
                   placeholder="e.g. John Doe / Adebayo Enterprises"
-                  placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                  placeholderTextColor={theme.textTertiary}
                   value={editedBankAccountName}
                   onChangeText={setEditedBankAccountName}
                 />
@@ -1204,7 +1059,7 @@ export default function LandlordProfileScreen() {
                 <Text
                   style={[
                     styles.fieldLabel,
-                    { color: isDark ? "#D1D5DB" : "#374151" },
+                    { color: theme.textSecondary },
                   ]}
                 >
                   Bank Verification Number (BVN)
@@ -1213,13 +1068,13 @@ export default function LandlordProfileScreen() {
                   style={[
                     styles.textInput,
                     {
-                      backgroundColor: isDark ? "#101814" : "#F9FAFB",
-                      borderColor: isDark ? "#24372D" : "#D1D5DB",
-                      color: isDark ? "#F3F4F6" : "#111827",
+                      backgroundColor: theme.surfaceMuted,
+                      borderColor: theme.border,
+                      color: theme.text,
                     },
                   ]}
-                  placeholder="11-digit BVN (Optional for Instant KYC)"
-                  placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                  placeholder="11-digit BVN (Optional for account verification)"
+                  placeholderTextColor={theme.textTertiary}
                   value={editedBvn}
                   onChangeText={setEditedBvn}
                   keyboardType="numeric"
@@ -1229,7 +1084,7 @@ export default function LandlordProfileScreen() {
                 <Text
                   style={[
                     styles.fieldHelpText,
-                    { color: isDark ? "#9CA3AF" : "#6B7280" },
+                    { color: theme.textSecondary },
                   ]}
                 >
                   Your BVN is encrypted with 256-bit AES for name validation per
@@ -1243,8 +1098,8 @@ export default function LandlordProfileScreen() {
                   style={[
                     styles.modalCancelBtn,
                     {
-                      backgroundColor: isDark ? "#1F2F27" : "#F3F4F6",
-                      borderColor: isDark ? "#24372D" : "#E5E7EB",
+                      backgroundColor: theme.surfaceVariant,
+                      borderColor: theme.border,
                     },
                   ]}
                   onPress={() => setIsBankModalVisible(false)}
@@ -1253,7 +1108,7 @@ export default function LandlordProfileScreen() {
                   <Text
                     style={[
                       styles.modalCancelBtnText,
-                      { color: isDark ? "#D1D5DB" : "#374151" },
+                      { color: theme.textSecondary },
                     ]}
                   >
                     Cancel
@@ -1270,9 +1125,9 @@ export default function LandlordProfileScreen() {
                   activeOpacity={0.85}
                 >
                   {isUpdating ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
+                    <ActivityIndicator size="small" color={theme.buttonText} />
                   ) : (
-                    <Text style={styles.modalSaveBtnText}>
+                    <Text style={[styles.modalSaveBtnText, { color: theme.buttonText }]}>
                       Save Bank Details
                     </Text>
                   )}
@@ -1414,9 +1269,13 @@ const styles = StyleSheet.create({
     fontFamily: typography.fonts.medium,
   },
   heroEmail: {
-    color: "rgba(255, 255, 255, 0.75)",
     fontSize: 12,
     fontFamily: typography.fonts.regular,
+  },
+  accountStatus: {
+    fontSize: 11,
+    fontFamily: typography.fonts.medium,
+    marginTop: 3,
   },
   perspectiveSwitchBtn: {
     flexDirection: "row",

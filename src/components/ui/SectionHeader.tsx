@@ -28,7 +28,7 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
   style,
   ...props
 }) => {
-  const { theme, isDark } = useTheme();
+  const { theme } = useTheme();
 
   return (
     <View style={[styles.container, style]} {...props}>
@@ -51,7 +51,7 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
               style={[
                 styles.countBadge,
                 {
-                  backgroundColor: isDark ? "#172820" : "#E8F5EF",
+                  backgroundColor: theme.infoLight,
                 },
               ]}
             >
@@ -59,7 +59,7 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
                 style={[
                   styles.countText,
                   {
-                    color: theme.primary,
+                    color: theme.info,
                     fontFamily: typography.fonts.semiBold,
                   },
                 ]}

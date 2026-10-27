@@ -13,6 +13,7 @@ export const notificationsApi = createApi({
   endpoints: (builder) => ({
     getNotifications: builder.query<NotificationsResponse, void>({
       query: () => "/notifications",
+      transformResponse: (response: any) => response?.data ?? response,
       providesTags: ["Notifications"],
     }),
 
@@ -45,9 +46,9 @@ export const notificationsApi = createApi({
       invalidatesTags: ["Notifications"],
     }),
 
-    clearAllNotifications: builder.mutation<void, void>({
+    markAllNotificationsAsRead: builder.mutation<void, void>({
       query: () => ({
-        url: "/notifications/clear",
+        url: "/notifications/read-all",
         method: "POST",
       }),
       invalidatesTags: ["Notifications"],
@@ -58,5 +59,5 @@ export const notificationsApi = createApi({
 export const {
   useGetNotificationsQuery,
   useMarkNotificationAsReadMutation,
-  useClearAllNotificationsMutation,
+  useMarkAllNotificationsAsReadMutation,
 } = notificationsApi;

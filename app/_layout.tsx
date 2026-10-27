@@ -9,6 +9,8 @@ import {
   PlusJakartaSans_800ExtraBold,
   useFonts,
 } from "@expo-google-fonts/plus-jakarta-sans";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
@@ -25,6 +27,8 @@ function RootLayoutContent() {
     // Backwards-compatible aliases so existing screens render Plus Jakarta Sans:
     "Atkinson-Regular": PlusJakartaSans_400Regular,
     "Atkinson-Bold": PlusJakartaSans_700Bold,
+    ...MaterialIcons.font,
+    ...Ionicons.font,
   });
 
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);

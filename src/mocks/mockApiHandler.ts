@@ -41,6 +41,87 @@ const bookingsSeed = ((MOCK_BOOKINGS_PAGINATED as any).data ??
 const mockBookings = [...bookingsSeed];
 const mockSavedLodgeIds = new Set<string>();
 
+const mockLandlordBookings: any[] = [
+  {
+    id: "booking_L001",
+    lodgeId: "lodge_001",
+    tenantId: "student_001",
+    tenantName: "Ahmed Hassan",
+    tenantEmail: "ahmed@university.edu.ng",
+    tenantPhone: "+2348012345678",
+    moveInDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    specialRequests: "Please provide extra bedding",
+    estimatedRent: 150000,
+    serviceFee: 25000,
+    totalPrice: 175000,
+    status: "pending",
+    createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+    escrow: {
+      id: "escrow_L001",
+      bookingId: "booking_L001",
+      amount: 175000,
+      status: "pending",
+      inspectionCode: "INSP-782194",
+      inspectionDeadline: new Date(
+        Date.now() + 21 * 24 * 60 * 60 * 1000,
+      ).toISOString(),
+      isInspected: false,
+    },
+  },
+  {
+    id: "booking_L002",
+    lodgeId: "lodge_002",
+    tenantId: "student_002",
+    tenantName: "Chioma Okafor",
+    tenantEmail: "chioma@university.edu.ng",
+    tenantPhone: "+2348123456789",
+    moveInDate: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString(),
+    specialRequests: undefined,
+    estimatedRent: 120000,
+    serviceFee: 20000,
+    totalPrice: 140000,
+    status: "confirmed",
+    createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
+    escrow: {
+      id: "escrow_L002",
+      bookingId: "booking_L002",
+      amount: 140000,
+      status: "held",
+      inspectionCode: "INSP-482910",
+      inspectionDeadline: new Date(
+        Date.now() + 10 * 24 * 60 * 60 * 1000,
+      ).toISOString(),
+      isInspected: false,
+    },
+  },
+  {
+    id: "booking_L003",
+    lodgeId: "lodge_003",
+    tenantId: "student_003",
+    tenantName: "Oluwaseun Adebayo",
+    tenantEmail: "oluwaseun@university.edu.ng",
+    tenantPhone: "+2349087654321",
+    moveInDate: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString(),
+    specialRequests: "Needs parking space",
+    estimatedRent: 180000,
+    serviceFee: 30000,
+    totalPrice: 210000,
+    status: "rejected",
+    createdAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString(),
+    escrow: {
+      id: "escrow_L003",
+      bookingId: "booking_L003",
+      amount: 210000,
+      status: "refunded",
+      inspectionCode: "INSP-192837",
+      inspectionDeadline: new Date(
+        Date.now() - 16 * 24 * 60 * 60 * 1000,
+      ).toISOString(),
+      isInspected: false,
+    },
+  },
+];
+
 // Mock notifications data
 const mockNotifications = [
   {
@@ -222,73 +303,15 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
     url.includes("/landlords/bookings") &&
     !url.includes("/confirm") &&
     !url.includes("/reject") &&
+    !url.includes("/verify-inspection") &&
     method === "GET"
   ) {
-    // Mock get landlord bookings by status
-    // Extract status from query params
     const statusMatch = url.match(/[?&]status=([^&]+)/);
-    const status = statusMatch ? statusMatch[1] : "pending";
+    const rawStatus = statusMatch ? statusMatch[1] : "pending";
+    const status = rawStatus.toLowerCase();
 
-    // Mock landlord booking data
-    const mockLandlordBookings = [
-      {
-        id: "booking_L001",
-        lodgeId: "lodge_001",
-        tenantId: "student_001",
-        tenantName: "Ahmed Hassan",
-        tenantEmail: "ahmed@university.edu.ng",
-        tenantPhone: "+2348012345678",
-        moveInDate: new Date(
-          Date.now() + 7 * 24 * 60 * 60 * 1000,
-        ).toISOString(),
-        specialRequests: "Please provide extra bedding",
-        estimatedRent: 150000,
-        serviceFee: 25000,
-        totalPrice: 175000,
-        status: "pending",
-        createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-      },
-      {
-        id: "booking_L002",
-        lodgeId: "lodge_002",
-        tenantId: "student_002",
-        tenantName: "Chioma Okafor",
-        tenantEmail: "chioma@university.edu.ng",
-        tenantPhone: "+2348123456789",
-        moveInDate: new Date(
-          Date.now() + 14 * 24 * 60 * 60 * 1000,
-        ).toISOString(),
-        specialRequests: undefined,
-        estimatedRent: 120000,
-        serviceFee: 20000,
-        totalPrice: 140000,
-        status: "confirmed",
-        createdAt: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
-      },
-      {
-        id: "booking_L003",
-        lodgeId: "lodge_003",
-        tenantId: "student_003",
-        tenantName: "Oluwaseun Adebayo",
-        tenantEmail: "oluwaseun@university.edu.ng",
-        tenantPhone: "+2349087654321",
-        moveInDate: new Date(
-          Date.now() - 30 * 24 * 60 * 60 * 1000,
-        ).toISOString(),
-        specialRequests: "Needs parking space",
-        estimatedRent: 180000,
-        serviceFee: 30000,
-        totalPrice: 210000,
-        status: "rejected",
-        createdAt: new Date(
-          Date.now() - 10 * 24 * 60 * 60 * 1000,
-        ).toISOString(),
-      },
-    ];
-
-    // Filter by status
     const filteredBookings = mockLandlordBookings.filter(
-      (booking) => booking.status === status,
+      (booking) => String(booking.status).toLowerCase() === status,
     );
 
     return {
@@ -297,8 +320,9 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
       body: {
         items: filteredBookings,
         total: filteredBookings.length,
-        pendingCount: mockLandlordBookings.filter((b) => b.status === "pending")
-          .length,
+        pendingCount: mockLandlordBookings.filter(
+          (b) => String(b.status).toLowerCase() === "pending",
+        ).length,
       },
     };
   }
@@ -308,14 +332,23 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
     url.includes("/confirm") &&
     method === "POST"
   ) {
-    // Mock confirm booking
+    const parts = url.split("?")[0].split("/");
+    const bookingId = parts[parts.length - 2];
+    const target = mockLandlordBookings.find((b) => b.id === bookingId);
+    if (target) {
+      target.status = "confirmed";
+      if (target.escrow) {
+        target.escrow.status = "held";
+      }
+    }
+
     return {
       status: 200,
       ok: true,
       body: {
-        id: "booking_L001",
+        id: bookingId || "booking_L001",
         status: "confirmed",
-        message: "Booking confirmed successfully",
+        message: "Booking confirmed successfully. Escrow funds secured.",
       },
     };
   }
@@ -325,14 +358,57 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
     url.includes("/reject") &&
     method === "POST"
   ) {
-    // Mock reject booking
+    const parts = url.split("?")[0].split("/");
+    const bookingId = parts[parts.length - 2];
+    const target = mockLandlordBookings.find((b) => b.id === bookingId);
+    if (target) {
+      target.status = "rejected";
+      if (target.escrow) {
+        target.escrow.status = "refunded";
+      }
+    }
+
     return {
       status: 200,
       ok: true,
       body: {
-        id: "booking_L001",
+        id: bookingId || "booking_L001",
         status: "rejected",
-        message: "Booking rejected successfully",
+        message: "Booking rejected. Escrow deposit refunded to student.",
+      },
+    };
+  }
+
+  if (
+    url.includes("/landlords/bookings") &&
+    url.includes("/verify-inspection") &&
+    method === "POST"
+  ) {
+    const parts = url.split("?")[0].split("/");
+    const bookingId = parts[parts.length - 2];
+    const target = mockLandlordBookings.find((b) => b.id === bookingId);
+    const inspectionCode = body?.inspectionCode?.trim()?.toUpperCase();
+
+    if (target && target.escrow) {
+      target.escrow.isInspected = true;
+      target.escrow.status = "released";
+      target.status = "confirmed";
+      target.isInspected = true;
+    }
+
+    return {
+      status: 200,
+      ok: true,
+      body: {
+        success: true,
+        message:
+          "Inspection code verified successfully! Rent funds released to your bank account.",
+        data: {
+          id: bookingId,
+          isInspected: true,
+          status: "released",
+          payoutAmount: target?.totalPrice ?? 140000,
+        },
       },
     };
   }
@@ -516,7 +592,11 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
     return {
       status: 200,
       ok: true,
-      body: booking,
+      body: {
+        success: true,
+        data: booking,
+        ...booking,
+      },
     };
   }
 
@@ -577,6 +657,10 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
       body: {
         success: true,
         message: "Booking created successfully",
+        data: {
+          booking: newBooking,
+          escrow: newBooking.escrow,
+        },
         booking: newBooking,
         escrow: newBooking.escrow,
       },
@@ -628,7 +712,10 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
   }
 
   // ==================== PAYMENT ENDPOINTS ====================
-  if (url.includes("/initialize-payment") && method === "POST") {
+  if (
+    (url.includes("/initialize-payment") || url.includes("/payments/init")) &&
+    method === "POST"
+  ) {
     return {
       status: 200,
       ok: true,
@@ -675,16 +762,30 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
   }
 
   // ==================== INSPECTION ENDPOINTS ====================
-  if (url.includes("/submit-inspection") && method === "POST") {
-    // Inspection submitted: transition booking "active" → "completed", escrow "held" → "released"
-    const bookingId = url.split("/").slice(-2, -1)[0];
+  if (
+    (url.includes("/submit-inspection") ||
+      url.includes("/approve-inspection")) &&
+    method === "POST"
+  ) {
+    const parts = url.split("?")[0].split("/");
+    const bookingId = parts[parts.length - 2];
     if (bookingId) {
       const bookingIndex = mockBookings.findIndex((b) => b.id === bookingId);
       if (bookingIndex !== -1) {
         mockBookings[bookingIndex].status = "completed";
-        mockBookings[bookingIndex].escrow.status = "released";
-        mockBookings[bookingIndex].escrow.isInspected = true;
+        if (mockBookings[bookingIndex].escrow) {
+          mockBookings[bookingIndex].escrow.status = "released";
+          mockBookings[bookingIndex].escrow.isInspected = true;
+          mockBookings[bookingIndex].escrow.releasedAt = new Date().toISOString();
+        }
         mockBookings[bookingIndex].updatedAt = new Date().toISOString();
+      }
+
+      const lBooking = mockLandlordBookings.find((b) => b.id === bookingId);
+      if (lBooking && lBooking.escrow) {
+        lBooking.escrow.status = "released";
+        lBooking.escrow.isInspected = true;
+        lBooking.status = "confirmed";
       }
     }
 
@@ -694,27 +795,61 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
       body: {
         success: true,
         message:
-          "Inspection submitted successfully. Booking completed & funds released.",
+          "Inspection approved successfully! Booking completed & funds released to landlord.",
         data: {
+          id: bookingId,
           status: "completed",
           submittedAt: new Date().toISOString(),
-          notes: body.notes,
+          escrow: {
+            status: "released",
+            isInspected: true,
+            releasedAt: new Date().toISOString(),
+          },
         },
       },
     };
   }
 
   // ==================== DISPUTE ENDPOINTS ====================
-  if (url.includes("/disputes") && method === "POST") {
+  if (
+    (url.includes("/disputes") || url.includes("/dispute")) &&
+    method === "POST"
+  ) {
+    const parts = url.split("?")[0].split("/");
+    const bookingId = body?.bookingId || (parts[parts.length - 1] === "dispute" ? parts[parts.length - 2] : undefined);
+
+    if (bookingId) {
+      const bookingIndex = mockBookings.findIndex((b) => b.id === bookingId);
+      if (bookingIndex !== -1) {
+        mockBookings[bookingIndex].status = "disputed";
+        if (mockBookings[bookingIndex].escrow) {
+          mockBookings[bookingIndex].escrow.status = "disputed";
+        }
+        mockBookings[bookingIndex].updatedAt = new Date().toISOString();
+      }
+
+      const lBooking = mockLandlordBookings.find((b) => b.id === bookingId);
+      if (lBooking) {
+        lBooking.status = "rejected"; // or disputed
+        if (lBooking.escrow) {
+          lBooking.escrow.status = "disputed";
+        }
+      }
+    }
+
+    const disputeId = "dispute_" + Date.now();
     return {
       status: 201,
       ok: true,
       body: {
         success: true,
-        message: "Dispute initiated successfully",
+        message: "Dispute opened successfully. Escrow funds have been locked.",
         data: {
-          id: "dispute_" + Date.now(),
+          id: disputeId,
+          bookingId,
           status: "open",
+          reason: body?.reason || body?.category || "Inspection issue",
+          description: body?.description || "",
           createdAt: new Date().toISOString(),
         },
       },

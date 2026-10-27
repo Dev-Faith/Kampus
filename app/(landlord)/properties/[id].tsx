@@ -1,4 +1,5 @@
 import {
+  useGetLandlordBuildingsQuery,
   useGetPropertyByIdQuery,
   useUpdatePropertyMutation,
 } from "@/api/landlords.api";
@@ -9,6 +10,8 @@ import { useTheme } from "@/contexts/ThemeContext";
 import CloudinaryService from "@/services/cloudinary.service";
 import { useAppSelector } from "@/store/hooks";
 import type { Amenity } from "@/types";
+import type { LodgeBuildingSummary } from "@/types/lodge.types";
+import { ACCOMMODATION_CATEGORIES, FUTMINNA_AREAS } from "@/utils/constants";
 import { formatCurrency } from "@/utils/formatters";
 import { MaterialIcons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -41,36 +44,28 @@ type PropertyImageItem = {
   progress?: number;
 };
 
-const CATEGORIES = [
-  { key: "lodge", label: "Self-contain / Lodge", icon: "home" },
-  { key: "room", label: "Single Room", icon: "meeting-room" },
-  { key: "apartment", label: "Flat / Apartment", icon: "apartment" },
-  { key: "hostel", label: "Hostel Bedspace", icon: "hotel" },
-];
+const CATEGORY_ICONS: Record<string, string> = {
+  single_room_shared: "meeting-room",
+  self_contained: "home",
+  one_bedroom_flat: "apartment",
+  two_bedroom_flat: "apartment",
+};
+const CATEGORIES = ACCOMMODATION_CATEGORIES.filter((item) => item.id !== "all").map((item) => ({
+  key: item.id,
+  label: item.name,
+  icon: CATEGORY_ICONS[item.id],
+}));
 
 const CAMPUSES = [
-  { name: "FUTMINNA (Gidan Kwano)", city: "Minna", state: "Niger", lat: 9.5333, lng: 6.4501 },
-  { name: "FUTMINNA (Bosso)", city: "Minna", state: "Niger", lat: 9.6178, lng: 6.5441 },
-  { name: "UNILAG (Akoka)", city: "Yaba", state: "Lagos", lat: 6.5158, lng: 3.3898 },
-  { name: "FUTO (Owerri)", city: "Owerri", state: "Imo", lat: 5.3867, lng: 6.9926 },
-  { name: "UNIBEN (Ugbowo)", city: "Benin City", state: "Edo", lat: 6.4025, lng: 5.6174 },
-  { name: "UI (Ibadan)", city: "Ibadan", state: "Oyo", lat: 7.4443, lng: 3.9003 },
-  { name: "OAU (Ile-Ife)", city: "Ile-Ife", state: "Osun", lat: 7.5185, lng: 4.5284 },
-  { name: "Other University Campus", city: "", state: "", lat: 9.0820, lng: 8.6753 },
-];
-
-const DISTANCE_PRESETS = [
-  { label: "< 1 km (Walking)", value: "0.8" },
-  { label: "1 - 2 km (Short ride)", value: "1.5" },
-  { label: "3 - 5 km", value: "3.5" },
-  { label: "5+ km", value: "6.0" },
+  { name: "Gidankwano Campus", group: "gidan-kwano", city: "Minna", state: "Niger" },
+  { name: "Bosso Campus", group: "bosso", city: "Minna", state: "Niger" },
 ];
 
 const QUICK_TITLE_SUGGESTIONS = [
-  "Executive Self-contain near Campus Gate",
-  "Spacious Single Room at Bosso",
-  "Modern Serviced Flat with Water & Light",
-  "Affordable Student Bedspace / Hostel",
+  "Single room (toilet outside the room, no kitchen)",
+  "Self-contained apartment",
+  "One-bedroom flat (room and parlour)",
+  "Two-bedroom flat",
 ];
 
 const QUICK_RULE_SUGGESTIONS = [
@@ -109,25 +104,28 @@ export default function EditPropertyScreen() {
 
   const { data: amenitiesData, isLoading: isAmenitiesLoading } =
     useGetAmenitiesQuery();
+  const { data: buildings = [] } = useGetLandlordBuildingsQuery();
   const [updateProperty, { isLoading: isSaving }] = useUpdatePropertyMutation();
 
   const [currentStep, setCurrentStep] = useState(1);
-  const [selectedCampus, setSelectedCampus] = useState(CAMPUSES[0].name);
+  const [selectedCampus, setSelectedCampus] = useState("");
+  const [selectedArea, setSelectedArea] = useState("");
 
   const [formData, setFormData] = useState({
+    buildingId: "",
+    buildingName: "",
+    createBuilding: false,
     title: "",
+    unitLabel: "",
     description: "",
-    category: "lodge",
+    category: "",
     address: "",
     city: "",
     state: "",
     rent: "",
     serviceFee: "",
-    numberOfRooms: "1",
+    numberOfRooms: "",
     capacity: "1",
-    distanceToCampus: "1.0",
-    latitude: "",
-    longitude: "",
   });
 
   const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
@@ -151,34 +149,29 @@ export default function EditPropertyScreen() {
     if (!property) return;
 
     setFormData({
+      buildingId: property.buildingId ?? "",
+      buildingName: property.building?.name ?? "",
+      createBuilding: false,
       title: property.title ?? "",
+      unitLabel: property.unitLabel ?? "",
       description: property.description ?? "",
-      category: String(property.category ?? "lodge").toLowerCase(),
+      category: CATEGORIES.some((item) => item.key === String(property.category ?? "").toLowerCase())
+        ? String(property.category).toLowerCase()
+        : "",
       address: property.address ?? "",
       city: property.city ?? "",
       state: property.state ?? "",
       rent: property.rent ? String(property.rent) : "",
       serviceFee: property.serviceFee ? String(property.serviceFee) : "",
-      numberOfRooms: property.numberOfRooms ? String(property.numberOfRooms) : "1",
+      numberOfRooms: property.numberOfRooms != null ? String(property.numberOfRooms) : "",
       capacity: property.capacity ? String(property.capacity) : "1",
-      distanceToCampus: property.distanceToCampus
-        ? String(property.distanceToCampus)
-        : "1.0",
-      latitude: property.latitude ? String(property.latitude) : "",
-      longitude: property.longitude ? String(property.longitude) : "",
     });
 
-    // Detect campus match if any
-    const matchedCampus = CAMPUSES.find(
-      (c) =>
-        c.city.toLowerCase() === (property.city || "").toLowerCase() &&
-        c.state.toLowerCase() === (property.state || "").toLowerCase(),
+    const savedArea = FUTMINNA_AREAS.find((area) => area.id === property.campusArea);
+    setSelectedArea(savedArea?.id ?? "");
+    setSelectedCampus(
+      CAMPUSES.find((campus) => campus.group === savedArea?.campusGroup)?.name ?? "",
     );
-    if (matchedCampus) {
-      setSelectedCampus(matchedCampus.name);
-    } else {
-      setSelectedCampus(CAMPUSES[CAMPUSES.length - 1].name);
-    }
 
     if (property.amenities) {
       setSelectedAmenities(
@@ -212,6 +205,28 @@ export default function EditPropertyScreen() {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
+  const selectedBuilding = buildings.find((building) => building.id === formData.buildingId);
+  const isMovingBuilding = Boolean(selectedBuilding && selectedBuilding.id !== property?.buildingId);
+
+  const selectBuilding = (building: LodgeBuildingSummary | null) => {
+    setFormData((current) => ({
+      ...current,
+      buildingId: building?.id ?? "",
+      buildingName: building?.name ?? "",
+      createBuilding: false,
+      address: building ? building.address ?? "" : current.address,
+      city: building?.city ?? current.city,
+      state: building ? building.state ?? "" : current.state,
+    }));
+    if (building) {
+      const parentArea = FUTMINNA_AREAS.find((area) => area.id === building.campusArea);
+      setSelectedArea(parentArea?.id ?? "");
+      if (parentArea) {
+        setSelectedCampus(CAMPUSES.find((campus) => campus.group === parentArea.campusGroup)?.name ?? "");
+      }
+    }
+  };
+
   const handleNumberChange = (field: keyof typeof formData, value: string) => {
     const digits = value.replace(/[^\d]/g, "");
     setFormData((prev) => ({ ...prev, [field]: digits }));
@@ -235,13 +250,12 @@ export default function EditPropertyScreen() {
   const handleCampusSelect = (campus: (typeof CAMPUSES)[0]) => {
     Haptics.selectionAsync().catch(() => {});
     setSelectedCampus(campus.name);
+    setSelectedArea("");
     if (campus.city) {
       setFormData((prev) => ({
         ...prev,
         city: campus.city,
         state: campus.state,
-        latitude: String(campus.lat),
-        longitude: String(campus.lng),
       }));
     }
   };
@@ -257,7 +271,7 @@ export default function EditPropertyScreen() {
     });
   };
 
-  const handleIncrement = (field: "numberOfRooms" | "capacity") => {
+  const handleIncrement = (field: "capacity") => {
     Haptics.selectionAsync().catch(() => {});
     setFormData((prev) => ({
       ...prev,
@@ -265,7 +279,7 @@ export default function EditPropertyScreen() {
     }));
   };
 
-  const handleDecrement = (field: "numberOfRooms" | "capacity") => {
+  const handleDecrement = (field: "capacity") => {
     Haptics.selectionAsync().catch(() => {});
     setFormData((prev) => ({
       ...prev,
@@ -362,6 +376,16 @@ export default function EditPropertyScreen() {
       setCurrentStep(1);
       return false;
     }
+    if (!formData.category) {
+      Alert.alert("Missing Unit Type", "Please choose the accommodation unit type.");
+      setCurrentStep(1);
+      return false;
+    }
+    if (!selectedArea) {
+      Alert.alert("Missing Campus Area", "Please choose the confirmed FUTMINNA area for this unit.");
+      setCurrentStep(2);
+      return false;
+    }
     if (!formData.address.trim()) {
       Alert.alert("Missing Address", "Please provide the street address or lodge landmark.");
       setCurrentStep(2);
@@ -418,21 +442,24 @@ export default function EditPropertyScreen() {
 
       await updateProperty({
         id: propertyId,
+        ...(formData.buildingId ? { buildingId: formData.buildingId } : {}),
+        ...(formData.buildingId || formData.createBuilding ? { buildingName: formData.buildingName.trim() } : {}),
+        ...(formData.createBuilding ? { createBuilding: true } : {}),
         title: formData.title.trim(),
+        unitLabel: formData.unitLabel.trim() || undefined,
         description: formData.description.trim(),
-        category: formData.category.trim(),
+        category: formData.category,
+        university: "FUTMINNA",
+        area: selectedArea,
         address: formData.address.trim(),
         city: formData.city.trim(),
         state: formData.state.trim(),
         rent: Number(formData.rent),
         serviceFee: formData.serviceFee ? Number(formData.serviceFee) : undefined,
-        numberOfRooms: Number(formData.numberOfRooms) || 1,
+        ...(formData.numberOfRooms.trim()
+          ? { numberOfRooms: Number(formData.numberOfRooms) }
+          : {}),
         capacity: Number(formData.capacity) || 1,
-        distanceToCampus: formData.distanceToCampus
-          ? Number(formData.distanceToCampus)
-          : undefined,
-        latitude: formData.latitude ? Number(formData.latitude) : undefined,
-        longitude: formData.longitude ? Number(formData.longitude) : undefined,
         amenities: selectedAmenities,
         images: uploadedImages,
       }).unwrap();
@@ -459,14 +486,14 @@ export default function EditPropertyScreen() {
   if (propertyId && isPropertyLoading && !property) {
     return (
       <SafeAreaView
-        style={[styles.container, { backgroundColor: isDark ? "#0A100D" : "#FAF8F5" }]}
+        style={[styles.container, { backgroundColor: isDark ? "#0A100D" : "#EAF5FB" }]}
       >
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color={theme.primary} />
           <Text
             style={[
               styles.loadingText,
-              { color: isDark ? "#9CA3AF" : "#6B7280" },
+              { color: theme.textSecondary },
             ]}
           >
             Loading property details...
@@ -484,7 +511,7 @@ export default function EditPropertyScreen() {
     <SafeAreaView
       style={[
         styles.container,
-        { backgroundColor: isDark ? "#0A100D" : "#FAF8F5" },
+        { backgroundColor: isDark ? "#0A100D" : "#EAF5FB" },
       ]}
       edges={["top"]}
     >
@@ -504,8 +531,8 @@ export default function EditPropertyScreen() {
               style={[
                 styles.backCircleBtn,
                 {
-                  backgroundColor: isDark ? "#17221C" : "#FFFFFF",
-                  borderColor: isDark ? "#24372D" : "#E5E7EB",
+                  backgroundColor: theme.surface,
+                  borderColor: theme.border,
                 },
               ]}
               onPress={() => router.back()}
@@ -514,7 +541,7 @@ export default function EditPropertyScreen() {
               <MaterialIcons
                 name="arrow-back"
                 size={20}
-                color={isDark ? "#F3F4F6" : "#111827"}
+                color={theme.text}
               />
             </TouchableOpacity>
 
@@ -522,7 +549,7 @@ export default function EditPropertyScreen() {
               <Text
                 style={[
                   styles.headerTitle,
-                  { color: isDark ? "#F3F4F6" : "#111827" },
+                  { color: theme.text },
                 ]}
                 numberOfLines={1}
               >
@@ -531,7 +558,7 @@ export default function EditPropertyScreen() {
               <Text
                 style={[
                   styles.headerSubtitle,
-                  { color: isDark ? "#9CA3AF" : "#6B7280" },
+                  { color: theme.textSecondary },
                 ]}
                 numberOfLines={1}
               >
@@ -582,14 +609,10 @@ export default function EditPropertyScreen() {
                     {
                       backgroundColor: isSelected
                         ? theme.primary
-                        : isDark
-                          ? "#17221C"
-                          : "#FFFFFF",
+                        : theme.surface,
                       borderColor: isSelected
                         ? theme.primary
-                        : isDark
-                          ? "#24372D"
-                          : "#E5E7EB",
+                        : theme.border,
                     },
                   ]}
                   onPress={() => handleStepJump(step.id)}
@@ -601,9 +624,7 @@ export default function EditPropertyScreen() {
                     color={
                       isSelected
                         ? "#FFFFFF"
-                        : isDark
-                          ? "#9CA3AF"
-                          : "#6B7280"
+                        : theme.textSecondary
                     }
                   />
                   <Text
@@ -612,9 +633,7 @@ export default function EditPropertyScreen() {
                       {
                         color: isSelected
                           ? "#FFFFFF"
-                          : isDark
-                            ? "#F3F4F6"
-                            : "#374151",
+                          : theme.textSecondary,
                         fontFamily: isSelected
                           ? typography.fonts.bold
                           : typography.fonts.medium,
@@ -665,8 +684,8 @@ export default function EditPropertyScreen() {
                 style={[
                   styles.card,
                   {
-                    backgroundColor: isDark ? "#17221C" : "#FFFFFF",
-                    borderColor: isDark ? "#24372D" : "#E5E7EB",
+                    backgroundColor: theme.surface,
+                    borderColor: theme.border,
                   },
                   shadows.subtle,
                 ]}
@@ -674,18 +693,18 @@ export default function EditPropertyScreen() {
                 <Text
                   style={[
                     styles.sectionHeaderLabel,
-                    { color: isDark ? "#F3F4F6" : "#111827" },
+                    { color: theme.text },
                   ]}
                 >
-                  Property Category *
+                  Bookable Unit Type *
                 </Text>
                 <Text
                   style={[
                     styles.sectionSubLabel,
-                    { color: isDark ? "#9CA3AF" : "#6B7280" },
+                    { color: theme.textSecondary },
                   ]}
                 >
-                  Choose the structural accommodation type
+                  This listing represents one room or flat that a student can book.
                 </Text>
 
                 <View style={styles.categoryGrid}>
@@ -698,17 +717,11 @@ export default function EditPropertyScreen() {
                           styles.categoryCard,
                           {
                             backgroundColor: isSelected
-                              ? isDark
-                                ? "#1A3D2F"
-                                : "#E8F5EF"
-                              : isDark
-                                ? "#111814"
-                                : "#F9FAFB",
+                              ? isDark ? theme.primarySubtle : theme.infoLight
+                              : theme.surfaceMuted,
                             borderColor: isSelected
                               ? theme.primary
-                              : isDark
-                                ? "#24372D"
-                                : "#E5E7EB",
+                              : theme.border,
                           },
                         ]}
                         onPress={() => {
@@ -723,9 +736,7 @@ export default function EditPropertyScreen() {
                           color={
                             isSelected
                               ? theme.primary
-                              : isDark
-                                ? "#9CA3AF"
-                                : "#6B7280"
+                              : theme.textSecondary
                           }
                         />
                         <Text
@@ -734,9 +745,7 @@ export default function EditPropertyScreen() {
                             {
                               color: isSelected
                                 ? theme.primary
-                                : isDark
-                                  ? "#F3F4F6"
-                                  : "#374151",
+                                : theme.textSecondary,
                               fontFamily: isSelected
                                 ? typography.fonts.bold
                                 : typography.fonts.medium,
@@ -756,8 +765,8 @@ export default function EditPropertyScreen() {
                 style={[
                   styles.card,
                   {
-                    backgroundColor: isDark ? "#17221C" : "#FFFFFF",
-                    borderColor: isDark ? "#24372D" : "#E5E7EB",
+                    backgroundColor: theme.surface,
+                    borderColor: theme.border,
                   },
                   shadows.subtle,
                 ]}
@@ -768,7 +777,7 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.inputLabel,
-                        { color: isDark ? "#F3F4F6" : "#111827" },
+                        { color: theme.text },
                       ]}
                     >
                       Property Title *
@@ -776,7 +785,7 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.counterText,
-                        { color: isDark ? "#9CA3AF" : "#6B7280" },
+                        { color: theme.textSecondary },
                       ]}
                     >
                       {formData.title.length}/80
@@ -786,13 +795,13 @@ export default function EditPropertyScreen() {
                     style={[
                       styles.textInput,
                       {
-                        backgroundColor: isDark ? "#111814" : "#F9FAFB",
-                        borderColor: isDark ? "#24372D" : "#E5E7EB",
-                        color: isDark ? "#F3F4F6" : "#111827",
+                        backgroundColor: theme.surfaceMuted,
+                        borderColor: theme.border,
+                        color: theme.text,
                       },
                     ]}
-                    placeholder="e.g. Executive Self-contain near Gate"
-                    placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                    placeholder="e.g. Furnished self-contained apartment"
+                    placeholderTextColor={theme.textTertiary}
                     value={formData.title}
                     onChangeText={(text) => handleChange("title", text)}
                     maxLength={80}
@@ -810,8 +819,8 @@ export default function EditPropertyScreen() {
                         style={[
                           styles.suggestionChip,
                           {
-                            backgroundColor: isDark ? "#1A2E24" : "#EBF5F0",
-                            borderColor: isDark ? "#2A4E3D" : "#D1E7DD",
+                            backgroundColor: isDark ? theme.primarySubtle : theme.infoLight,
+                            borderColor: theme.border,
                           },
                         ]}
                         onPress={() => {
@@ -838,7 +847,7 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.inputLabel,
-                        { color: isDark ? "#F3F4F6" : "#111827" },
+                        { color: theme.text },
                       ]}
                     >
                       Detailed Description *
@@ -846,7 +855,7 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.counterText,
-                        { color: isDark ? "#9CA3AF" : "#6B7280" },
+                        { color: theme.textSecondary },
                       ]}
                     >
                       {formData.description.length}/800
@@ -857,13 +866,13 @@ export default function EditPropertyScreen() {
                       styles.textInput,
                       styles.textArea,
                       {
-                        backgroundColor: isDark ? "#111814" : "#F9FAFB",
-                        borderColor: isDark ? "#24372D" : "#E5E7EB",
-                        color: isDark ? "#F3F4F6" : "#111827",
+                        backgroundColor: theme.surfaceMuted,
+                        borderColor: theme.border,
+                        color: theme.text,
                       },
                     ]}
                     placeholder="Describe room layout, water/light reliability, security, and hostel environment..."
-                    placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                    placeholderTextColor={theme.textTertiary}
                     value={formData.description}
                     onChangeText={(text) => handleChange("description", text)}
                     multiline
@@ -876,7 +885,7 @@ export default function EditPropertyScreen() {
                   <Text
                     style={[
                       styles.bulletHelperText,
-                      { color: isDark ? "#9CA3AF" : "#6B7280" },
+                      { color: theme.textSecondary },
                     ]}
                   >
                     Tap to add standard student lodge highlights:
@@ -888,8 +897,8 @@ export default function EditPropertyScreen() {
                         style={[
                           styles.rulePill,
                           {
-                            backgroundColor: isDark ? "#1A2E24" : "#EBF5F0",
-                            borderColor: isDark ? "#2A4E3D" : "#D1E7DD",
+                            backgroundColor: isDark ? theme.primarySubtle : theme.infoLight,
+                            borderColor: theme.border,
                           },
                         ]}
                         onPress={() => appendSuggestion(rule)}
@@ -918,13 +927,76 @@ export default function EditPropertyScreen() {
           {/* STEP 2: LOCATION & CAMPUS */}
           {currentStep === 2 && (
             <View>
+              <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }, shadows.subtle]}>
+                <Text style={[styles.sectionHeaderLabel, { color: theme.text }]}>Parent building</Text>
+                <Text style={[styles.sectionSubLabel, { color: theme.textSecondary }]}>Choose the building that contains this rentable unit. A unit remains independently bookable.</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.campusChipsContainer}>
+                  {buildings.map((building) => {
+                    const active = building.id === formData.buildingId;
+                    const areaName = FUTMINNA_AREAS.find((area) => area.id === building.campusArea)?.name;
+                    return (
+                      <TouchableOpacity
+                        key={building.id}
+                        style={[styles.campusChip, { backgroundColor: active ? theme.primary : theme.surfaceVariant, borderColor: active ? theme.primary : theme.border }]}
+                        onPress={() => selectBuilding(building)}
+                        activeOpacity={0.75}
+                      >
+                        <Text style={[styles.campusChipText, { color: active ? "#FFFFFF" : theme.textSecondary, fontFamily: active ? typography.fonts.bold : typography.fonts.medium }]}>
+                          {[building.name || building.address || "Building", areaName, `${building.unitCount ?? 0} units`].filter(Boolean).join(" · ")}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+                {selectedBuilding ? (
+                  <>
+                    <Text style={[styles.sectionSubLabel, { color: theme.textSecondary, marginTop: 6 }]}>This unit shares the selected building’s address and campus area.</Text>
+                    <View style={[styles.formGroup, { marginTop: 12 }]}>
+                      <Text style={[styles.inputLabel, { color: theme.text }]}>Building name (optional)</Text>
+                      <TextInput
+                        style={[styles.textInput, { backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }]}
+                        placeholder="e.g. Royal Emerald Lodge"
+                        placeholderTextColor={theme.textTertiary}
+                        value={formData.buildingName}
+                        onChangeText={(text) => handleChange("buildingName", text)}
+                      />
+                    </View>
+                  </>
+                ) : (
+                  <View style={{ marginTop: 8, gap: 10 }}>
+                    <Text style={[styles.sectionSubLabel, { color: theme.textSecondary }]}>This listing is currently ungrouped. You can attach it to a building above or make its current address the parent building.</Text>
+                    <TouchableOpacity
+                      onPress={() => setFormData((current) => ({ ...current, createBuilding: !current.createBuilding, buildingName: current.createBuilding ? "" : current.buildingName }))}
+                      activeOpacity={0.75}
+                      style={[styles.campusChip, { alignSelf: "flex-start", backgroundColor: formData.createBuilding ? theme.primary : theme.surfaceVariant, borderColor: formData.createBuilding ? theme.primary : theme.border }]}
+                    >
+                      <Text style={[styles.campusChipText, { color: formData.createBuilding ? "#FFFFFF" : theme.textSecondary, fontFamily: typography.fonts.medium }]}>
+                        {formData.createBuilding ? "✓ Create parent from this listing" : "+ Create parent from this listing"}
+                      </Text>
+                    </TouchableOpacity>
+                    {formData.createBuilding && (
+                      <View style={styles.formGroup}>
+                        <Text style={[styles.inputLabel, { color: theme.text }]}>Building name (optional)</Text>
+                        <TextInput
+                          style={[styles.textInput, { backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }]}
+                          placeholder="e.g. Royal Emerald Lodge"
+                          placeholderTextColor={theme.textTertiary}
+                          value={formData.buildingName}
+                          onChangeText={(text) => handleChange("buildingName", text)}
+                        />
+                      </View>
+                    )}
+                  </View>
+                )}
+              </View>
+
               {/* Target Campus Card */}
               <View
                 style={[
                   styles.card,
                   {
-                    backgroundColor: isDark ? "#17221C" : "#FFFFFF",
-                    borderColor: isDark ? "#24372D" : "#E5E7EB",
+                    backgroundColor: theme.surface,
+                    borderColor: theme.border,
                   },
                   shadows.subtle,
                 ]}
@@ -932,18 +1004,18 @@ export default function EditPropertyScreen() {
                 <Text
                   style={[
                     styles.sectionHeaderLabel,
-                    { color: isDark ? "#F3F4F6" : "#111827" },
+                    { color: theme.text },
                   ]}
                 >
-                  Nearby Campus *
+                  FUTMINNA Campus *
                 </Text>
                 <Text
                   style={[
                     styles.sectionSubLabel,
-                    { color: isDark ? "#9CA3AF" : "#6B7280" },
+                    { color: theme.textSecondary },
                   ]}
                 >
-                  Select the institution where students search for your lodge
+                  Choose the campus where this unit is located
                 </Text>
 
                 <View style={styles.campusChipsContainer}>
@@ -957,17 +1029,14 @@ export default function EditPropertyScreen() {
                           {
                             backgroundColor: isSelected
                               ? theme.primary
-                              : isDark
-                                ? "#111814"
-                                : "#F3F4F6",
+                              : theme.surfaceVariant,
                             borderColor: isSelected
                               ? theme.primary
-                              : isDark
-                                ? "#24372D"
-                                : "#E5E7EB",
+                              : theme.border,
                           },
                         ]}
                         onPress={() => handleCampusSelect(c)}
+                        disabled={Boolean(isMovingBuilding && selectedBuilding?.campusArea)}
                       >
                         <Text
                           style={[
@@ -975,9 +1044,7 @@ export default function EditPropertyScreen() {
                             {
                               color: isSelected
                                 ? "#FFFFFF"
-                                : isDark
-                                  ? "#D1D5DB"
-                                  : "#374151",
+                                : theme.textSecondary,
                               fontFamily: isSelected
                                 ? typography.fonts.bold
                                 : typography.fonts.medium,
@@ -992,13 +1059,56 @@ export default function EditPropertyScreen() {
                 </View>
               </View>
 
-              {/* Physical Address Card */}
+                <Text
+                  style={[styles.sectionHeaderLabel, { color: theme.text, marginTop: 18 }]}
+                >
+                  Area around campus *
+                </Text>
+                <Text
+                  style={[styles.sectionSubLabel, { color: theme.textSecondary }]}
+                >
+                  Choose one of the confirmed FUTMINNA areas
+                </Text>
+                <View style={styles.campusChipsContainer}>
+                  {FUTMINNA_AREAS.filter((area) => area.campusGroup === CAMPUSES.find((campus) => campus.name === selectedCampus)?.group).map((area) => {
+                    const isSelected = selectedArea === area.id;
+                    return (
+                      <TouchableOpacity
+                        key={area.id}
+                        style={[
+                          styles.campusChip,
+                          {
+                            backgroundColor: isSelected ? theme.primary : theme.surfaceVariant,
+                            borderColor: isSelected ? theme.primary : theme.border,
+                          },
+                        ]}
+                        onPress={() => setSelectedArea(area.id)}
+                        disabled={Boolean(isMovingBuilding && selectedBuilding?.campusArea)}
+                        activeOpacity={0.75}
+                      >
+                        <Text
+                          style={[
+                            styles.campusChipText,
+                            {
+                              color: isSelected ? "#FFFFFF" : theme.textSecondary,
+                              fontFamily: isSelected ? typography.fonts.bold : typography.fonts.medium,
+                            },
+                          ]}
+                        >
+                          {area.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {/* Physical Address Card */}
               <View
                 style={[
                   styles.card,
                   {
-                    backgroundColor: isDark ? "#17221C" : "#FFFFFF",
-                    borderColor: isDark ? "#24372D" : "#E5E7EB",
+                    backgroundColor: theme.surface,
+                    borderColor: theme.border,
                   },
                   shadows.subtle,
                 ]}
@@ -1007,24 +1117,36 @@ export default function EditPropertyScreen() {
                   <Text
                     style={[
                       styles.inputLabel,
-                      { color: isDark ? "#F3F4F6" : "#111827" },
+                      { color: theme.text },
                     ]}
                   >
-                    Street Address & Landmark *
+                  Building Street Address *
                   </Text>
                   <TextInput
                     style={[
                       styles.textInput,
                       {
-                        backgroundColor: isDark ? "#111814" : "#F9FAFB",
-                        borderColor: isDark ? "#24372D" : "#E5E7EB",
-                        color: isDark ? "#F3F4F6" : "#111827",
+                        backgroundColor: theme.surfaceMuted,
+                        borderColor: theme.border,
+                        color: theme.text,
                       },
                     ]}
-                    placeholder="e.g. 14 Bosso Road, Behind School Gate"
-                    placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                    placeholder="Street or compound address"
+                    placeholderTextColor={theme.textTertiary}
                     value={formData.address}
                     onChangeText={(text) => handleChange("address", text)}
+                    editable={!(isMovingBuilding && selectedBuilding?.address)}
+                  />
+                </View>
+
+                <View style={styles.formGroup}>
+                  <Text style={[styles.inputLabel, { color: theme.text }]}>Unit label (optional)</Text>
+                  <TextInput
+                    style={[styles.textInput, { backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }]}
+                    placeholder="e.g. Room 4 or Flat B"
+                    placeholderTextColor={theme.textTertiary}
+                    value={formData.unitLabel}
+                    onChangeText={(text) => handleChange("unitLabel", text)}
                   />
                 </View>
 
@@ -1034,7 +1156,7 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.inputLabel,
-                        { color: isDark ? "#F3F4F6" : "#111827" },
+                        { color: theme.text },
                       ]}
                     >
                       City *
@@ -1043,15 +1165,16 @@ export default function EditPropertyScreen() {
                       style={[
                         styles.textInput,
                         {
-                          backgroundColor: isDark ? "#111814" : "#F9FAFB",
-                          borderColor: isDark ? "#24372D" : "#E5E7EB",
-                          color: isDark ? "#F3F4F6" : "#111827",
+                          backgroundColor: theme.surfaceMuted,
+                          borderColor: theme.border,
+                          color: theme.text,
                         },
                       ]}
                       placeholder="e.g. Minna"
-                      placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                      placeholderTextColor={theme.textTertiary}
                       value={formData.city}
                       onChangeText={(text) => handleChange("city", text)}
+                      editable={!isMovingBuilding}
                     />
                   </View>
 
@@ -1059,7 +1182,7 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.inputLabel,
-                        { color: isDark ? "#F3F4F6" : "#111827" },
+                        { color: theme.text },
                       ]}
                     >
                       State *
@@ -1068,88 +1191,20 @@ export default function EditPropertyScreen() {
                       style={[
                         styles.textInput,
                         {
-                          backgroundColor: isDark ? "#111814" : "#F9FAFB",
-                          borderColor: isDark ? "#24372D" : "#E5E7EB",
-                          color: isDark ? "#F3F4F6" : "#111827",
+                          backgroundColor: theme.surfaceMuted,
+                          borderColor: theme.border,
+                          color: theme.text,
                         },
                       ]}
                       placeholder="e.g. Niger"
-                      placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                      placeholderTextColor={theme.textTertiary}
                       value={formData.state}
                       onChangeText={(text) => handleChange("state", text)}
+                      editable={!isMovingBuilding}
                     />
                   </View>
                 </View>
 
-                {/* Distance Presets */}
-                <View style={[styles.formGroup, { marginBottom: 0 }]}>
-                  <Text
-                    style={[
-                      styles.inputLabel,
-                      { color: isDark ? "#F3F4F6" : "#111827" },
-                    ]}
-                  >
-                    Distance to Campus (km)
-                  </Text>
-                  <TextInput
-                    style={[
-                      styles.textInput,
-                      {
-                        backgroundColor: isDark ? "#111814" : "#F9FAFB",
-                        borderColor: isDark ? "#24372D" : "#E5E7EB",
-                        color: isDark ? "#F3F4F6" : "#111827",
-                      },
-                    ]}
-                    placeholder="1.5"
-                    placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
-                    value={formData.distanceToCampus}
-                    onChangeText={(text) => handleChange("distanceToCampus", text)}
-                    keyboardType="numeric"
-                  />
-
-                  <View style={styles.presetButtonsRow}>
-                    {DISTANCE_PRESETS.map((preset) => (
-                      <TouchableOpacity
-                        key={preset.value}
-                        style={[
-                          styles.presetChip,
-                          {
-                            backgroundColor:
-                              formData.distanceToCampus === preset.value
-                                ? theme.primary
-                                : isDark
-                                  ? "#1A2E24"
-                                  : "#EBF5F0",
-                            borderColor:
-                              formData.distanceToCampus === preset.value
-                                ? theme.primary
-                                : isDark
-                                  ? "#2A4E3D"
-                                  : "#D1E7DD",
-                          },
-                        ]}
-                        onPress={() => {
-                          Haptics.selectionAsync().catch(() => {});
-                          handleChange("distanceToCampus", preset.value);
-                        }}
-                      >
-                        <Text
-                          style={[
-                            styles.presetChipText,
-                            {
-                              color:
-                                formData.distanceToCampus === preset.value
-                                  ? "#FFFFFF"
-                                  : theme.primary,
-                            },
-                          ]}
-                        >
-                          {preset.label}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </View>
               </View>
             </View>
           )}
@@ -1161,8 +1216,8 @@ export default function EditPropertyScreen() {
                 style={[
                   styles.card,
                   {
-                    backgroundColor: isDark ? "#17221C" : "#FFFFFF",
-                    borderColor: isDark ? "#24372D" : "#E5E7EB",
+                    backgroundColor: theme.surface,
+                    borderColor: theme.border,
                   },
                   shadows.subtle,
                 ]}
@@ -1172,7 +1227,7 @@ export default function EditPropertyScreen() {
                   <Text
                     style={[
                       styles.inputLabel,
-                      { color: isDark ? "#F3F4F6" : "#111827" },
+                      { color: theme.text },
                     ]}
                   >
                     Annual Rent per Academic Session (₦) *
@@ -1181,8 +1236,8 @@ export default function EditPropertyScreen() {
                     style={[
                       styles.currencyInputContainer,
                       {
-                        backgroundColor: isDark ? "#111814" : "#F9FAFB",
-                        borderColor: isDark ? "#24372D" : "#E5E7EB",
+                        backgroundColor: theme.surfaceMuted,
+                        borderColor: theme.border,
                       },
                     ]}
                   >
@@ -1199,10 +1254,10 @@ export default function EditPropertyScreen() {
                     <TextInput
                       style={[
                         styles.currencyTextInput,
-                        { color: isDark ? "#F3F4F6" : "#111827" },
+                        { color: theme.text },
                       ]}
                       placeholder="e.g. 250,000"
-                      placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                      placeholderTextColor={theme.textTertiary}
                       value={formatNumberInput(formData.rent)}
                       onChangeText={(text) => handleNumberChange("rent", text)}
                       keyboardType="numeric"
@@ -1211,10 +1266,10 @@ export default function EditPropertyScreen() {
                   <Text
                     style={[
                       styles.fieldExplainer,
-                      { color: isDark ? "#9CA3AF" : "#6B7280" },
+                      { color: theme.textSecondary },
                     ]}
                   >
-                    Protected in Kampus Escrow until student inspection check-in
+                    Payment status is tracked; inspection approval queues payout processing
                   </Text>
                 </View>
 
@@ -1223,7 +1278,7 @@ export default function EditPropertyScreen() {
                   <Text
                     style={[
                       styles.inputLabel,
-                      { color: isDark ? "#F3F4F6" : "#111827" },
+                      { color: theme.text },
                     ]}
                   >
                     Service / Caution Fee (₦) (Optional)
@@ -1232,8 +1287,8 @@ export default function EditPropertyScreen() {
                     style={[
                       styles.currencyInputContainer,
                       {
-                        backgroundColor: isDark ? "#111814" : "#F9FAFB",
-                        borderColor: isDark ? "#24372D" : "#E5E7EB",
+                        backgroundColor: theme.surfaceMuted,
+                        borderColor: theme.border,
                       },
                     ]}
                   >
@@ -1241,7 +1296,7 @@ export default function EditPropertyScreen() {
                       <Text
                         style={[
                           styles.currencySymbol,
-                          { color: isDark ? "#9CA3AF" : "#6B7280" },
+                          { color: theme.textSecondary },
                         ]}
                       >
                         ₦
@@ -1250,10 +1305,10 @@ export default function EditPropertyScreen() {
                     <TextInput
                       style={[
                         styles.currencyTextInput,
-                        { color: isDark ? "#F3F4F6" : "#111827" },
+                        { color: theme.text },
                       ]}
                       placeholder="e.g. 25,000"
-                      placeholderTextColor={isDark ? "#6B7280" : "#9CA3AF"}
+                      placeholderTextColor={theme.textTertiary}
                       value={formatNumberInput(formData.serviceFee)}
                       onChangeText={(text) =>
                         handleNumberChange("serviceFee", text)
@@ -1270,47 +1325,26 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.inputLabel,
-                        { color: isDark ? "#F3F4F6" : "#111827" },
+                        { color: theme.text },
                       ]}
                     >
-                      Number of Rooms *
+                      Number of rooms in this unit
                     </Text>
-                    <View style={styles.stepperControl}>
-                      <TouchableOpacity
-                        style={[
-                          styles.stepperBtn,
-                          { backgroundColor: isDark ? "#1F2F27" : "#F3F4F6" },
-                        ]}
-                        onPress={() => handleDecrement("numberOfRooms")}
-                      >
-                        <MaterialIcons
-                          name="remove"
-                          size={18}
-                          color={isDark ? "#F3F4F6" : "#111827"}
-                        />
-                      </TouchableOpacity>
-                      <Text
-                        style={[
-                          styles.stepperValueText,
-                          { color: isDark ? "#F3F4F6" : "#111827" },
-                        ]}
-                      >
-                        {formData.numberOfRooms}
-                      </Text>
-                      <TouchableOpacity
-                        style={[
-                          styles.stepperBtn,
-                          { backgroundColor: isDark ? "#1F2F27" : "#F3F4F6" },
-                        ]}
-                        onPress={() => handleIncrement("numberOfRooms")}
-                      >
-                        <MaterialIcons
-                          name="add"
-                          size={18}
-                          color={isDark ? "#F3F4F6" : "#111827"}
-                        />
-                      </TouchableOpacity>
-                    </View>
+                    <TextInput
+                      style={[
+                        styles.textInput,
+                        {
+                          backgroundColor: theme.surfaceMuted,
+                          borderColor: theme.border,
+                          color: theme.text,
+                        },
+                      ]}
+                      value={formData.numberOfRooms}
+                      onChangeText={(text) => handleNumberChange("numberOfRooms", text)}
+                      keyboardType="numeric"
+                      placeholder="Total rooms in this unit"
+                      placeholderTextColor={theme.textTertiary}
+                    />
                   </View>
 
                   {/* Student Capacity */}
@@ -1318,7 +1352,7 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.inputLabel,
-                        { color: isDark ? "#F3F4F6" : "#111827" },
+                        { color: theme.text },
                       ]}
                     >
                       Student Capacity *
@@ -1327,20 +1361,20 @@ export default function EditPropertyScreen() {
                       <TouchableOpacity
                         style={[
                           styles.stepperBtn,
-                          { backgroundColor: isDark ? "#1F2F27" : "#F3F4F6" },
+                          { backgroundColor: theme.surfaceVariant },
                         ]}
                         onPress={() => handleDecrement("capacity")}
                       >
                         <MaterialIcons
                           name="remove"
                           size={18}
-                          color={isDark ? "#F3F4F6" : "#111827"}
+                          color={theme.text}
                         />
                       </TouchableOpacity>
                       <Text
                         style={[
                           styles.stepperValueText,
-                          { color: isDark ? "#F3F4F6" : "#111827" },
+                          { color: theme.text },
                         ]}
                       >
                         {formData.capacity}
@@ -1348,14 +1382,14 @@ export default function EditPropertyScreen() {
                       <TouchableOpacity
                         style={[
                           styles.stepperBtn,
-                          { backgroundColor: isDark ? "#1F2F27" : "#F3F4F6" },
+                          { backgroundColor: theme.surfaceVariant },
                         ]}
                         onPress={() => handleIncrement("capacity")}
                       >
                         <MaterialIcons
                           name="add"
                           size={18}
-                          color={isDark ? "#F3F4F6" : "#111827"}
+                          color={theme.text}
                         />
                       </TouchableOpacity>
                     </View>
@@ -1376,7 +1410,7 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.summaryItemLabel,
-                        { color: isDark ? "#9CA3AF" : "#6B7280" },
+                        { color: theme.textSecondary },
                       ]}
                     >
                       Session Rent:
@@ -1384,7 +1418,7 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.summaryItemValue,
-                        { color: isDark ? "#F3F4F6" : "#111827" },
+                        { color: theme.text },
                       ]}
                     >
                       {formatCurrency(parsedRent)}
@@ -1396,7 +1430,7 @@ export default function EditPropertyScreen() {
                       <Text
                         style={[
                           styles.summaryItemLabel,
-                          { color: isDark ? "#9CA3AF" : "#6B7280" },
+                          { color: theme.textSecondary },
                         ]}
                       >
                         Service & Caution Fee:
@@ -1404,7 +1438,7 @@ export default function EditPropertyScreen() {
                       <Text
                         style={[
                           styles.summaryItemValue,
-                          { color: isDark ? "#F3F4F6" : "#111827" },
+                          { color: theme.text },
                         ]}
                       >
                         {formatCurrency(parsedService)}
@@ -1423,7 +1457,7 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.summaryTotalLabel,
-                        { color: isDark ? "#A7F3D0" : "#0E4D38" },
+                        { color: isDark ? "#A7F3D0" : "#201B17" },
                       ]}
                     >
                       Total Student Check-in Cost:
@@ -1431,7 +1465,7 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.summaryTotalValue,
-                        { color: isDark ? "#A7F3D0" : "#0E4D38" },
+                        { color: isDark ? "#A7F3D0" : "#201B17" },
                       ]}
                     >
                       {formatCurrency(totalCost)}
@@ -1449,8 +1483,8 @@ export default function EditPropertyScreen() {
                 style={[
                   styles.card,
                   {
-                    backgroundColor: isDark ? "#17221C" : "#FFFFFF",
-                    borderColor: isDark ? "#24372D" : "#E5E7EB",
+                    backgroundColor: theme.surface,
+                    borderColor: theme.border,
                   },
                   shadows.subtle,
                 ]}
@@ -1460,7 +1494,7 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.sectionHeaderLabel,
-                        { color: isDark ? "#F3F4F6" : "#111827" },
+                        { color: theme.text },
                       ]}
                     >
                       Lodge Amenities
@@ -1468,7 +1502,7 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.sectionSubLabel,
-                        { color: isDark ? "#9CA3AF" : "#6B7280" },
+                        { color: theme.textSecondary },
                       ]}
                     >
                       Highlight verified features student tenants enjoy
@@ -1487,7 +1521,7 @@ export default function EditPropertyScreen() {
                     <ActivityIndicator size="small" color={theme.primary} />
                     <Text
                       style={{
-                        color: isDark ? "#9CA3AF" : "#6B7280",
+                        color: theme.textSecondary,
                         marginLeft: 8,
                       }}
                     >
@@ -1506,17 +1540,11 @@ export default function EditPropertyScreen() {
                             styles.amenityTile,
                             {
                               backgroundColor: isSelected
-                                ? isDark
-                                  ? "#1A3D2F"
-                                  : "#E8F5EF"
-                              : isDark
-                                ? "#111814"
-                                : "#F9FAFB",
+                                ? isDark ? theme.primarySubtle : theme.infoLight
+                              : theme.surfaceMuted,
                               borderColor: isSelected
                                 ? theme.primary
-                                : isDark
-                                  ? "#24372D"
-                                  : "#E5E7EB",
+                                : theme.border,
                             },
                           ]}
                           onPress={() => toggleAmenity(amenityIdStr)}
@@ -1528,7 +1556,7 @@ export default function EditPropertyScreen() {
                             }
                             size={18}
                             color={
-                              isSelected ? theme.primary : isDark ? "#6B7280" : "#9CA3AF"
+                              isSelected ? theme.primary : theme.textTertiary
                             }
                           />
                           <Text
@@ -1537,9 +1565,7 @@ export default function EditPropertyScreen() {
                               {
                                 color: isSelected
                                   ? theme.primary
-                                  : isDark
-                                    ? "#F3F4F6"
-                                    : "#374151",
+                                  : theme.textSecondary,
                                 fontFamily: isSelected
                                   ? typography.fonts.bold
                                   : typography.fonts.regular,
@@ -1564,8 +1590,8 @@ export default function EditPropertyScreen() {
                 style={[
                   styles.card,
                   {
-                    backgroundColor: isDark ? "#17221C" : "#FFFFFF",
-                    borderColor: isDark ? "#24372D" : "#E5E7EB",
+                    backgroundColor: theme.surface,
+                    borderColor: theme.border,
                   },
                   shadows.subtle,
                 ]}
@@ -1575,7 +1601,7 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.sectionHeaderLabel,
-                        { color: isDark ? "#F3F4F6" : "#111827" },
+                        { color: theme.text },
                       ]}
                     >
                       Property Photos ({selectedImages.length})
@@ -1583,7 +1609,7 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.sectionSubLabel,
-                        { color: isDark ? "#9CA3AF" : "#6B7280" },
+                        { color: theme.textSecondary },
                       ]}
                     >
                       The primary photo is showcased on student search results
@@ -1612,7 +1638,7 @@ export default function EditPropertyScreen() {
                     <ActivityIndicator size="small" color={theme.primary} />
                     <Text
                       style={{
-                        color: isDark ? "#9CA3AF" : "#6B7280",
+                        color: theme.textSecondary,
                         marginLeft: 8,
                       }}
                     >
@@ -1626,7 +1652,7 @@ export default function EditPropertyScreen() {
                   <TouchableOpacity
                     style={[
                       styles.emptyPhotosDashed,
-                      { borderColor: isDark ? "#24372D" : "#D1D5DB" },
+                      { borderColor: theme.border },
                     ]}
                     onPress={addImages}
                   >
@@ -1638,7 +1664,7 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.emptyPhotosTitle,
-                        { color: isDark ? "#F3F4F6" : "#111827" },
+                        { color: theme.text },
                       ]}
                     >
                       Upload Property Images
@@ -1646,7 +1672,7 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.emptyPhotosSubtitle,
-                        { color: isDark ? "#9CA3AF" : "#6B7280" },
+                        { color: theme.textSecondary },
                       ]}
                     >
                       Tap here to choose exterior, interior & room photos
@@ -1662,9 +1688,7 @@ export default function EditPropertyScreen() {
                           {
                             borderColor: img.isPrimary
                               ? "#D49E35"
-                              : isDark
-                                ? "#24372D"
-                                : "#E5E7EB",
+                              : theme.border,
                           },
                         ]}
                       >
@@ -1731,7 +1755,7 @@ export default function EditPropertyScreen() {
           style={[
             styles.stickyBottomBar,
             {
-              backgroundColor: isDark ? "#121A15" : "#FFFFFF",
+              backgroundColor: theme.surface,
               borderTopColor: isDark ? "#1F2F27" : "#E5E7EB",
               paddingBottom: Math.max(insets.bottom, 14),
             },
@@ -1744,7 +1768,7 @@ export default function EditPropertyScreen() {
               styles.navSecondaryBtn,
               {
                 backgroundColor: isDark ? "#1B2820" : "#F3F4F6",
-                borderColor: isDark ? "#24372D" : "#E5E7EB",
+                borderColor: theme.border,
               },
             ]}
             onPress={() => {
@@ -1758,7 +1782,7 @@ export default function EditPropertyScreen() {
             <Text
               style={[
                 styles.navSecondaryText,
-                { color: isDark ? "#F3F4F6" : "#374151" },
+                { color: theme.textSecondary },
               ]}
             >
               {currentStep > 1 ? "Previous" : "Discard"}
@@ -1792,7 +1816,7 @@ export default function EditPropertyScreen() {
                 styles.navNextBtn,
                 {
                   backgroundColor: isDark ? "#1B2820" : "#F3F4F6",
-                  borderColor: isDark ? "#24372D" : "#E5E7EB",
+                  borderColor: theme.border,
                 },
               ]}
               onPress={() => handleStepJump(currentStep + 1)}
@@ -1800,7 +1824,7 @@ export default function EditPropertyScreen() {
               <Text
                 style={[
                   styles.navNextText,
-                  { color: isDark ? "#F3F4F6" : "#374151" },
+                  { color: theme.textSecondary },
                 ]}
               >
                 Next
@@ -1808,7 +1832,7 @@ export default function EditPropertyScreen() {
               <MaterialIcons
                 name="chevron-right"
                 size={18}
-                color={isDark ? "#F3F4F6" : "#374151"}
+                color={theme.textSecondary}
               />
             </TouchableOpacity>
           )}
@@ -2171,7 +2195,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   countBadgePillText: {
-    color: "#0E4D38",
+    color: "#201B17",
     fontSize: 11,
     fontFamily: typography.fonts.bold,
   },

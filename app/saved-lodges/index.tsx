@@ -3,6 +3,7 @@ import { Badge, EmptyState } from "@/components/ui";
 import { radius, shadows, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
 import { formatCurrency } from "@/utils/formatters";
+import { FUTMINNA_AREAS } from "@/utils/constants";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -156,7 +157,14 @@ export default function SavedLodgesScreen() {
               ]}
               numberOfLines={1}
             >
-              {lodge.city}, {lodge.state}
+              {[
+                lodge.building?.name,
+                lodge.unitLabel,
+                FUTMINNA_AREAS.find((area) => area.id === lodge.campusArea)?.name,
+                lodge.address,
+                lodge.city,
+                lodge.state,
+              ].filter(Boolean).join(", ")}
             </Text>
           </View>
 
@@ -180,7 +188,9 @@ export default function SavedLodgesScreen() {
                   },
                 ]}
               >
-                {lodge.numberOfRooms || 1} Bed{lodge.numberOfRooms > 1 ? "s" : ""}
+                {lodge.numberOfRooms == null
+                  ? "Room count not provided"
+                  : `${lodge.numberOfRooms} room${lodge.numberOfRooms !== 1 ? "s" : ""}`}
               </Text>
             </View>
             <View style={styles.amenityItem}>
@@ -205,7 +215,7 @@ export default function SavedLodgesScreen() {
                 style={[
                   styles.landlordAvatar,
                   {
-                    backgroundColor: isDark ? "#1A2E24" : "#E8F5EF",
+                    backgroundColor: isDark ? theme.primarySubtle : theme.infoLight,
                     borderColor: theme.border,
                   },
                 ]}

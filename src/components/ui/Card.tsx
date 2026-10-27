@@ -25,10 +25,7 @@ export const Card: React.FC<CardProps> = ({
 }) => {
   const { theme } = useTheme();
 
-  const shadow =
-    variant === "elevated"
-      ? shadows.card
-      : shadows.none;
+  const shadow = variant === "elevated" ? shadows.card : shadows.none;
 
   const containerStyle = [
     styles.card,
@@ -63,7 +60,7 @@ export const Card: React.FC<CardProps> = ({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: radius.lg,
+    borderRadius: radius.xxl,
     overflow: "hidden",
   },
 });

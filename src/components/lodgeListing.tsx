@@ -1,18 +1,26 @@
+import { useSaveLodgeMutation, useUnsaveLodgeMutation } from "@/api/lodges.api";
 import { radius, shadows, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
+import { useAppSelector } from "@/store/hooks";
 import { Lodge } from "@/types/lodge.types";
+import { accommodationCategoryLabel, FUTMINNA_AREAS } from "@/utils/constants";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import React from "react";
+import * as Haptics from "expo-haptics";
+import { useRouter } from "expo-router";
+import React, { useState } from "react";
 import {
+  Alert,
   FlatList,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
-import Badge from "./ui/Badge";
-import EmptyState from "./ui/EmptyState";
+import Animated, { FadeInDown } from "react-native-reanimated";
+import { Badge } from "./ui/Badge";
+import { EmptyState } from "./ui/EmptyState";
+import { MotionPressable } from "./ui/MotionPressable";
 
 interface LodgeListingProps {
   lodges: Lodge[];
@@ -29,7 +37,224 @@ export const LodgeListing: React.FC<LodgeListingProps> = ({
   onRefresh,
   ListHeaderComponent,
 }) => {
-  const { theme, isDark } = useTheme();
+  const { theme } = useTheme();
+  const router = useRouter();
+  const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
+  const [saveLodge] = useSaveLodgeMutation();
+  const [unsaveLodge] = useUnsaveLodgeMutation();
+  const [savedOverrides, setSavedOverrides] = useState<Record<string, boolean>>(
+    {},
+  );
+
+  const toggleSaved = (lodge: Lodge) => {
+    const isSaved = savedOverrides[lodge.id] ?? Boolean(lodge.saved);
+    if (!isAuthenticated) {
+      Alert.alert(
+        "Sign in to save places",
+        "Keep your favourite lodges together and come back to them anytime.",
+        [
+          { text: "Maybe later", style: "cancel" },
+          { text: "Sign in", onPress: () => router.push("/(auth)/login") },
+        ],
+      );
+      return;
+    }
+
+    const nextValue = !isSaved;
+    Haptics.selectionAsync().catch(() => {});
+    setSavedOverrides((current) => ({ ...current, [lodge.id]: nextValue }));
+    const request = nextValue ? saveLodge(lodge.id) : unsaveLodge(lodge.id);
+    request.unwrap().catch(() => {
+      setSavedOverrides((current) => ({ ...current, [lodge.id]: isSaved }));
+      Alert.alert("Could not update saved places", "Please try again.");
+    });
+  };
+
+  const renderLodgeCard = ({ item: lodge, index }: { item: Lodge; index: number }) => {
+    const primaryImage =
+      lodge.primaryImage ||
+      lodge.images?.find((image) => image.isPrimary) ||
+      lodge.images?.[0];
+    const formattedRent = Number(lodge.rent || 0).toLocaleString("en-NG", {
+      maximumFractionDigits: 0,
+    });
+    const isVerified = Boolean(lodge.landlord?.isVerified);
+    const rating = lodge.landlord?.rating;
+    const status = (lodge.status || "available").replace(/_/g, " ");
+    const statusColor =
+      status === "available"
+        ? "#536C5C"
+        : status === "occupied" || status === "booked"
+          ? "#8C5448"
+          : "#9A7743";
+    const isSaved = savedOverrides[lodge.id] ?? Boolean(lodge.saved);
+    const roomCount = lodge.numberOfRooms;
+    const amenities = lodge.amenities || [];
+    const campusAreaLabel = FUTMINNA_AREAS.find((area) => area.id === lodge.campusArea)?.name;
+
+    return (
+      <Animated.View
+        entering={FadeInDown.delay(Math.min(index, 5) * 48).duration(360)}
+        style={[
+          styles.card,
+          shadows.subtle,
+          { backgroundColor: theme.card, borderColor: theme.cardBorder },
+        ]}
+      >
+        <TouchableOpacity
+          style={styles.cardPressable}
+          onPress={() => onLodgePress?.(lodge)}
+          activeOpacity={0.94}
+          accessibilityRole="button"
+          accessibilityLabel={`View ${lodge.title}`}
+        >
+          <View style={styles.imageContainer}>
+            {primaryImage ? (
+              <Image
+                source={primaryImage.url}
+                style={styles.image}
+                contentFit="cover"
+                transition={220}
+              />
+            ) : (
+              <View
+                style={[
+                  styles.placeholderImage,
+                  { backgroundColor: theme.surfaceVariant },
+                ]}
+              >
+                <MaterialIcons
+                  name="apartment"
+                  size={42}
+                  color={theme.textTertiary}
+                />
+                <Text
+                  style={[
+                    styles.placeholderLabel,
+                    {
+                      color: theme.textSecondary,
+                      fontFamily: typography.fonts.medium,
+                    },
+                  ]}
+                >
+                  Photos coming soon
+                </Text>
+              </View>
+            )}
+
+            <View style={styles.imageTopRow}>
+              <View style={[styles.statusPill, { backgroundColor: statusColor }]}>
+                <Text style={styles.categoryText}>{status}</Text>
+              </View>
+              <View style={styles.categoryPill}>
+                <Text style={styles.categoryText}>{accommodationCategoryLabel(lodge.category)}</Text>
+              </View>
+              {isVerified && (
+                <Badge
+                  label="Verified"
+                  variant="verified"
+                  size="sm"
+                  icon="verified"
+                />
+              )}
+            </View>
+
+          </View>
+
+          <View style={styles.cardBody}>
+            <View style={styles.proximityAndPrice}>
+              <View style={styles.priceRow}>
+                <Text style={[styles.priceValue, { color: theme.text, fontFamily: typography.fonts.extraBold }]}>₦{formattedRent}</Text>
+                <Text style={[styles.pricePeriod, { color: theme.textSecondary, fontFamily: typography.fonts.medium }]}>/ session</Text>
+              </View>
+            </View>
+
+            <View style={styles.titleAndRating}>
+              <Text style={[styles.title, { color: theme.text, fontFamily: typography.fonts.bold }]} numberOfLines={1}>
+                {lodge.title}
+              </Text>
+              {rating !== undefined && rating > 0 && (
+                <View style={[styles.ratingPill, { backgroundColor: theme.surfaceVariant }]}>
+                  <MaterialIcons name="star" size={13} color={theme.gold} />
+                  <Text style={[styles.ratingText, { color: theme.text, fontFamily: typography.fonts.semiBold }]}>{rating.toFixed(1)}</Text>
+                </View>
+              )}
+            </View>
+
+            <View style={styles.locationRow}>
+              <MaterialIcons name="location-on" size={14} color={theme.accentCoral} />
+              <Text style={[styles.locationText, { color: theme.textSecondary, fontFamily: typography.fonts.regular }]} numberOfLines={1}>
+                {[lodge.building?.name, lodge.unitLabel, campusAreaLabel, lodge.address, lodge.city, lodge.state].filter(Boolean).join(", ")}
+              </Text>
+            </View>
+
+            <View style={[styles.cardBodyDivider, { borderTopColor: theme.borderLight }]} />
+
+            <View style={styles.featuresRow}>
+              {roomCount != null && (
+                <>
+                  <MaterialIcons name="bed" size={15} color={theme.textSecondary} />
+                  <Text
+                    style={[
+                      styles.featureText,
+                      { color: theme.textSecondary, fontFamily: typography.fonts.medium },
+                    ]}
+                  >
+                    {roomCount} room{roomCount !== 1 ? "s" : ""}
+                  </Text>
+                </>
+              )}
+              {amenities[0] && (
+                <>
+                  {roomCount != null && (
+                    <Text style={[styles.featureSeparator, { color: theme.textTertiary }]}>·</Text>
+                  )}
+                  <Text
+                    style={[
+                      styles.featureText,
+                      { color: theme.textSecondary, fontFamily: typography.fonts.medium },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {amenities[0].name}
+                  </Text>
+                </>
+              )}
+              {amenities.length > 1 && (
+                <Text style={[styles.moreAmenities, { color: theme.textTertiary }]}>
+                  +{amenities.length - 1}
+                </Text>
+              )}
+            </View>
+          </View>
+        </TouchableOpacity>
+
+        <MotionPressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            isSaved
+              ? `Remove ${lodge.title} from saved places`
+              : `Save ${lodge.title}`
+          }
+          accessibilityState={{ selected: isSaved }}
+          onPress={() => toggleSaved(lodge)}
+          style={[
+            styles.favoriteButton,
+            {
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
+            },
+          ]}
+        >
+          <MaterialIcons
+            name={isSaved ? "favorite" : "favorite-border"}
+            size={20}
+            color={isSaved ? theme.accentCoral : theme.text}
+          />
+        </MotionPressable>
+      </Animated.View>
+    );
+  };
 
   if (lodges.length === 0) {
     return (
@@ -53,305 +278,6 @@ export const LodgeListing: React.FC<LodgeListingProps> = ({
     );
   }
 
-  const renderLodgeCard = ({ item: lodge }: { item: Lodge }) => {
-    const primaryImage =
-      lodge.images?.find((img) => img.isPrimary) || lodge.images?.[0];
-
-    const formattedRent = Number(lodge.rent || 0).toLocaleString("en-NG", {
-      maximumFractionDigits: 0,
-    });
-
-    const isVerified = Boolean(lodge.landlord?.isVerified);
-    const rating = lodge.landlord?.rating;
-
-    return (
-      <TouchableOpacity
-        style={[
-          styles.card,
-          shadows.card,
-          {
-            backgroundColor: theme.card,
-            borderColor: theme.cardBorder,
-          },
-        ]}
-        onPress={() => onLodgePress?.(lodge)}
-        activeOpacity={0.92}
-      >
-        {/* Hero Image Container */}
-        <View style={styles.imageContainer}>
-          {primaryImage ? (
-            <Image
-              source={primaryImage.url}
-              style={styles.image}
-              contentFit="cover"
-              transition={200}
-            />
-          ) : (
-            <View
-              style={[
-                styles.image,
-                styles.placeholderImage,
-                { backgroundColor: theme.surfaceVariant },
-              ]}
-            >
-              <MaterialIcons
-                name="apartment"
-                size={48}
-                color={theme.textTertiary}
-              />
-            </View>
-          )}
-
-          {/* Top Overlays: Category & Verified */}
-          <View style={styles.topOverlayRow}>
-            <View style={styles.categoryPill}>
-              <Text style={styles.categoryText}>{lodge.category || "Lodge"}</Text>
-            </View>
-
-            {isVerified && (
-              <Badge
-                label="Verified"
-                variant="verified"
-                size="sm"
-                icon="verified"
-              />
-            )}
-          </View>
-
-          {/* Bottom Overlay: Distance to campus */}
-          {lodge.distanceToCampus !== undefined && (
-            <View style={styles.distanceBadge}>
-              <MaterialIcons name="near-me" size={12} color="#FFFFFF" />
-              <Text style={styles.distanceText}>
-                {lodge.distanceToCampus.toFixed(1)} km to campus
-              </Text>
-            </View>
-          )}
-        </View>
-
-        {/* Card Body */}
-        <View style={styles.cardBody}>
-          {/* Header Row: Title & Rating */}
-          <View style={styles.titleRow}>
-            <Text
-              style={[
-                styles.title,
-                {
-                  color: theme.text,
-                  fontFamily: typography.fonts.bold,
-                },
-              ]}
-              numberOfLines={1}
-            >
-              {lodge.title}
-            </Text>
-
-            {rating !== undefined && rating > 0 && (
-              <View
-                style={[
-                  styles.ratingPill,
-                  {
-                    backgroundColor: isDark ? "#28200C" : "#FDF6E8",
-                    borderColor: isDark ? "#3F3214" : "#F2E2BA",
-                  },
-                ]}
-              >
-                <MaterialIcons name="star" size={13} color={theme.accent} />
-                <Text
-                  style={[
-                    styles.ratingText,
-                    {
-                      color: theme.accentText,
-                      fontFamily: typography.fonts.bold,
-                    },
-                  ]}
-                >
-                  {rating.toFixed(1)}
-                </Text>
-              </View>
-            )}
-          </View>
-
-          {/* Location line */}
-          <View style={styles.locationRow}>
-            <MaterialIcons
-              name="location-on"
-              size={14}
-              color={theme.textSecondary}
-            />
-            <Text
-              style={[
-                styles.locationText,
-                {
-                  color: theme.textSecondary,
-                  fontFamily: typography.fonts.medium,
-                },
-              ]}
-              numberOfLines={1}
-            >
-              {lodge.address ? `${lodge.address}, ` : ""}
-              {lodge.city}, {lodge.state}
-            </Text>
-          </View>
-
-          {/* Features / Amenities Row */}
-          <View style={styles.featuresRow}>
-            <View
-              style={[
-                styles.featureChip,
-                {
-                  backgroundColor: theme.surfaceVariant,
-                },
-              ]}
-            >
-              <MaterialIcons
-                name="door-front"
-                size={13}
-                color={theme.primary}
-              />
-              <Text
-                style={[
-                  styles.featureText,
-                  {
-                    color: theme.textSecondary,
-                    fontFamily: typography.fonts.medium,
-                  },
-                ]}
-              >
-                {lodge.numberOfRooms || 1} room
-                {(lodge.numberOfRooms || 1) > 1 ? "s" : ""}
-              </Text>
-            </View>
-
-            {lodge.amenities &&
-              lodge.amenities.slice(0, 2).map((amenity) => (
-                <View
-                  key={amenity.id}
-                  style={[
-                    styles.featureChip,
-                    {
-                      backgroundColor: theme.surfaceVariant,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.featureText,
-                      {
-                        color: theme.textSecondary,
-                        fontFamily: typography.fonts.medium,
-                      },
-                    ]}
-                  >
-                    {amenity.name}
-                  </Text>
-                </View>
-              ))}
-
-            {lodge.amenities && lodge.amenities.length > 2 && (
-              <View
-                style={[
-                  styles.featureChip,
-                  {
-                    backgroundColor: theme.surfaceVariant,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.featureText,
-                    {
-                      color: theme.textTertiary,
-                      fontFamily: typography.fonts.medium,
-                    },
-                  ]}
-                >
-                  +{lodge.amenities.length - 2}
-                </Text>
-              </View>
-            )}
-          </View>
-
-          {/* Footer: Price & Landlord */}
-          <View
-            style={[
-              styles.cardFooter,
-              {
-                borderTopColor: theme.divider,
-              },
-            ]}
-          >
-            <View style={styles.priceContainer}>
-              <View style={styles.priceRow}>
-                <Text
-                  style={[
-                    styles.currencySymbol,
-                    {
-                      color: theme.primary,
-                      fontFamily: typography.fonts.bold,
-                    },
-                  ]}
-                >
-                  ₦
-                </Text>
-                <Text
-                  style={[
-                    styles.priceValue,
-                    {
-                      color: theme.text,
-                      fontFamily: typography.fonts.extraBold,
-                    },
-                  ]}
-                >
-                  {formattedRent}
-                </Text>
-                <Text
-                  style={[
-                    styles.pricePeriod,
-                    {
-                      color: theme.textTertiary,
-                      fontFamily: typography.fonts.regular,
-                    },
-                  ]}
-                >
-                  /year
-                </Text>
-              </View>
-            </View>
-
-            {lodge.landlord?.fullName && (
-              <View style={styles.landlordContainer}>
-                <Text
-                  style={[
-                    styles.byLabel,
-                    {
-                      color: theme.textTertiary,
-                      fontFamily: typography.fonts.regular,
-                    },
-                  ]}
-                >
-                  By
-                </Text>
-                <Text
-                  style={[
-                    styles.landlordName,
-                    {
-                      color: theme.text,
-                      fontFamily: typography.fonts.semiBold,
-                    },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {lodge.landlord.fullName}
-                </Text>
-              </View>
-            )}
-          </View>
-        </View>
-      </TouchableOpacity>
-    );
-  };
-
   return (
     <FlatList
       style={styles.list}
@@ -370,166 +296,142 @@ export const LodgeListing: React.FC<LodgeListingProps> = ({
 export default LodgeListing;
 
 const styles = StyleSheet.create({
-  list: {
-    flex: 1,
-  },
+  list: { flex: 1 },
   listContainer: {
-    paddingBottom: 40,
+    paddingHorizontal: 0,
+    paddingTop: 0,
+    paddingBottom: 28,
     gap: 14,
   },
-  emptyWrapper: {
-    flex: 1,
-  },
+  emptyWrapper: { flex: 1 },
   card: {
-    borderRadius: radius.xl,
+    borderRadius: radius.lg,
     overflow: "hidden",
     borderWidth: 1,
-    marginHorizontal: 2,
+    position: "relative",
   },
+  cardPressable: { overflow: "hidden" },
   imageContainer: {
     position: "relative",
     width: "100%",
-    height: 195,
+    aspectRatio: 16 / 10,
   },
-  image: {
+  image: { width: "100%", height: "100%" },
+  placeholderImage: {
     width: "100%",
     height: "100%",
-  },
-  placeholderImage: {
     alignItems: "center",
     justifyContent: "center",
+    gap: 8,
   },
-  topOverlayRow: {
+  placeholderLabel: { fontSize: 12 },
+  imageTopRow: {
     position: "absolute",
+    zIndex: 2,
     top: 12,
     left: 12,
-    right: 12,
+    right: 66,
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
+    gap: 6,
   },
-  categoryPill: {
-    backgroundColor: "rgba(12, 24, 18, 0.72)",
+  statusPill: {
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: radius.pill,
   },
+  categoryPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    backgroundColor: "rgba(32, 27, 23, 0.78)",
+  },
   categoryText: {
     color: "#FFFFFF",
-    fontSize: 11,
+    fontSize: 9,
     fontFamily: typography.fonts.semiBold,
     textTransform: "capitalize",
-    letterSpacing: 0.3,
+    letterSpacing: 0.15,
   },
-  distanceBadge: {
-    position: "absolute",
-    bottom: 10,
-    left: 12,
+  titleAndRating: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "rgba(10, 20, 15, 0.7)",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: radius.sm,
-  },
-  distanceText: {
-    color: "#FFFFFF",
-    fontSize: 11,
-    fontFamily: typography.fonts.medium,
-  },
-  cardBody: {
-    padding: 14,
-    gap: 10,
-  },
-  titleRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
     gap: 8,
   },
   title: {
-    fontSize: 16,
+    fontSize: 17,
     flex: 1,
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
+    fontFamily: typography.fonts.bold,
   },
   ratingPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
     paddingHorizontal: 7,
-    paddingVertical: 2,
+    paddingVertical: 4,
     borderRadius: radius.pill,
-    borderWidth: 1,
   },
   ratingText: {
     fontSize: 11,
+    fontFamily: typography.fonts.semiBold,
   },
-  locationRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginTop: -4,
-  },
+  locationRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   locationText: {
     fontSize: 12,
     flex: 1,
+    fontFamily: typography.fonts.regular,
+  },
+  proximityAndPrice: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    minHeight: 26,
+  },
+  distanceRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  distanceText: {
+    fontSize: 11,
+    fontFamily: typography.fonts.medium,
+  },
+  priceRow: { flexDirection: "row", alignItems: "baseline", gap: 3 },
+  priceValue: {
+    fontSize: 21,
+    letterSpacing: -0.4,
+    fontFamily: typography.fonts.extraBold,
+  },
+  pricePeriod: {
+    fontSize: 11,
+    fontFamily: typography.fonts.medium,
+  },
+  favoriteButton: {
+    position: "absolute",
+    top: 12,
+    right: 12,
+    zIndex: 3,
+    width: 38,
+    height: 38,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+  },
+  cardBody: {
+    paddingHorizontal: 15,
+    paddingVertical: 14,
+    gap: 8,
+  },
+  cardBodyDivider: {
+    borderTopWidth: 1,
+    marginTop: 2,
+    marginBottom: 1,
   },
   featuresRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    flexWrap: "wrap",
-    paddingVertical: 2,
   },
-  featureChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: radius.sm,
-  },
-  featureText: {
-    fontSize: 11,
-  },
-  cardFooter: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingTop: 10,
-    borderTopWidth: 1,
-    marginTop: 2,
-  },
-  priceContainer: {
-    flexDirection: "column",
-  },
-  priceRow: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    gap: 2,
-  },
-  currencySymbol: {
-    fontSize: 14,
-  },
-  priceValue: {
-    fontSize: 18,
-    letterSpacing: -0.3,
-  },
-  pricePeriod: {
-    fontSize: 12,
-    marginLeft: 2,
-  },
-  landlordContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    maxWidth: 160,
-  },
-  byLabel: {
-    fontSize: 11,
-  },
-  landlordName: {
-    fontSize: 12,
-  },
+  featureText: { fontSize: 11 },
+  featureSeparator: { fontSize: 14 },
+  moreAmenities: { fontSize: 11, marginLeft: 0 },
 });

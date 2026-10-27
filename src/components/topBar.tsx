@@ -1,6 +1,7 @@
-import { radius, shadows, typography } from "@/constants/theme";
+import { radius, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAppSelector } from "@/store/hooks";
+import { useGetNotificationsQuery } from "@/api/notifications.api";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -17,175 +18,100 @@ export const TopBar: React.FC<TopBarProps> = ({
   onPressCampus,
 }) => {
   const { user, isAuthenticated } = useAppSelector((state: any) => state.auth);
-  const { theme, isDark } = useTheme();
-  const firstName = user?.fullName ? user.fullName.split(" ")[0] : null;
+  const { theme } = useTheme();
   const router = useRouter();
-
-  const notificationCount = 0;
-
-  const handleProfilePress = () => {
-    if (isAuthenticated) {
-      router.push("/profile");
-    } else {
-      router.push("/(auth)/login");
-    }
-  };
+  const { data: notifications } = useGetNotificationsQuery(undefined, { skip: !isAuthenticated });
+  const notificationCount = notifications?.unreadCount ?? 0;
 
   return (
     <View style={styles.container}>
-      <TouchableOpacity
-        style={styles.profileSection}
-        onPress={handleProfilePress}
-        activeOpacity={0.8}
-      >
-        <View
-          style={[
-            styles.avatarRing,
-            {
-              borderColor: isDark ? "#233A30" : "#D4E8DE",
-              backgroundColor: isDark ? "#122A1E" : "#E8F5EF",
-            },
-          ]}
-        >
-          {isAuthenticated && user?.profilePicture ? (
-            <Image
-              source={{ uri: user.profilePicture }}
-              style={styles.avatar}
-              contentFit="cover"
-            />
-          ) : isAuthenticated && user?.fullName ? (
-            <Text
-              style={[
-                styles.initialsText,
-                {
-                  color: theme.primary,
-                  fontFamily: typography.fonts.bold,
-                },
-              ]}
-            >
-              {user.fullName
-                .split(" ")
-                .filter(Boolean)
-                .slice(0, 2)
-                .map((n: string) => n[0].toUpperCase())
-                .join("")}
-            </Text>
-          ) : (
-            <MaterialIcons
-              name="person-outline"
-              size={22}
-              color={theme.primary}
-            />
-          )}
-        </View>
-
-        <View style={styles.textContainer}>
-          <Text
-            style={[
-              styles.greeting,
-              {
-                color: theme.text,
-                fontFamily: typography.fonts.bold,
-              },
-            ]}
-          >
-            {firstName ? `Hi, ${firstName}` : "Find your Lodge"}
-          </Text>
-          <TouchableOpacity
-            style={[
-              styles.locationPill,
-              {
-                backgroundColor: isDark ? "#122E22" : "#E8F5EF",
-                borderColor: isDark ? "#1E4B37" : "#D1EBE0",
-              },
-            ]}
-            onPress={onPressCampus}
-            activeOpacity={0.7}
-          >
-            <MaterialIcons
-              name="location-on"
-              size={13}
-              color={theme.primary}
-            />
-            <Text
-              style={[
-                styles.tagline,
-                {
-                  color: theme.primary,
-                  fontFamily: typography.fonts.semiBold,
-                },
-              ]}
-              numberOfLines={1}
-            >
-              {selectedCampusName || "All Campuses"}
-            </Text>
-            <MaterialIcons
-              name="keyboard-arrow-down"
-              size={14}
-              color={theme.primary}
-            />
-          </TouchableOpacity>
-        </View>
-      </TouchableOpacity>
-
-      {isAuthenticated ? (
-        <TouchableOpacity
-          style={[
-            styles.iconButton,
-            shadows.subtle,
-            {
-              backgroundColor: theme.surface,
-              borderColor: theme.border,
-            },
-          ]}
-          onPress={() => router.push("/notifications")}
-          activeOpacity={0.7}
-        >
-          <MaterialIcons
-            name="notifications-none"
-            size={22}
-            color={theme.text}
+      <View style={styles.brandBlock}>
+        <View style={styles.brandRow}>
+          <Image
+            source={require("../../assets/img/logo.png")}
+            style={styles.logo}
+            contentFit="cover"
+            accessibilityLabel="Kampus logo"
           />
-          {notificationCount > 0 && (
-            <View
-              style={[
-                styles.notificationBadge,
-                {
-                  backgroundColor: theme.accentCoral || "#DC2626",
-                },
-              ]}
-            >
-              <Text style={styles.notificationText}>
-                {notificationCount > 9 ? "9+" : notificationCount}
-              </Text>
-            </View>
-          )}
-        </TouchableOpacity>
-      ) : (
+          <View>
+            <Text style={[styles.brandName, { color: theme.text }]}>kampus<Text style={{ color: theme.accentCoral }}>.</Text></Text>
+            <Text style={[styles.brandCaption, { color: theme.textSecondary }]}>A place to feel at home</Text>
+          </View>
+        </View>
         <TouchableOpacity
-          style={[
-            styles.signInButton,
-            {
-              backgroundColor: theme.primary,
-            },
-          ]}
-          onPress={() => router.push("/(auth)/login")}
-          activeOpacity={0.85}
+          style={styles.locationButton}
+          onPress={onPressCampus}
+          activeOpacity={0.7}
+          accessibilityLabel="Choose a campus"
         >
-          <MaterialIcons name="login" size={15} color={theme.buttonText} />
+          <MaterialIcons name="location-on" size={14} color={theme.accentCoral} />
           <Text
             style={[
-              styles.signInButtonText,
-              {
-                color: theme.buttonText,
-                fontFamily: typography.fonts.bold,
-              },
+              styles.locationText,
+              { color: theme.textSecondary, fontFamily: typography.fonts.semiBold },
             ]}
+            numberOfLines={1}
           >
-            Sign In
+            {selectedCampusName || "All Campuses"}
           </Text>
+          <MaterialIcons name="keyboard-arrow-down" size={15} color={theme.textSecondary} />
         </TouchableOpacity>
-      )}
+      </View>
+
+      <View style={styles.actions}>
+        {isAuthenticated && (
+          <TouchableOpacity
+            style={[styles.iconButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
+            onPress={() => router.push("/roommates")}
+            activeOpacity={0.7}
+            accessibilityLabel="Find roommates"
+          >
+            <MaterialIcons name="groups" size={21} color={theme.text} />
+          </TouchableOpacity>
+        )}
+        {isAuthenticated && (
+          <TouchableOpacity
+            style={[styles.iconButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
+            onPress={() => router.push("/notifications")}
+            activeOpacity={0.7}
+            accessibilityLabel="Notifications"
+          >
+            <MaterialIcons name="notifications-none" size={21} color={theme.text} />
+            {notificationCount > 0 && (
+              <View style={[styles.notificationBadge, { backgroundColor: theme.accentCoral }]}>
+                <Text style={styles.notificationText}>{notificationCount > 9 ? "9+" : notificationCount}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        )}
+
+        {isAuthenticated ? (
+          <TouchableOpacity
+            style={[styles.profileButton, { backgroundColor: theme.primaryLight, borderColor: theme.primarySubtle }]}
+            onPress={() => router.push("/profile")}
+            activeOpacity={0.8}
+            accessibilityLabel="Open profile"
+          >
+            {user?.profilePicture ? (
+              <Image source={{ uri: user.profilePicture }} style={styles.avatar} contentFit="cover" />
+            ) : user?.fullName ? (
+              <Text style={[styles.initialsText, { color: theme.accentDark, fontFamily: typography.fonts.bold }]}>
+                {user.fullName.split(" ").filter(Boolean).slice(0, 2).map((name: string) => name[0].toUpperCase()).join("")}
+              </Text>
+            ) : (
+              <MaterialIcons name="person-outline" size={21} color={theme.accentDark} />
+            )}
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            style={[styles.signInButton, { backgroundColor: theme.primary }]}
+            onPress={() => router.push("/(auth)/login")}
+            activeOpacity={0.85}
+          >
+            <Text style={[styles.signInButtonText, { color: theme.buttonText, fontFamily: typography.fonts.semiBold }]}>Sign in</Text>
+          </TouchableOpacity>
+        )}
+      </View>
     </View>
   );
 };
@@ -197,65 +123,70 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 4,
+    paddingVertical: 8,
   },
-  profileSection: {
+  brandBlock: {
+    flex: 1,
+    gap: 7,
+  },
+  brandRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 9,
   },
-  avatarRing: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.pill,
-    borderWidth: 2,
+  logo: {
+    width: 37,
+    height: 37,
+    borderRadius: 11,
+  },
+  brandName: {
+    fontSize: 18,
+    fontFamily: typography.fonts.extraBold,
+    letterSpacing: -0.9,
+    lineHeight: 20,
+  },
+  brandCaption: {
+    marginTop: 1,
+    fontSize: 10,
+    fontFamily: typography.fonts.medium,
+    letterSpacing: 0.05,
+  },
+  locationButton: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
+    gap: 3,
+    marginLeft: 46,
+    paddingVertical: 2,
+  },
+  locationText: {
+    maxWidth: 190,
+    fontSize: 11,
+  },
+  actions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
   avatar: {
     width: "100%",
     height: "100%",
   },
   initialsText: {
-    fontSize: 15,
-  },
-  textContainer: {
-    justifyContent: "center",
-  },
-  greeting: {
-    fontSize: 17,
-    letterSpacing: -0.2,
-  },
-  locationPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    marginTop: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    maxWidth: 170,
-  },
-  tagline: {
-    fontSize: 11,
-    flexShrink: 1,
-  },
-  signInButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radius.pill,
-  },
-  signInButtonText: {
     fontSize: 13,
   },
+  profileButton: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
   iconButton: {
-    width: 42,
-    height: 42,
+    width: 40,
+    height: 40,
     borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
@@ -277,5 +208,15 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 9,
     fontFamily: typography.fonts.bold,
+  },
+  signInButton: {
+    alignItems: "center",
+    justifyContent: "center",
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: radius.pill,
+  },
+  signInButtonText: {
+    fontSize: 13,
   },
 });

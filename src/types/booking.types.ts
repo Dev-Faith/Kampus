@@ -6,7 +6,7 @@ export interface EscrowTransaction {
   id: string;
   bookingId: string;
   amount: number;
-  status: "pending" | "held" | "released" | "refunded";
+  status: "PENDING" | "HELD" | "DISPUTED" | "PAYOUT_PENDING" | "RELEASED" | "REFUND_PENDING" | "REFUND_FAILED" | "REFUNDED" | "pending" | "held" | "payout_pending" | "released" | "refund_pending" | "refund_failed" | "refunded" | "disputed";
   studentId: string;
   landlordId: string;
   createdAt: string;
@@ -24,6 +24,14 @@ export interface Booking {
     id: string;
     title: string;
     rent: number;
+    buildingId?: string | null;
+    unitLabel?: string | null;
+    building?: {
+      id: string;
+      name: string | null;
+      address: string | null;
+      campusArea: string | null;
+    } | null;
   };
   status:
     | "pending"
@@ -39,6 +47,23 @@ export interface Booking {
   serviceFee: number;
   totalAmount: number;
   escrow: EscrowTransaction;
+  inspectionExtension?: {
+    status: "PENDING" | "PAID" | "FAILED" | "REFUND_PENDING" | "REFUND_FAILED" | "REFUNDED" | null;
+    amount: number | null;
+    extensionNumber: number | null;
+    extendedDeadline: string | null;
+    paidCount: number;
+    totalPaidAmount: number;
+  };
+  inspectionExtensionFee?: number | null;
+  escrowCheckoutEnabled?: boolean;
+  canExtendInspection?: boolean;
+  canResumeInspectionExtension?: boolean;
+  dispute?: {
+    id: string;
+    status: "OPEN" | "UNDER_REVIEW" | "RESOLVED" | "CLOSED" | "open" | "under_review" | "resolved" | "closed";
+    reason?: string;
+  } | null;
   paymentReference?: string;
   createdAt: string;
   updatedAt: string;
@@ -57,7 +82,7 @@ export interface BookingResponse {
 }
 
 export interface InspectionApprovalRequest {
-  escrowId: string;
+  bookingId: string;
   inspectionCode: string;
 }
 
@@ -85,6 +110,8 @@ export interface Dispute {
 export interface DisputeInitiationRequest {
   bookingId: string;
   reason: string;
+  category?: string;
+  description?: string;
   evidence?: DisputeEvidence[];
 }
 

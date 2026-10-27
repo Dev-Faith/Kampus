@@ -9,6 +9,7 @@ import {
   LandlordUser,
   UpdatePropertyRequest,
 } from "@/types/landlord.types";
+import type { LodgeBuildingSummary } from "@/types/lodge.types";
 import { createApi } from "@reduxjs/toolkit/query/react";
 import { baseQueryWithReauth } from "./baseQuery";
 
@@ -20,7 +21,7 @@ type LandlordCompleteProfileRequest = {
 export const landlordApi = createApi({
   reducerPath: "landlordApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["LandlordProfile", "Properties", "Bookings", "Stats"],
+  tagTypes: ["LandlordProfile", "Properties", "Buildings", "Bookings", "Stats"],
   endpoints: (builder) => ({
     /**
      * Landlord Profile Endpoints
@@ -68,7 +69,13 @@ export const landlordApi = createApi({
         method: "POST",
         body: propertyData,
       }),
-      invalidatesTags: ["Properties", "Stats"],
+      invalidatesTags: ["Properties", "Buildings", "Stats"],
+    }),
+
+    getLandlordBuildings: builder.query<LodgeBuildingSummary[], void>({
+      query: () => "/landlords/buildings",
+      transformResponse: (response: any) => response.data?.data ?? response.data ?? [],
+      providesTags: ["Buildings"],
     }),
 
     getMyProperties: builder.query<
@@ -102,7 +109,7 @@ export const landlordApi = createApi({
         method: "PATCH",
         body: updateData,
       }),
-      invalidatesTags: ["Properties", "Stats"],
+      invalidatesTags: ["Properties", "Buildings", "Stats"],
     }),
 
     deleteProperty: builder.mutation<void, string>({
@@ -165,6 +172,18 @@ export const landlordApi = createApi({
       invalidatesTags: ["Bookings"],
     }),
 
+    verifyInspectionCode: builder.mutation<
+      { success: boolean; message: string; data?: any },
+      { bookingId: string; inspectionCode: string }
+    >({
+      query: ({ bookingId, inspectionCode }) => ({
+        url: `/landlords/bookings/${bookingId}/verify-inspection`,
+        method: "POST",
+        body: { inspectionCode },
+      }),
+      invalidatesTags: ["Bookings", "Stats"],
+    }),
+
     /**
      * Statistics & Analytics Endpoints
      */
@@ -184,6 +203,7 @@ export const {
   useUpdateProfileMutation,
   // Properties hooks
   useCreatePropertyMutation,
+  useGetLandlordBuildingsQuery,
   useGetMyPropertiesQuery,
   useGetPropertyByIdQuery,
   useUpdatePropertyMutation,
@@ -193,6 +213,7 @@ export const {
   useGetLandlordBookingsSummaryQuery,
   useConfirmBookingMutation,
   useRejectBookingMutation,
+  useVerifyInspectionCodeMutation,
   // Stats hooks
   useGetLandlordStatsQuery,
 } = landlordApi;

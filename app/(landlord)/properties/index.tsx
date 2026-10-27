@@ -7,6 +7,7 @@ import { Badge, EmptyState } from "@/components/ui";
 import { radius, shadows, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
 import { formatCurrency } from "@/utils/formatters";
+import { accommodationCategoryLabel, FUTMINNA_AREAS } from "@/utils/constants";
 import { useAppSelector } from "@/store/hooks";
 import { MaterialIcons } from "@expo/vector-icons";
 import { skipToken } from "@reduxjs/toolkit/query";
@@ -299,9 +300,7 @@ export default function PropertiesScreen() {
     const thumbnailUrl =
       property.primaryImage?.url || property.images?.[0]?.url;
     const badgeConfig = getStatusBadgeConfig(property.status);
-    const categoryLabel = property.category
-      ? String(property.category).toUpperCase()
-      : "LODGE";
+    const categoryLabel = accommodationCategoryLabel(property.category);
     const imageCount = property.images?.length || 1;
     const confirmedCount = property.confirmedBookings || 0;
 
@@ -420,11 +419,14 @@ export default function PropertiesScreen() {
               ]}
               numberOfLines={1}
             >
-              {property.address ? `${property.address}, ` : ""}
-              {property.city}, {property.state}
-              {property.distanceToCampus
-                ? ` • ${property.distanceToCampus} km to campus`
-                : ""}
+              {[
+                property.building?.name,
+                property.unitLabel,
+                FUTMINNA_AREAS.find((area) => area.id === property.campusArea)?.name,
+                property.address,
+                property.city,
+                property.state,
+              ].filter(Boolean).join(", ")}
             </Text>
           </View>
 
@@ -510,7 +512,7 @@ export default function PropertiesScreen() {
               style={[
                 styles.primaryEditBtn,
                 {
-                  backgroundColor: isDark ? "#122E22" : "#E8F5EF",
+                  backgroundColor: isDark ? theme.primarySubtle : theme.infoLight,
                   borderColor: theme.primary,
                 },
               ]}
@@ -588,7 +590,7 @@ export default function PropertiesScreen() {
       }
       description={
         selectedFilter === "all"
-          ? "Add your first student lodge or hostel to start receiving student bookings and secure rent in escrow."
+          ? "Add your first student lodge or hostel to start receiving student booking requests."
           : `You currently have no properties marked as "${selectedFilter}". Adjust your filter or change property statuses.`
       }
       action={{
@@ -647,8 +649,8 @@ export default function PropertiesScreen() {
           onPress={() => router.push("/(landlord)/properties/create" as any)}
           activeOpacity={0.85}
         >
-          <MaterialIcons name="add" size={18} color="#FFFFFF" />
-          <Text style={styles.addPropertyHeaderBtnText}>Add Lodge</Text>
+          <MaterialIcons name="add" size={18} color={theme.buttonText} />
+          <Text style={[styles.addPropertyHeaderBtnText, { color: theme.buttonText }]}>Add Lodge</Text>
         </TouchableOpacity>
       </View>
 
@@ -732,7 +734,7 @@ export default function PropertiesScreen() {
               style={[
                 styles.statusOptionBtn,
                 {
-                  backgroundColor: isDark ? "#172E22" : "#E8F5EF",
+                  backgroundColor: isDark ? theme.primarySubtle : theme.infoLight,
                   borderColor: isDark ? "#22C55E" : "#16A34A",
                 },
               ]}

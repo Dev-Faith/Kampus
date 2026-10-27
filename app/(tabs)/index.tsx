@@ -1,8 +1,8 @@
 import { useGetLodgesQuery } from "@/api/lodges.api";
-import CategoryTab from "@/components/categoryTab";
-import LodgeListing from "@/components/lodgeListing";
-import SearchBar from "@/components/searchBar";
-import TopBar from "@/components/topBar";
+import { CategoryTab } from "@/components/categoryTab";
+import { LodgeListing } from "@/components/lodgeListing";
+import { SearchBar } from "@/components/searchBar";
+import { TopBar } from "@/components/topBar";
 import { SectionHeader } from "@/components/ui";
 import { radius, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -11,11 +11,12 @@ import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   resetFilters,
   setCategory,
+  setCampusArea,
   setPriceRange,
   setUniversity,
 } from "@/store/slices/filtersSlice";
 import { Lodge } from "@/types/lodge.types";
-import { NIGERIAN_UNIVERSITIES } from "@/utils/constants";
+import { FUTMINNA_AREAS, NIGERIAN_UNIVERSITIES } from "@/utils/constants";
 import { MaterialIcons } from "@expo/vector-icons";
 import {
   BottomSheetBackdrop,
@@ -52,6 +53,7 @@ export default function Index() {
   const [refreshing, setRefreshing] = useState(false);
   const [draftPriceMin, setDraftPriceMin] = useState("");
   const [draftPriceMax, setDraftPriceMax] = useState("");
+  const [draftArea, setDraftArea] = useState("");
   const [campusSearchQuery, setCampusSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<
     "price-asc" | "price-desc" | "newest" | "popularity"
@@ -65,21 +67,21 @@ export default function Index() {
   const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
 
   // Get filters from Redux
-  const { category, priceMin, priceMax, university } = useAppSelector(
+  const { category, priceMin, priceMax, university, campusArea } = useAppSelector(
     (state) => state.filters,
   );
 
   const selectedCampus = useMemo(
     () =>
       NIGERIAN_UNIVERSITIES.find((u) => u.id === university) ||
-      NIGERIAN_UNIVERSITIES[0],
+      NIGERIAN_UNIVERSITIES.find((u) => u.id === "futminna")!,
     [university],
   );
 
   const filteredUniversities = useMemo(() => {
-    if (!campusSearchQuery.trim()) return NIGERIAN_UNIVERSITIES;
+    if (!campusSearchQuery.trim()) return NIGERIAN_UNIVERSITIES.filter((campus) => campus.id !== "all");
     const query = campusSearchQuery.toLowerCase();
-    return NIGERIAN_UNIVERSITIES.filter(
+    return NIGERIAN_UNIVERSITIES.filter((campus) => campus.id !== "all").filter(
       (u) =>
         u.name.toLowerCase().includes(query) ||
         u.shortName.toLowerCase().includes(query) ||
@@ -109,6 +111,7 @@ export default function Index() {
           ? priceMax
           : undefined,
       university: university && university !== "all" ? university : undefined,
+      area: campusArea || undefined,
       sortBy:
         sortBy === "price-asc"
           ? "price_asc"
@@ -120,30 +123,13 @@ export default function Index() {
     },
   });
 
-  // Apply sorting and campus filtering synchronously via useMemo
+  // Apply the selected presentation sort to the already filtered API results.
   const filteredLodges = useMemo(() => {
     if (!lodgesData?.items) {
       return [];
     }
 
     let filtered = [...lodgesData.items];
-
-    // Filter by university campus if selected
-    if (university && university !== "all") {
-      const campusObj = NIGERIAN_UNIVERSITIES.find((u) => u.id === university);
-      const terms = [
-        campusObj?.name.toLowerCase(),
-        campusObj?.shortName.toLowerCase(),
-        campusObj?.state.toLowerCase(),
-        campusObj?.id.toLowerCase(),
-      ].filter(Boolean) as string[];
-
-      filtered = filtered.filter((l) => {
-        const text =
-          `${l.title} ${l.description} ${l.address} ${l.city} ${l.state} ${(l as any).university ?? ""}`.toLowerCase();
-        return terms.some((t) => text.includes(t));
-      });
-    }
 
     // Apply sorting
     switch (sortBy) {
@@ -171,11 +157,6 @@ export default function Index() {
     return filtered;
   }, [
     lodgesData,
-    debouncedSearchQuery,
-    category,
-    priceMin,
-    priceMax,
-    university,
     sortBy,
   ]);
 
@@ -188,6 +169,8 @@ export default function Index() {
   };
 
   const handleSelectCampus = (campusId: string) => {
+    const campus = NIGERIAN_UNIVERSITIES.find((item) => item.id === campusId);
+    if (!campus || campus.comingSoon) return;
     dispatch(setUniversity(campusId));
     campusSheetRef.current?.dismiss();
   };
@@ -233,6 +216,7 @@ export default function Index() {
   const handleOpenFilters = () => {
     setDraftPriceMin(String(priceMin ?? 0));
     setDraftPriceMax(String(priceMax ?? 1000000));
+    setDraftArea(campusArea ?? "");
     filterSheetRef.current?.present();
   };
 
@@ -246,6 +230,7 @@ export default function Index() {
         max: Number.isFinite(max) && max > 0 ? max : 1000000,
       }),
     );
+    dispatch(setCampusArea(draftArea || undefined));
 
     filterSheetRef.current?.dismiss();
   };
@@ -255,6 +240,7 @@ export default function Index() {
     setSearchQuery("");
     setDraftPriceMin("0");
     setDraftPriceMax("1000000");
+    setDraftArea("");
     filterSheetRef.current?.dismiss();
   };
 
@@ -281,11 +267,6 @@ export default function Index() {
     [],
   );
 
-  const handleOpenMap = () => {
-    // TODO: Navigate to map view
-    console.log("Open map view");
-  };
-
   // Empty state
   return (
     <SafeAreaView
@@ -299,8 +280,8 @@ export default function Index() {
             styles.topBarSection,
             {
               backgroundColor: theme.background,
-              paddingBottom: 10,
-              gap: 12,
+              paddingBottom: 8,
+              gap: 10,
             },
           ]}
         >
@@ -344,7 +325,7 @@ export default function Index() {
             >
               <Text
                 style={{
-                  color: "#FFFFFF",
+                  color: theme.buttonText,
                   fontFamily: typography.fonts.bold,
                   fontSize: 14,
                 }}
@@ -360,12 +341,25 @@ export default function Index() {
             refreshing={refreshing}
             onRefresh={handleRefresh}
             ListHeaderComponent={
-              <View style={{ paddingTop: 2, paddingBottom: 2, gap: 14 }}>
-                <CategoryTab onCategoryChange={handleCategoryChange} />
+              <View style={{ paddingTop: 8, paddingBottom: 2, gap: 16 }}>
+                <View style={styles.homeIntro}>
+                  <Text style={[styles.homeEyebrow, { color: theme.accentDark, fontFamily: typography.fonts.semiBold }]}>
+                    STUDENT LIVING, MADE EASIER
+                  </Text>
+                  <Text style={[styles.homeHeadline, { color: theme.text, fontFamily: typography.fonts.bold }]}>
+                    Find a place.{"\n"}Feel at <Text style={{ color: theme.accentCoral }}>home.</Text>
+                  </Text>
+                  <Text style={[styles.homeDescription, { color: theme.textSecondary, fontFamily: typography.fonts.regular }]}>
+                    Thoughtful stays, close to campus, with rent protected until you inspect.
+                  </Text>
+                </View>
+                <CategoryTab
+                  selectedCategory={category || "All"}
+                  onCategoryChange={handleCategoryChange}
+                />
                 <SectionHeader
-                  title="Browse Lodges"
-                  subtitle={`${filteredLodges.length} lodge${filteredLodges.length !== 1 ? "s" : ""} available`}
-                  count={filteredLodges.length}
+                  title="Places to stay"
+                  subtitle={`Near ${selectedCampus.shortName} · ${filteredLodges.length} available`}
                   rightElement={
                     <TouchableOpacity
                       style={[
@@ -380,9 +374,10 @@ export default function Index() {
                     >
                       <MaterialIcons
                         name="sort"
-                        size={20}
+                        size={18}
                         color={theme.text}
                       />
+                      <Text style={[styles.sortButtonLabel, { color: theme.text }]}>Sort</Text>
                     </TouchableOpacity>
                   }
                 />
@@ -419,6 +414,50 @@ export default function Index() {
             >
               <MaterialIcons name="close" size={22} color={theme.text} />
             </TouchableOpacity>
+          </View>
+
+          <Text style={[styles.modalLabel, dynamicStyles.modalLabel]}>
+            FUTMINNA Area
+          </Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
+            <TouchableOpacity
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                borderRadius: 20,
+                borderWidth: 1,
+                borderColor: draftArea === "" ? theme.primary : theme.border,
+                backgroundColor: draftArea === "" ? theme.surfaceVariant : theme.surface,
+              }}
+              onPress={() => setDraftArea("")}
+              activeOpacity={0.75}
+            >
+              <Text style={{ color: draftArea === "" ? theme.primary : theme.textSecondary, fontSize: 12, fontFamily: typography.fonts.medium }}>
+                All areas
+              </Text>
+            </TouchableOpacity>
+            {FUTMINNA_AREAS.map((area) => {
+              const isSelected = draftArea === area.id;
+              return (
+                <TouchableOpacity
+                  key={area.id}
+                  style={{
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    borderRadius: 20,
+                    borderWidth: 1,
+                    borderColor: isSelected ? theme.primary : theme.border,
+                    backgroundColor: isSelected ? theme.surfaceVariant : theme.surface,
+                  }}
+                  onPress={() => setDraftArea(area.id)}
+                  activeOpacity={0.75}
+                >
+                  <Text style={{ color: isSelected ? theme.primary : theme.textSecondary, fontSize: 12, fontFamily: typography.fonts.medium }}>
+                    {area.name}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
           <Text style={[styles.modalLabel, dynamicStyles.modalLabel]}>
@@ -628,7 +667,7 @@ export default function Index() {
             style={[
               styles.campusSearchInputContainer,
               {
-                backgroundColor: isDark ? "#16281F" : "#F0F4F2",
+              backgroundColor: theme.surfaceVariant,
                 borderColor: theme.border,
               },
             ]}
@@ -658,22 +697,25 @@ export default function Index() {
 
           {filteredUniversities.map((uni) => {
             const isSelected = (university || "all") === uni.id;
+            const isComingSoon = uni.comingSoon;
             return (
               <TouchableOpacity
                 key={uni.id}
+                disabled={isComingSoon}
                 style={[
                   styles.campusItem,
                   {
                     backgroundColor: isSelected
                       ? isDark
-                        ? "#153326"
-                        : "#E8F5EF"
+                        ? theme.primarySubtle
+                        : theme.infoLight
                       : theme.surface,
-                    borderColor: isSelected ? theme.primary : theme.border,
+                    borderColor: isSelected ? theme.info : theme.border,
+                    opacity: isComingSoon ? 0.7 : 1,
                   },
                 ]}
                 onPress={() => handleSelectCampus(uni.id)}
-                activeOpacity={0.7}
+                activeOpacity={isComingSoon ? 1 : 0.7}
               >
                 <View style={styles.campusItemLeft}>
                   <View
@@ -682,16 +724,14 @@ export default function Index() {
                       {
                         backgroundColor: isSelected
                           ? theme.primary
-                          : isDark
-                            ? "#1F3329"
-                            : "#EDE8E1",
+                          : theme.surfaceVariant,
                       },
                     ]}
                   >
                     <MaterialIcons
                       name={uni.id === "all" ? "public" : "school"}
                       size={20}
-                      color={isSelected ? theme.buttonText : theme.primary}
+                      color={isSelected ? theme.buttonText : theme.info}
                     />
                   </View>
                   <View style={{ flex: 1 }}>
@@ -716,6 +756,16 @@ export default function Index() {
                         ]}
                       >
                         {uni.shortName} • {uni.state} State
+                      </Text>
+                    )}
+                    {isComingSoon && (
+                      <Text
+                        style={[
+                          styles.campusState,
+                          { color: theme.textSecondary },
+                        ]}
+                      >
+                        Coming soon
                       </Text>
                     )}
                   </View>
@@ -799,8 +849,8 @@ const createDynamicStyles = (theme: any) =>
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 4,
+    paddingHorizontal: 18,
+    paddingTop: 7,
   },
   headerContainer: {
     gap: 24,
@@ -808,9 +858,29 @@ const styles = StyleSheet.create({
   topBarSection: {
     marginBottom: 0,
   },
+  homeIntro: {
+    gap: 6,
+    paddingTop: 4,
+    paddingBottom: 2,
+  },
+  homeEyebrow: {
+    fontSize: 10,
+    letterSpacing: 1.2,
+  },
+  homeHeadline: {
+    fontSize: 32,
+    lineHeight: 36,
+    letterSpacing: -1.3,
+  },
+  homeDescription: {
+    maxWidth: 330,
+    marginTop: 1,
+    fontSize: 13,
+    lineHeight: 19,
+  },
   heroSection: {
     // backgroundColor: "#F5F5F5",
-    borderRadius: 12,
+    borderRadius: radius.xl,
     padding: 12,
   },
   statsRow: {
@@ -821,16 +891,16 @@ const styles = StyleSheet.create({
   statCard: {
     flex: 1,
     backgroundColor: "#FFFFFF",
-    borderRadius: 8,
+    borderRadius: radius.md,
     padding: 10,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#E8E8E8",
+    borderColor: "#E8E5DF",
   },
   statValue: {
     fontSize: 16,
     fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
+    color: "#201B17",
     marginBottom: 2,
   },
   statLabel: {
@@ -848,12 +918,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#1D1D1D",
+    backgroundColor: "#201B17",
     borderRadius: 8,
     paddingVertical: 8,
     paddingHorizontal: 6,
     borderWidth: 1,
-    borderColor: "#1D1D1D",
+    borderColor: "#201B17",
     gap: 4,
   },
   quickActionText: {
@@ -885,12 +955,19 @@ const styles = StyleSheet.create({
     color: "#888",
   },
   sortButton: {
-    width: 40,
+    minWidth: 72,
     height: 40,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 5,
+    paddingHorizontal: 12,
     borderWidth: 1,
+  },
+  sortButtonLabel: {
+    fontSize: 12,
+    fontFamily: typography.fonts.semiBold,
   },
   centeredContainer: {
     justifyContent: "center",
@@ -939,8 +1016,8 @@ const styles = StyleSheet.create({
   },
   sheetBackground: {
     backgroundColor: "#fff",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
   },
   sheetContent: {
     paddingHorizontal: 20,
@@ -964,7 +1041,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 20,
     fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
+    color: "#201B17",
   },
   modalLabel: {
     fontSize: 13,
@@ -975,12 +1052,12 @@ const styles = StyleSheet.create({
   modalInput: {
     borderWidth: 1,
     borderColor: "#E0E0E0",
-    borderRadius: 8,
+    borderRadius: radius.xl,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 15,
     fontFamily: "Atkinson-Regular",
-    color: "#1D1D1D",
+    color: "#201B17",
     marginBottom: 12,
   },
   modalActions: {
@@ -991,8 +1068,8 @@ const styles = StyleSheet.create({
   resetButton: {
     flex: 1,
     borderWidth: 1,
-    borderColor: "#1D1D1D",
-    borderRadius: 8,
+    borderColor: "#201B17",
+    borderRadius: radius.pill,
     paddingVertical: 10,
     alignItems: "center",
     justifyContent: "center",
@@ -1000,12 +1077,12 @@ const styles = StyleSheet.create({
   resetButtonText: {
     fontSize: 14,
     fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
+    color: "#201B17",
   },
   applyButton: {
     flex: 1,
-    backgroundColor: "#1D1D1D",
-    borderRadius: 8,
+    backgroundColor: "#201B17",
+    borderRadius: radius.pill,
     paddingVertical: 10,
     alignItems: "center",
     justifyContent: "center",
@@ -1025,7 +1102,7 @@ const styles = StyleSheet.create({
   sortModalTitle: {
     fontSize: 18,
     fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
+    color: "#201B17",
   },
   sortOption: {
     flexDirection: "row",
@@ -1033,7 +1110,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingVertical: 12,
     paddingHorizontal: 12,
-    borderRadius: 8,
+    borderRadius: radius.xl,
     backgroundColor: "#F9F9F9",
     marginBottom: 8,
     borderWidth: 1,
@@ -1041,7 +1118,7 @@ const styles = StyleSheet.create({
   },
   sortOptionSelected: {
     backgroundColor: "#F0F0F0",
-    borderColor: "#1D1D1D",
+    borderColor: "#201B17",
   },
   sortOptionText: {
     fontSize: 14,
@@ -1050,7 +1127,7 @@ const styles = StyleSheet.create({
   },
   sortOptionTextSelected: {
     fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
+    color: "#201B17",
   },
   campusSheetContent: {
     paddingHorizontal: 16,

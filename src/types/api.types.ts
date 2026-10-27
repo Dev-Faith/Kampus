@@ -35,14 +35,11 @@ export interface OTPRequestResponse {
 
 export interface PaymentInitRequest {
   bookingId: string;
-  amount: number;
-  email: string;
-  phone: string;
 }
 
 export interface PaymentInitResponse {
   paymentReference: string;
-  paymentUrl?: string;
+  paymentUrl: string | null;
   amount: number;
   currency: string;
 }

@@ -18,6 +18,20 @@ export interface LodgeImage {
   uploadedAt: string;
 }
 
+export interface LodgeBuildingSummary {
+  id: string;
+  landlordId?: string;
+  name: string | null;
+  city: string;
+  state: string | null;
+  university: string | null;
+  campusArea: string | null;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  unitCount?: number;
+}
+
 export interface Landlord {
   id: string;
   fullName: string;
@@ -32,23 +46,28 @@ export interface Landlord {
 
 export interface Lodge {
   id: string;
+  buildingId?: string | null;
+  building?: LodgeBuildingSummary | null;
   landlordId: string;
   landlord: Landlord;
   title: string;
+  unitLabel?: string | null;
   description: string;
   address: string;
   city: string;
   state: string;
-  latitude: number;
-  longitude: number;
+  university?: string | null;
+  campusArea?: string | null;
+  latitude: number | null;
+  longitude: number | null;
   rent: number;
   serviceFee?: number;
-  numberOfRooms: number;
+  numberOfRooms: number | null;
   capacity: number;
   amenities: Amenity[];
   images: LodgeImage[];
   distanceToCampus?: number; // in kilometers
-  category: "lodge" | "room" | "apartment" | "hostel" | "flat" | "premium";
+  category: string | null;
   status?:
     | "available"
     | "occupied"
@@ -79,6 +98,7 @@ export interface LodgeFilter {
   amenityIds?: string[];
   searchQuery?: string;
   university?: string;
+  campusArea?: string;
 }
 
 export interface LodgesResponse {

@@ -10,6 +10,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useAppSelector } from "@/store/hooks";
 import { Amenity, LodgeImage } from "@/types";
 import { formatCurrency } from "@/utils/formatters";
+import { accommodationCategoryLabel, FUTMINNA_AREAS } from "@/utils/constants";
 import { MaterialIcons } from "@expo/vector-icons";
 import DateTimePicker, {
   DateTimePickerEvent,
@@ -77,7 +78,7 @@ const getAmenityDetails = (amenity: Amenity): AmenityStyleInfo => {
     return {
       icon: "wifi",
       color: "#2563EB",
-      bgLight: "#EFF6FF",
+      bgLight: "#EAF1EB",
       bgDark: "#1E293B",
     };
   }
@@ -198,9 +199,9 @@ const getAmenityDetails = (amenity: Amenity): AmenityStyleInfo => {
 
   return {
     icon: "check-circle",
-    color: "#0E4D38",
-    bgLight: "#E8F5EF",
-    bgDark: "#122E22",
+    color: "#201B17",
+    bgLight: "#EAF1EB",
+    bgDark: "#38271F",
   };
 };
 
@@ -236,6 +237,11 @@ export default function PropertyDetailScreen() {
   const isAuthenticated = useAppSelector(
     (state) => state.auth?.isAuthenticated,
   );
+  const isSessionRestored = useAppSelector(
+    (state) => state.auth?.isSessionRestored,
+  );
+  const accessToken = useAppSelector((state) => state.auth?.accessToken);
+  const userRole = useAppSelector((state) => state.auth?.userRole);
 
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [isSaved, setIsSaved] = useState(false);
@@ -275,7 +281,14 @@ export default function PropertyDetailScreen() {
 
   const { data: bookingsData } = useGetBookingsQuery(
     { page: 1, pageSize: 20 },
-    { skip: !id || !isAuthenticated },
+    {
+      skip:
+        !id ||
+        !isSessionRestored ||
+        !isAuthenticated ||
+        !accessToken ||
+        userRole === "landlord",
+    },
   );
 
   React.useEffect(() => {
@@ -701,14 +714,17 @@ export default function PropertyDetailScreen() {
           icon={isAvailable ? "check-circle" : "lock"}
         />
         <Badge
-          label={
-            lodge.category
-              ? lodge.category.charAt(0).toUpperCase() + lodge.category.slice(1)
-              : "Lodge"
-          }
+          label={accommodationCategoryLabel(lodge.category)}
           variant="neutral"
           icon="home"
         />
+        {lodge.campusArea && (
+          <Badge
+            label={FUTMINNA_AREAS.find((area) => area.id === lodge.campusArea)?.name ?? lodge.campusArea}
+            variant="outline"
+            icon="location-on"
+          />
+        )}
         {lodge.landlord?.isVerified && (
           <Badge
             label="Verified Landlord"
@@ -716,18 +732,16 @@ export default function PropertyDetailScreen() {
             icon="verified"
           />
         )}
-        {typeof lodge.distanceToCampus === "number" && (
-          <Badge
-            label={`${lodge.distanceToCampus.toFixed(1)} km to Campus`}
-            variant="outline"
-            icon="near-me"
-          />
-        )}
       </View>
 
       {/* Title & Price Header */}
       <View style={styles.titlePriceBlock}>
         <Text style={[styles.title, dynamicStyles.title]}>{lodge.title}</Text>
+        {(lodge.building?.name || lodge.unitLabel) && (
+          <Text style={[styles.locationAddressText, dynamicStyles.locationAddressText]}>
+            {[lodge.building?.name, lodge.unitLabel].filter(Boolean).join(" · ")}
+          </Text>
+        )}
 
         <View style={styles.pricingBanner}>
           <View style={styles.priceContainer}>
@@ -739,7 +753,7 @@ export default function PropertyDetailScreen() {
             </Text>
           </View>
           <Text style={[styles.escrowNoticeTag, dynamicStyles.escrowNoticeTag]}>
-            Protected by Kampus Escrow
+            Payment & Inspection Tracking
           </Text>
         </View>
 
@@ -783,7 +797,7 @@ export default function PropertyDetailScreen() {
             />
           </View>
           <Text style={[styles.specValue, dynamicStyles.specValue]}>
-            {lodge.numberOfRooms || 1}
+            {lodge.numberOfRooms ?? "—"}
           </Text>
           <Text style={[styles.specLabel, dynamicStyles.specLabel]}>Rooms</Text>
         </View>
@@ -807,28 +821,6 @@ export default function PropertyDetailScreen() {
           </Text>
         </View>
 
-        <View style={[styles.specDivider, { backgroundColor: theme.border }]} />
-
-        <View style={styles.specItem}>
-          <View
-            style={[
-              styles.specIconBubble,
-              { backgroundColor: theme.primaryLight },
-            ]}
-          >
-            <MaterialIcons
-              name="directions-walk"
-              size={22}
-              color={theme.primary}
-            />
-          </View>
-          <Text style={[styles.specValue, dynamicStyles.specValue]}>
-            {lodge.distanceToCampus?.toFixed(1) || "N/A"} km
-          </Text>
-          <Text style={[styles.specLabel, dynamicStyles.specLabel]}>
-            To Campus
-          </Text>
-        </View>
       </View>
     </View>
   );
@@ -840,15 +832,15 @@ export default function PropertyDetailScreen() {
         style={[
           styles.escrowBanner,
           {
-            backgroundColor: isDark ? "#122A1E" : "#E8F5EF",
-            borderColor: isDark ? "#1D4735" : "#BDE2D1",
+            backgroundColor: isDark ? theme.primarySubtle : theme.infoLight,
+            borderColor: isDark ? "#2A342D" : "#BDE2D1",
           },
         ]}
       >
         <MaterialIcons
           name="verified-user"
           size={24}
-          color={isDark ? "#34D399" : "#0E4D38"}
+          color={isDark ? "#34D399" : "#201B17"}
           style={{ marginTop: 2 }}
         />
         <View style={{ flex: 1 }}>
@@ -858,7 +850,7 @@ export default function PropertyDetailScreen() {
               { color: isDark ? "#A7F3D0" : "#072B1F" },
             ]}
           >
-            100% Kampus Escrow Protected
+            Payment & Inspection Tracking
           </Text>
           <Text
             style={[
@@ -866,8 +858,7 @@ export default function PropertyDetailScreen() {
               { color: isDark ? "#D1FAE5" : "#1B4D3E" },
             ]}
           >
-            Your rent is held safely in escrow. Funds are never released to the
-            landlord until you physically inspect and confirm the lodge.
+            Kampus records provider-confirmed payment and inspection status. Review your booking and provider terms for the latest payment details.
           </Text>
         </View>
       </View>
@@ -1008,14 +999,12 @@ export default function PropertyDetailScreen() {
           </View>
           <View style={{ flex: 1, marginLeft: 12 }}>
             <Text style={[styles.campusTitle, dynamicStyles.campusTitle]}>
-              Campus Proximity
+              Campus area
             </Text>
             <Text
               style={[styles.campusDistance, dynamicStyles.campusDistance]}
             >
-              {typeof lodge.distanceToCampus === "number"
-                ? `${lodge.distanceToCampus.toFixed(1)} km from University campus`
-                : "Distance not specified"}
+              {FUTMINNA_AREAS.find((area) => area.id === lodge.campusArea)?.name ?? "Campus area not provided"}
             </Text>
           </View>
         </View>
@@ -1159,7 +1148,7 @@ export default function PropertyDetailScreen() {
                 style={[styles.iosDoneButton, { backgroundColor: theme.primary }]}
                 onPress={() => setShowDatePicker(false)}
               >
-                <Text style={styles.iosDoneButtonText}>Confirm Date</Text>
+                <Text style={[styles.iosDoneButtonText, { color: theme.buttonText }]}>Confirm Date</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -1202,7 +1191,7 @@ export default function PropertyDetailScreen() {
                 Estimated Total
               </Text>
               <Text style={[styles.totalSub, dynamicStyles.totalSub]}>
-                Escrow protected
+                Payment status tracked
               </Text>
             </View>
             <Text style={[styles.totalAmount, dynamicStyles.totalAmount]}>
@@ -1380,7 +1369,7 @@ export default function PropertyDetailScreen() {
           </Text>
         </View>
         <Text style={[styles.bottomGuaranteeText, { color: theme.primary }]}>
-          ✓ Escrow guarantee
+          ✓ Inspection code
         </Text>
       </View>
 
@@ -1408,10 +1397,10 @@ export default function PropertyDetailScreen() {
           <MaterialIcons
             name={isBooked || !isAvailable ? "lock" : "calendar-today"}
             size={18}
-            color="#fff"
+            color={isBooked || !isAvailable ? theme.textSecondary : theme.buttonText}
             style={{ marginRight: 6 }}
           />
-          <Text style={styles.bottomPrimaryBtnText}>
+          <Text style={[styles.bottomPrimaryBtnText, { color: isBooked || !isAvailable ? theme.textSecondary : theme.buttonText }]}>
             {isBooked || !isAvailable ? "Booked" : "Reserve Lodge"}
           </Text>
         </TouchableOpacity>
@@ -1602,7 +1591,7 @@ export default function PropertyDetailScreen() {
                     { color: isDark ? "#FDE68A" : "#92400E" },
                   ]}
                 >
-                  Kampus Escrow Protection Guarantee
+                  Payment & Inspection Process
                 </Text>
                 <Text
                   style={[
@@ -1610,9 +1599,7 @@ export default function PropertyDetailScreen() {
                     { color: isDark ? "#FCD34D" : "#B45309" },
                   ]}
                 >
-                  Never send rent directly to any personal bank account. Pay
-                  securely on Kampus so your funds stay safely locked in escrow
-                  until you physically inspect the room.
+                  Review payment and inspection status in your Kampus booking. Fund custody and settlement follow the payment provider's arrangement.
                 </Text>
               </View>
             </View>
@@ -1655,16 +1642,16 @@ export default function PropertyDetailScreen() {
                 }}
                 activeOpacity={0.85}
               >
-                <MaterialIcons name="phone" size={22} color="#fff" />
+                <MaterialIcons name="phone" size={22} color={theme.buttonText} />
                 <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text style={modalStyles.actionButtonTitle}>
+                  <Text style={[modalStyles.actionButtonTitle, { color: theme.buttonText }]}>
                     Call Landlord Directly
                   </Text>
-                  <Text style={modalStyles.actionButtonSub}>
+                  <Text style={[modalStyles.actionButtonSub, { color: theme.buttonText }]}>
                     {landlordPhone}
                   </Text>
                 </View>
-                <MaterialIcons name="chevron-right" size={22} color="#fff" />
+                <MaterialIcons name="chevron-right" size={22} color={theme.buttonText} />
               </TouchableOpacity>
 
               {/* Email Option */}
@@ -1899,8 +1886,8 @@ const createDynamicStyles = (
     priceNumber: { color: theme.text },
     pricePeriod: { color: theme.textSecondary },
     escrowNoticeTag: {
-      backgroundColor: isDark ? "#122A1E" : "#E8F5EF",
-      color: isDark ? "#34D399" : "#0E4D38",
+      backgroundColor: isDark ? theme.primarySubtle : theme.infoLight,
+      color: isDark ? "#34D399" : "#201B17",
     },
     locationText: { color: theme.textSecondary },
 
@@ -2516,7 +2503,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     bottom: -2,
     right: -2,
-    backgroundColor: "#0E4D38",
+    backgroundColor: "#201B17",
     width: 20,
     height: 20,
     borderRadius: 10,

@@ -2,7 +2,6 @@ import {
   useGetLandlordBookingsQuery,
   useGetLandlordStatsQuery,
 } from "@/api/landlords.api";
-import { Badge } from "@/components/ui";
 import { radius, shadows, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAppSelector } from "@/store/hooks";
@@ -103,7 +102,6 @@ export default function LandlordDashboardScreen() {
   );
 
   const {
-    data: recentPendingBookingsData,
     refetch: refetchBookings,
   } = useGetLandlordBookingsQuery(
     canViewLandlordDashboard
@@ -119,7 +117,7 @@ export default function LandlordDashboardScreen() {
 
   const revenueValue = Number(stats?.revenue ?? 0);
   const pendingConfirmations = stats?.pendingConfirmations ?? pendingBookings;
-  const averageRatingValue = Number(stats?.averageRating ?? 4.8);
+  const averageRatingValue = Number(stats?.averageRating ?? 0);
   const confirmedBookingsCount = stats?.confirmedBookings || 0;
   const totalLodges = stats?.totalProperties || 0;
   const availableLodges = stats?.availableProperties || 0;
@@ -128,12 +126,6 @@ export default function LandlordDashboardScreen() {
   // Occupancy rate calculation
   const occupancyRate =
     totalLodges > 0 ? Math.round((bookedLodges / totalLodges) * 100) : 0;
-
-  // Escrow balance calculation
-  const escrowHeldValue = Math.round(revenueValue * 0.4);
-  const clearedPayoutValue = revenueValue - escrowHeldValue;
-
-  const recentPendingList = recentPendingBookingsData?.items || [];
 
   if (!canViewLandlordDashboard) {
     return null;
@@ -181,10 +173,7 @@ export default function LandlordDashboardScreen() {
         {/* ===================== TOP HEADER ===================== */}
         <View style={styles.topHeader}>
           <View style={styles.headerLeft}>
-            <View style={styles.roleTag}>
-              <View style={styles.activeDot} />
-              <Text style={styles.roleTagText}>HOST PORTAL</Text>
-            </View>
+            <Text style={[styles.roleTagText, { color: theme.textSecondary }]}>DASHBOARD</Text>
             <View style={styles.nameRow}>
               <Text
                 style={[styles.landlordName, { color: theme.text }]}
@@ -192,7 +181,7 @@ export default function LandlordDashboardScreen() {
               >
                 {landlordName}
               </Text>
-              {(profile as any)?.isVerified !== false && (
+              {(profile as any)?.isVerified === true && (
                 <MaterialIcons name="verified" size={20} color="#D49E35" />
               )}
             </View>
@@ -245,17 +234,19 @@ export default function LandlordDashboardScreen() {
           </View>
         </View>
 
-        {/* ===================== HERO TREASURY CARD ===================== */}
-        <View style={[styles.heroCard, shadows.float]}>
-          {/* Card Top Row: Escrow Badge & Privacy Toggle */}
+        {/* Earnings summary */}
+        <View
+          style={[
+            styles.heroCard,
+            {
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
+            },
+          ]}
+        >
           <View style={styles.heroTopRow}>
-            <View style={styles.escrowPill}>
-              <MaterialIcons name="shield" size={14} color="#34D399" />
-              <Text style={styles.escrowPillText}>Kampus Escrow Guaranteed</Text>
-            </View>
-
             <TouchableOpacity
-              style={styles.eyeBtn}
+              style={[styles.eyeBtn, { backgroundColor: theme.surfaceVariant }]}
               onPress={() => setIsBalanceHidden(!isBalanceHidden)}
               hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
               activeOpacity={0.7}
@@ -263,91 +254,51 @@ export default function LandlordDashboardScreen() {
               <MaterialIcons
                 name={isBalanceHidden ? "visibility-off" : "visibility"}
                 size={18}
-                color="rgba(255, 255, 255, 0.75)"
+                color={theme.textSecondary}
               />
-              <Text style={styles.eyeBtnText}>
+              <Text style={[styles.eyeBtnText, { color: theme.textSecondary }]}>
                 {isBalanceHidden ? "Show" : "Hide"}
               </Text>
             </TouchableOpacity>
           </View>
 
-          {/* Hero Main Balance */}
           <View style={styles.heroMainBalanceSection}>
-            <Text style={styles.heroLabel}>TOTAL REVENUE EARNED</Text>
-            <Text style={styles.heroAmountText}>
+            <Text style={[styles.heroLabel, { color: theme.textSecondary }]}>Total earnings</Text>
+            <Text style={[styles.heroAmountText, { color: theme.text }]}>
               {isBalanceHidden
                 ? "₦ • • • • • •"
                 : formatCurrency(revenueValue)}
             </Text>
-            <Text style={styles.heroSubtitle}>
-              From {confirmedBookingsCount} confirmed student booking
-              {confirmedBookingsCount === 1 ? "" : "s"}
+            <Text style={[styles.heroSubtitle, { color: theme.textSecondary }]}>
+              {confirmedBookingsCount} confirmed booking{confirmedBookingsCount === 1 ? "" : "s"}
             </Text>
           </View>
 
-          {/* Sub-Balances Split Container */}
-          <View style={styles.subBalancesContainer}>
-            {/* Column 1: In Escrow */}
-            <View style={styles.subBalanceCol}>
-              <View style={styles.subBalanceTitleRow}>
-                <MaterialIcons name="lock-clock" size={14} color="#FCD34D" />
-                <Text style={styles.subBalanceLabelAmber}>In Escrow</Text>
-              </View>
-              <Text style={styles.subBalanceValueAmber}>
-                {isBalanceHidden
-                  ? "₦ ••••"
-                  : formatCurrency(escrowHeldValue)}
-              </Text>
-              <Text style={styles.subBalanceHint}>
-                Awaiting student move-in
-              </Text>
-            </View>
-
-            <View style={styles.subBalanceSeparator} />
-
-            {/* Column 2: Cleared Payouts */}
-            <View style={styles.subBalanceCol}>
-              <View style={styles.subBalanceTitleRow}>
-                <MaterialIcons name="check-circle" size={14} color="#34D399" />
-                <Text style={styles.subBalanceLabelGreen}>Cleared Payouts</Text>
-              </View>
-              <Text style={styles.subBalanceValueGreen}>
-                {isBalanceHidden
-                  ? "₦ ••••"
-                  : formatCurrency(clearedPayoutValue)}
-              </Text>
-              <Text style={styles.subBalanceHint}>
-                Disbursed to your bank
-              </Text>
-            </View>
-          </View>
-
-          {/* Hero Action Footer */}
           <View style={styles.heroActionsRow}>
             <TouchableOpacity
-              style={styles.heroAddLodgeBtn}
+              style={[styles.heroAddLodgeBtn, { backgroundColor: theme.primary }]}
               onPress={() => router.push("/(landlord)/properties/create" as any)}
               activeOpacity={0.85}
             >
-              <MaterialIcons name="add-circle" size={18} color="#062A1F" />
-              <Text style={styles.heroAddLodgeText}>List New Lodge</Text>
+              <MaterialIcons name="add" size={18} color={theme.buttonText} />
+              <Text style={[styles.heroAddLodgeText, { color: theme.buttonText }]}>Add property</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.heroPayoutSettingsBtn}
+              style={[styles.heroPayoutSettingsBtn, { borderColor: theme.border }]}
               onPress={() => router.push("/(landlord)/profile")}
               activeOpacity={0.8}
             >
               <MaterialIcons
                 name="account-balance"
                 size={16}
-                color="rgba(255,255,255,0.9)"
+                color={theme.text}
               />
-              <Text style={styles.heroPayoutSettingsText}>Payout Bank</Text>
+              <Text style={[styles.heroPayoutSettingsText, { color: theme.text }]}>Payout details</Text>
               <MaterialIcons
                 name="chevron-right"
                 size={16}
-                color="rgba(255,255,255,0.7)"
+                color={theme.textSecondary}
               />
             </TouchableOpacity>
           </View>
@@ -359,8 +310,8 @@ export default function LandlordDashboardScreen() {
             style={[
               styles.compactNoticeStrip,
               {
-                backgroundColor: isDark ? "#172E22" : "#E8F5EF",
-                borderColor: isDark ? "#1E4735" : "#CFE7DC",
+                backgroundColor: theme.surfaceVariant,
+                borderColor: theme.border,
               },
             ]}
             onPress={() => router.push("/(landlord)/profile")}
@@ -377,7 +328,7 @@ export default function LandlordDashboardScreen() {
               <Text
                 style={[
                   styles.noticeStripTitle,
-                  { color: isDark ? "#A7F3D0" : "#0E4D38" },
+                  { color: isDark ? "#A7F3D0" : "#201B17" },
                 ]}
               >
                 Add Payout Bank Account
@@ -389,7 +340,7 @@ export default function LandlordDashboardScreen() {
                 ]}
                 numberOfLines={1}
               >
-                Connect your NUBAN account to receive student rent payouts.
+                Add payout bank details. Transfers depend on the configured provider.
               </Text>
             </View>
             <View style={styles.noticePillAction}>
@@ -405,40 +356,39 @@ export default function LandlordDashboardScreen() {
             style={[
               styles.pendingCardSection,
               {
-                backgroundColor: isDark ? "#281708" : "#FFF9F0",
-                borderColor: isDark ? "#61370B" : "#FDE3B5",
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
               },
               shadows.subtle,
             ]}
           >
             <View style={styles.pendingCardHeader}>
               <View style={styles.pendingBadgeRow}>
-                <View style={styles.pulsingFlameBox}>
-                  <MaterialIcons name="flash-on" size={16} color="#FFFFFF" />
+                <View style={[styles.pulsingFlameBox, { backgroundColor: theme.surfaceVariant }]}>
+                  <MaterialIcons name="event-note" size={16} color={theme.text} />
                 </View>
                 <View>
                   <Text
                     style={[
                       styles.pendingSectionTitle,
-                      { color: isDark ? "#FDE68A" : "#92400E" },
+                      { color: theme.text },
                     ]}
                   >
-                    {pendingConfirmations} Student Reservation
-                    {pendingConfirmations > 1 ? "s" : ""} Waiting
+                    {`${pendingConfirmations} request${pendingConfirmations === 1 ? "" : "s"} to review`}
                   </Text>
                   <Text
                     style={[
                       styles.pendingSectionSub,
-                      { color: isDark ? "#FCD34D" : "#B45309" },
+                      { color: theme.textSecondary },
                     ]}
                   >
-                    Deposits held in escrow. Respond to lock booking.
+                    Review requests from prospective tenants.
                   </Text>
                 </View>
               </View>
 
               <TouchableOpacity
-                style={styles.reviewAllBtn}
+                style={[styles.reviewAllBtn, { backgroundColor: "transparent", paddingHorizontal: 0 }]}
                 onPress={() =>
                   router.push({
                     pathname: "/(landlord)/bookings",
@@ -447,68 +397,10 @@ export default function LandlordDashboardScreen() {
                 }
                 activeOpacity={0.8}
               >
-                <Text style={styles.reviewAllBtnText}>Review All</Text>
-                <MaterialIcons name="arrow-forward" size={14} color="#FFFFFF" />
+                <Text style={[styles.reviewAllBtnText, { color: theme.accent }]}>Review</Text>
+                <MaterialIcons name="arrow-forward" size={14} color={theme.accent} />
               </TouchableOpacity>
             </View>
-
-            {/* If recent pending items are available, show student previews */}
-            {recentPendingList.length > 0 && (
-              <View style={styles.pendingPreviewList}>
-                {recentPendingList.slice(0, 2).map((b: any) => (
-                  <TouchableOpacity
-                    key={b.id}
-                    style={[
-                      styles.pendingPreviewItem,
-                      {
-                        backgroundColor: isDark ? "#1F1206" : "#FFFFFF",
-                        borderColor: isDark ? "#482707" : "#FEE6C0",
-                      },
-                    ]}
-                    onPress={() =>
-                      router.push({
-                        pathname: "/(landlord)/bookings",
-                        params: { status: "pending" },
-                      })
-                    }
-                    activeOpacity={0.8}
-                  >
-                    <View style={styles.studentAvatarMini}>
-                      <Text style={styles.studentAvatarMiniText}>
-                        {(b.studentName || b.user?.fullName || "S")
-                          .charAt(0)
-                          .toUpperCase()}
-                      </Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={[
-                          styles.pendingItemName,
-                          { color: theme.text },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {b.studentName || b.user?.fullName || "Student"}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.pendingItemLodge,
-                          { color: theme.textSecondary },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {b.propertyTitle || b.lodge?.title || "Kampus Lodge"}
-                      </Text>
-                    </View>
-                    <View style={styles.pendingItemActionChip}>
-                      <Text style={styles.pendingItemActionChipText}>
-                        Review
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            )}
           </View>
         )}
 
@@ -581,23 +473,6 @@ export default function LandlordDashboardScreen() {
                 </Text>
               </View>
 
-              <Badge
-                label={
-                  occupancyRate >= 75
-                    ? "High Demand"
-                    : occupancyRate >= 40
-                      ? "Healthy"
-                      : "Rooms Open"
-                }
-                variant={
-                  occupancyRate >= 75
-                    ? "emerald"
-                    : occupancyRate >= 40
-                      ? "warning"
-                      : "neutral"
-                }
-                size="sm"
-              />
             </View>
 
             {/* Multi-segment Occupancy Bar */}
@@ -690,7 +565,7 @@ export default function LandlordDashboardScreen() {
             <TouchableOpacity
               style={[
                 styles.metricPillBtn,
-                { backgroundColor: isDark ? "#142B1F" : "#EDF8F2" },
+                { backgroundColor: isDark ? "#142B1F" : "#E5F5FE" },
               ]}
               onPress={() =>
                 router.push({
@@ -703,7 +578,7 @@ export default function LandlordDashboardScreen() {
               <View
                 style={[
                   styles.pillIconBox,
-                  { backgroundColor: isDark ? "#1D4735" : "#D1EBE0" },
+                  { backgroundColor: isDark ? "#2A342D" : "#D3ECFA" },
                 ]}
               >
                 <MaterialIcons name="check-circle" size={16} color="#16A34A" />
@@ -812,73 +687,24 @@ export default function LandlordDashboardScreen() {
           </View>
         </View>
 
-        {/* ===================== LANDLORD REPUTATION & TRUST ===================== */}
-        <View
-          style={[
-            styles.reputationCard,
-            {
-              backgroundColor: theme.surface,
-              borderColor: theme.border,
-            },
-            shadows.subtle,
-          ]}
-        >
-          <View style={styles.reputationCol}>
-            <View style={styles.reputationBadgeRow}>
-              <MaterialIcons name="star" size={20} color="#D49E35" />
-              <Text
-                style={[
-                  styles.reputationScore,
-                  { color: theme.text, fontFamily: typography.fonts.bold },
-                ]}
-              >
-                {averageRatingValue.toFixed(1)}
-              </Text>
-              <Text
-                style={[
-                  styles.reputationMaxScore,
-                  { color: theme.textSecondary },
-                ]}
-              >
-                / 5.0
-              </Text>
-            </View>
-            <Text
-              style={[
-                styles.reputationLabel,
-                { color: theme.textSecondary },
-              ]}
-            >
-              {stats?.reviewCount || 0} Verified Student Reviews
+        {(stats?.reviewCount || 0) > 0 && (
+          <View
+            style={[
+              styles.reputationCard,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}
+          >
+            <MaterialIcons name="star" size={19} color={theme.gold} />
+            <Text style={[styles.reputationScore, { color: theme.text }]}>
+              {averageRatingValue.toFixed(1)}
+            </Text>
+            <Text style={[styles.reputationLabel, { color: theme.textSecondary }]}>
+              from {stats?.reviewCount} reviews
             </Text>
           </View>
+        )}
 
-          <View style={[styles.verticalDivider, { backgroundColor: theme.border }]} />
-
-          <View style={styles.reputationCol}>
-            <View style={styles.reputationBadgeRow}>
-              <MaterialIcons name="verified-user" size={18} color={theme.primary} />
-              <Text
-                style={[
-                  styles.reputationStatusText,
-                  { color: theme.primary, fontFamily: typography.fonts.bold },
-                ]}
-              >
-                Verified Host
-              </Text>
-            </View>
-            <Text
-              style={[
-                styles.reputationLabel,
-                { color: theme.textSecondary },
-              ]}
-            >
-              100% Escrow Protection
-            </Text>
-          </View>
-        </View>
-
-        {/* ===================== KAMPUS ESCROW DESK & SUPPORT ===================== */}
+        {/* ===================== PAYMENT SUPPORT ===================== */}
         <TouchableOpacity
           style={[
             styles.supportCard,
@@ -890,7 +716,7 @@ export default function LandlordDashboardScreen() {
           ]}
           onPress={() => {
             const msg = encodeURIComponent(
-              "Hello Kampus Landlord Support, I am a registered landlord and need assistance with my property listings and escrow payouts.",
+              "Hello Kampus Landlord Support, I am a registered landlord and need assistance with my property listings or payout status.",
             );
             Linking.openURL(`https://wa.me/234800526787?text=${msg}`).catch(() => {
               Alert.alert(
@@ -905,7 +731,7 @@ export default function LandlordDashboardScreen() {
           <View
             style={[
               styles.supportIconBox,
-              { backgroundColor: isDark ? "#172E22" : "#E8F5EF" },
+              { backgroundColor: isDark ? theme.primarySubtle : theme.infoLight },
             ]}
           >
             <MaterialIcons
@@ -1229,7 +1055,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 2,
-    backgroundColor: "#0E4D38",
+    backgroundColor: "#201B17",
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: radius.pill,
@@ -1396,7 +1222,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   progressBarFillOccupied: {
-    backgroundColor: "#0E4D38",
+    backgroundColor: "#201B17",
     height: "100%",
   },
   progressBarFillAvailable: {

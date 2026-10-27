@@ -1,13 +1,12 @@
 import { radius, shadows, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
+import { MotionPressable } from "@/components/ui/MotionPressable";
 import React from "react";
 import {
   ActivityIndicator,
   StyleProp,
   StyleSheet,
   Text,
-  TouchableOpacity,
-  TouchableOpacityProps,
   View,
   ViewStyle,
 } from "react-native";
@@ -22,7 +21,11 @@ export type ButtonVariant =
 
 export type ButtonSize = "sm" | "md" | "lg";
 
-export interface ButtonProps extends TouchableOpacityProps {
+export interface ButtonProps extends Omit<
+  React.ComponentProps<typeof MotionPressable>,
+  "style"
+> {
+  style?: StyleProp<ViewStyle>;
   title: string;
   variant?: ButtonVariant;
   size?: ButtonSize;
@@ -50,8 +53,8 @@ export const Button: React.FC<ButtonProps> = ({
   const sizeContainerStyle: ViewStyle = {
     paddingVertical: size === "sm" ? 8 : size === "lg" ? 16 : 12,
     paddingHorizontal: size === "sm" ? 14 : size === "lg" ? 24 : 18,
-    borderRadius: size === "sm" ? radius.sm : radius.md,
-    minHeight: size === "sm" ? 36 : size === "lg" ? 54 : 46,
+    borderRadius: radius.pill,
+    minHeight: size === "sm" ? 38 : size === "lg" ? 56 : 50,
   };
 
   const fontSize = size === "sm" ? 13 : size === "lg" ? 16 : 14;
@@ -96,8 +99,8 @@ export const Button: React.FC<ButtonProps> = ({
   const isDisabled = disabled || loading;
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.82}
+    <MotionPressable
+      scaleTo={0.985}
       disabled={isDisabled}
       style={[
         styles.base,
@@ -138,7 +141,7 @@ export const Button: React.FC<ButtonProps> = ({
           {iconRight && <View style={styles.iconRight}>{iconRight}</View>}
         </View>
       )}
-    </TouchableOpacity>
+    </MotionPressable>
   );
 };
 

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "KampusMobile",
+    "name": "Kampus",
     "slug": "KampusMobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -14,7 +14,7 @@
     "android": {
       "package": "com.faithadebayo.kampusmobile",
       "adaptiveIcon": {
-        "backgroundColor": "#0E4D38",
+        "backgroundColor": "#111A14",
         "foregroundImage": "./assets/img/logo.png"
       },
       "edgeToEdgeEnabled": true,
@@ -32,9 +32,9 @@
           "image": "./assets/img/logo.png",
           "imageWidth": 140,
           "resizeMode": "contain",
-          "backgroundColor": "#0E4D38",
+          "backgroundColor": "#111A14",
           "dark": {
-            "backgroundColor": "#0E4D38"
+            "backgroundColor": "#111A14"
           }
         }
       ],

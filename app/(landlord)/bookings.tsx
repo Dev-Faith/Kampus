@@ -3,7 +3,9 @@ import {
   useGetLandlordBookingsQuery,
   useGetLandlordStatsQuery,
   useRejectBookingMutation,
+  useVerifyInspectionCodeMutation,
 } from "@/api/landlords.api";
+import { EscrowExplainerModal } from "@/components";
 import { Badge, EmptyState } from "@/components/ui";
 import { radius, shadows, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -67,6 +69,12 @@ export default function BookingsScreen() {
   const [selectedRejectReason, setSelectedRejectReason] = useState<string>(REJECTION_REASONS[0]);
   const [customRejectNote, setCustomRejectNote] = useState("");
 
+  // Verify Inspection Code Modal state
+  const [verifyModalVisible, setVerifyModalVisible] = useState(false);
+  const [selectedVerifyBooking, setSelectedVerifyBooking] = useState<any>(null);
+  const [inputInspectionCode, setInputInspectionCode] = useState("");
+  const [showEscrowExplainer, setShowEscrowExplainer] = useState(false);
+
   const isSessionRestored = useAppSelector(
     (state) => state.auth.isSessionRestored,
   );
@@ -95,6 +103,8 @@ export default function BookingsScreen() {
   const isLoading = activeQuery?.isLoading;
   const [confirmBooking] = useConfirmBookingMutation();
   const [rejectBooking] = useRejectBookingMutation();
+  const [verifyInspectionCode, { isLoading: isVerifyingInspection }] =
+    useVerifyInspectionCodeMutation();
 
   const bookings = bookingsData?.items || [];
   const isTabLoading = isLoading || refreshing;
@@ -148,7 +158,7 @@ export default function BookingsScreen() {
   const handleConfirmBooking = (bookingId: string) => {
     Alert.alert(
       "Confirm Student Booking",
-      "Confirming this booking locks the student reservation. Rent funds are protected in Kampus Escrow and released after physical move-in.",
+      "Confirming this booking reserves the lodge. The student must complete payment before the reservation is secured.",
       [
         { text: "Cancel", onPress: () => {}, style: "cancel" },
         {
@@ -168,7 +178,7 @@ export default function BookingsScreen() {
               ]);
               Alert.alert(
                 "Booking Confirmed",
-                "The student has been notified. Rent will be disbursed to your account following physical inspection and move-in.",
+                "The student has been notified. Payment confirmation is required before move-in inspection can be verified.",
               );
             } catch {
               Alert.alert("Error", "Failed to confirm booking.");
@@ -224,6 +234,46 @@ export default function BookingsScreen() {
     }
   };
 
+  const openVerifyModal = (booking: any) => {
+    setSelectedVerifyBooking(booking);
+    setInputInspectionCode("");
+    setVerifyModalVisible(true);
+  };
+
+  const handleExecuteVerifyCode = async () => {
+    if (!selectedVerifyBooking?.id) return;
+    const code = inputInspectionCode.trim().toUpperCase();
+    if (!code) {
+      Alert.alert("Code Required", "Please enter the student's inspection code.");
+      return;
+    }
+
+    try {
+      await verifyInspectionCode({
+        bookingId: selectedVerifyBooking.id,
+        inspectionCode: code,
+      }).unwrap();
+
+      setVerifyModalVisible(false);
+      setInputInspectionCode("");
+      await Promise.all([
+        pendingQuery.refetch(),
+        confirmedQuery.refetch(),
+        rejectedQuery.refetch(),
+      ]);
+      Alert.alert(
+        "Inspection Verified!",
+        "Inspection verified. The payout is now marked pending processing; this verification does not transfer the funds.",
+      );
+    } catch (err: any) {
+      Alert.alert(
+        "Verification Failed",
+        err?.data?.message ||
+          "The inspection code is invalid or does not match. Please verify with the student.",
+      );
+    }
+  };
+
   const getStatusBadgeVariant = (
     status: string,
   ): "emerald" | "warning" | "error" | "neutral" => {
@@ -241,6 +291,8 @@ export default function BookingsScreen() {
 
   const renderBookingCard = ({ item: booking }: any) => {
     const bookingStatus = normalizeBookingStatus(booking.status);
+    const escrowStatus = String(booking.escrow?.status ?? "").toUpperCase();
+    const isDisputed = bookingStatus === "disputed" || escrowStatus === "DISPUTED";
     const tenantName = booking.tenantName ?? "Student";
     const tenantEmail = booking.tenantEmail ?? "N/A";
     const tenantPhone = booking.tenantPhone ?? "N/A";
@@ -318,7 +370,7 @@ export default function BookingsScreen() {
             <TouchableOpacity
               style={[
                 styles.contactIconBtn,
-                { backgroundColor: isDark ? "#172E22" : "#E8F5EF", borderColor: theme.border },
+                { backgroundColor: isDark ? theme.primarySubtle : theme.infoLight, borderColor: theme.border },
               ]}
               onPress={() => handleWhatsAppStudent(tenantPhone, tenantName)}
               activeOpacity={0.8}
@@ -390,7 +442,7 @@ export default function BookingsScreen() {
                 Student Note:
               </Text>
               <Text style={[styles.requestsText, { color: theme.text }]}>
-                "{specialRequests}"
+                &ldquo;{specialRequests}&rdquo;
               </Text>
             </View>
           ) : null}
@@ -409,7 +461,7 @@ export default function BookingsScreen() {
 
           <View style={styles.priceRow}>
             <Text style={[styles.priceLabel, { color: theme.textSecondary }]}>
-              Kampus Escrow Protection
+              Payment & Inspection Tracking
             </Text>
             <Text style={[styles.priceValue, { color: "#16A34A" }]}>
               Included
@@ -470,11 +522,11 @@ export default function BookingsScreen() {
             >
               {actioningBookingId === booking.id &&
               actioningType === "confirm" ? (
-                <ActivityIndicator size="small" color="#fff" />
+                <ActivityIndicator size="small" color={theme.buttonText} />
               ) : (
                 <>
-                  <MaterialIcons name="check" size={18} color="#fff" />
-                  <Text style={styles.confirmBtnText}>Accept Booking</Text>
+                  <MaterialIcons name="check" size={18} color={theme.buttonText} />
+                  <Text style={[styles.confirmBtnText, { color: theme.buttonText }]}>Accept Booking</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -483,11 +535,135 @@ export default function BookingsScreen() {
 
         {/* Escrow Status for Confirmed */}
         {bookingStatus === "confirmed" && (
-          <View style={[styles.escrowNoticeRow, { borderTopColor: theme.border }]}>
-            <MaterialIcons name="verified-user" size={18} color="#16A34A" />
-            <Text style={[styles.escrowNoticeText, { color: isDark ? "#6EE7B7" : "#14532D" }]}>
-              Rent locked in Kampus Escrow • Disbursed 24h after room inspection.
-            </Text>
+          <View
+            style={[
+              styles.escrowCardContainer,
+              {
+                backgroundColor: isDark ? "#122B1E" : "#F0FDF4",
+                borderColor: isDark ? "#1D4B34" : "#BBF7D0",
+              },
+            ]}
+          >
+            <View style={styles.escrowCardHeader}>
+              <View style={styles.escrowBadgeWrap}>
+                <MaterialIcons
+                  name="verified-user"
+                  size={16}
+                  color={isDark ? "#4ADE80" : "#16A34A"}
+                />
+                <Text
+                  style={[
+                    styles.escrowCardTitle,
+                    { color: isDark ? "#4ADE80" : "#14532D" },
+                  ]}
+                >
+                  {isDisputed
+                    ? "Dispute Open · Payout Paused"
+                    : booking.escrow?.isInspected || booking.isInspected
+                      ? "Inspection Verified · Payout Pending"
+                      : "Payment Confirmed · Inspection Pending"}
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                onPress={() => setShowEscrowExplainer(true)}
+                style={styles.escrowLearnBtn}
+              >
+                <Text
+                  style={[
+                    styles.escrowLearnBtnText,
+                    { color: isDark ? "#86EFAC" : "#15803D" },
+                  ]}
+                >
+                  Policy
+                </Text>
+                <MaterialIcons
+                  name="help-outline"
+                  size={14}
+                  color={isDark ? "#86EFAC" : "#15803D"}
+                />
+              </TouchableOpacity>
+            </View>
+
+            {isDisputed ? (
+              <View
+                style={[
+                  styles.escrowDisputeBlock,
+                  {
+                    backgroundColor: isDark ? "#2A1818" : "#FEF2F2",
+                    borderColor: isDark ? "#522525" : "#FCA5A5",
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.escrowDisputeText,
+                    { color: isDark ? "#F87171" : "#B91C1C" },
+                  ]}
+                >
+                  Kampus has marked this booking disputed. Support must review it before a payout decision.
+                </Text>
+              </View>
+            ) : booking.escrow?.isInspected || booking.isInspected ? (
+              <View style={styles.escrowReleasedBlock}>
+                <Text
+                  style={[
+                    styles.escrowReleasedText,
+                    { color: isDark ? "#A7F3D0" : "#166534" },
+                  ]}
+                >
+                  ✓ Tenant inspection confirmed. Payout of{" "}
+                  <Text style={{ fontFamily: typography.fonts.bold }}>
+                    {formatCurrency(estimatedRent)}
+                  </Text>{" "}
+                  is pending processing.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.escrowPendingBlock}>
+                <Text
+                  style={[
+                    styles.escrowPendingText,
+                    { color: isDark ? "#CBD5E1" : "#334155" },
+                  ]}
+                >
+                  <Text style={{ fontFamily: typography.fonts.bold }}>
+                    {formatCurrency(estimatedRent)}
+                  </Text>{" "}
+                  is confirmed in Kampus. After the student inspects the lodge and receives the keys, enter the code they share with you to record move-in approval.
+                </Text>
+
+                <View style={styles.escrowDeadlineRow}>
+                  <MaterialIcons
+                    name="schedule"
+                    size={14}
+                    color={theme.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.escrowDeadlineText,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
+                    Verification changes the escrow status to payout pending. The transfer is not automatic yet.
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  style={[
+                    styles.verifyCodeActionBtn,
+                    { backgroundColor: theme.primary },
+                  ]}
+                  onPress={() => openVerifyModal(booking)}
+                  activeOpacity={0.85}
+                >
+                  <MaterialIcons name="vpn-key" size={16} color={theme.buttonText} />
+                  <Text style={[styles.verifyCodeActionBtnText, { color: theme.buttonText }]}>
+                    Verify inspection code
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
         )}
       </View>
@@ -726,9 +902,7 @@ export default function BookingsScreen() {
                     {
                       backgroundColor:
                         selectedRejectReason === reason
-                          ? isDark
-                            ? "#172E22"
-                            : "#E8F5EF"
+                          ? isDark ? theme.primarySubtle : theme.infoLight
                           : theme.surfaceVariant,
                       borderColor:
                         selectedRejectReason === reason
@@ -810,6 +984,155 @@ export default function BookingsScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Verify Move-in Code Modal */}
+      <Modal
+        visible={verifyModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setVerifyModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: theme.surface }]}>
+            <View style={styles.modalHeaderRow}>
+              <View
+                style={[
+                  styles.verifyIconWrap,
+                  { backgroundColor: theme.primaryLight },
+                ]}
+              >
+                <MaterialIcons name="vpn-key" size={22} color={theme.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={[
+                    styles.modalTitle,
+                    { color: theme.text, fontFamily: typography.fonts.bold },
+                  ]}
+                >
+                  Verify inspection code
+                </Text>
+                <Text
+                  style={[
+                    styles.modalSubtitle,
+                    {
+                      color: theme.textSecondary,
+                      fontFamily: typography.fonts.regular,
+                    },
+                  ]}
+                >
+                  Enter the student&apos;s inspection code
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setVerifyModalVisible(false)}
+                style={styles.modalCloseIconBtn}
+              >
+                <MaterialIcons name="close" size={20} color={theme.text} />
+              </TouchableOpacity>
+            </View>
+
+            <View
+              style={[
+                styles.verifyInstructionBox,
+                {
+                  backgroundColor: theme.surfaceVariant,
+                  borderColor: theme.border,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.verifyInstructionText,
+                  { color: theme.textSecondary },
+                ]}
+              >
+                Ask {selectedVerifyBooking?.tenantName || "the student"} for the inspection code after they have inspected the room and received the keys. Verifying the code marks the inspection complete and sets this payout to pending processing. It does not transfer the funds immediately.
+                {" "}
+                <Text
+                  style={{
+                    color: theme.primary,
+                    fontFamily: typography.fonts.bold,
+                  }}
+                >
+                  {formatCurrency(
+                    selectedVerifyBooking?.estimatedRent ||
+                      selectedVerifyBooking?.totalPrice ||
+                      0,
+                  )}
+                </Text>
+              </Text>
+            </View>
+
+            <View style={styles.codeInputWrapper}>
+              <Text
+                style={[
+                  styles.codeLabel,
+                  { color: theme.text, fontFamily: typography.fonts.semiBold },
+                ]}
+              >
+                STUDENT INSPECTION CODE
+              </Text>
+              <TextInput
+                style={[
+                  styles.codeTextInput,
+                  {
+                    backgroundColor: theme.surfaceVariant,
+                    borderColor: theme.primary,
+                    color: theme.text,
+                    fontFamily: typography.fonts.bold,
+                  },
+                ]}
+                placeholder="e.g. INSP-439012"
+                placeholderTextColor={theme.textTertiary}
+                value={inputInspectionCode}
+                onChangeText={(text) =>
+                  setInputInspectionCode(text.toUpperCase())
+                }
+                autoCapitalize="characters"
+                autoCorrect={false}
+              />
+            </View>
+
+            <View style={styles.modalActionsRow}>
+              <TouchableOpacity
+                style={[styles.modalCancelBtn, { borderColor: theme.border }]}
+                onPress={() => setVerifyModalVisible(false)}
+                disabled={isVerifyingInspection}
+              >
+                <Text style={[styles.modalCancelBtnText, { color: theme.text }]}>
+                  Cancel
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.modalConfirmRejectBtn,
+                  { backgroundColor: theme.primary },
+                  (!inputInspectionCode.trim() || isVerifyingInspection) &&
+                    styles.btnDisabled,
+                ]}
+                onPress={handleExecuteVerifyCode}
+                disabled={!inputInspectionCode.trim() || isVerifyingInspection}
+              >
+                {isVerifyingInspection ? (
+                  <ActivityIndicator color={theme.buttonText} size="small" />
+                ) : (
+                  <Text style={[styles.modalConfirmRejectBtnText, { color: theme.buttonText }]}>
+                    Verify & Queue Payout
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Escrow Explainer Modal */}
+      <EscrowExplainerModal
+        visible={showEscrowExplainer}
+        onClose={() => setShowEscrowExplainer(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -1145,5 +1468,124 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontSize: 13,
     fontFamily: typography.fonts.bold,
+  },
+  escrowCardContainer: {
+    marginTop: 12,
+    padding: 14,
+    borderRadius: radius.lg,
+    borderWidth: 1.5,
+  },
+  escrowCardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 8,
+  },
+  escrowBadgeWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  escrowCardTitle: {
+    fontSize: 13,
+    fontFamily: typography.fonts.bold,
+  },
+  escrowLearnBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+  },
+  escrowLearnBtnText: {
+    fontSize: 11,
+    fontFamily: typography.fonts.semiBold,
+  },
+  escrowReleasedBlock: {
+    paddingVertical: 4,
+  },
+  escrowReleasedText: {
+    fontSize: 12,
+    lineHeight: 18,
+    fontFamily: typography.fonts.regular,
+  },
+  escrowDisputeBlock: {
+    padding: 10,
+    borderRadius: radius.md,
+    borderWidth: 1,
+  },
+  escrowDisputeText: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontFamily: typography.fonts.medium,
+  },
+  escrowPendingBlock: {
+    gap: 8,
+  },
+  escrowPendingText: {
+    fontSize: 12,
+    lineHeight: 18,
+    fontFamily: typography.fonts.regular,
+  },
+  escrowDeadlineRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  escrowDeadlineText: {
+    fontSize: 11,
+    fontFamily: typography.fonts.regular,
+  },
+  verifyCodeActionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+    marginTop: 4,
+  },
+  verifyCodeActionBtnText: {
+    color: "#fff",
+    fontSize: 13,
+    fontFamily: typography.fonts.bold,
+  },
+  verifyIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalCloseIconBtn: {
+    padding: 4,
+  },
+  verifyInstructionBox: {
+    padding: 12,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    marginBottom: 14,
+  },
+  verifyInstructionText: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontFamily: typography.fonts.regular,
+  },
+  codeInputWrapper: {
+    marginBottom: 16,
+  },
+  codeLabel: {
+    fontSize: 11,
+    letterSpacing: 0.5,
+    marginBottom: 6,
+  },
+  codeTextInput: {
+    height: 48,
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    paddingHorizontal: 14,
+    fontSize: 16,
+    letterSpacing: 1,
+  },
+  btnDisabled: {
+    opacity: 0.6,
   },
 });

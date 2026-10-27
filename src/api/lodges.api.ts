@@ -86,8 +86,8 @@ export const lodgesApi = createApi({
 
     unsaveLodge: builder.mutation<void, string>({
       query: (lodgeId) => ({
-        url: `/lodges/${lodgeId}/unsave`,
-        method: "POST",
+        url: `/lodges/${lodgeId}/save`,
+        method: "DELETE",
       }),
       invalidatesTags: (result, error, lodgeId) => [
         "Lodges",
@@ -110,19 +110,6 @@ export const lodgesApi = createApi({
       providesTags: ["Lodges"],
     }),
 
-    rateLodge: builder.mutation<
-      void,
-      { lodgeId: string; rating: number; comment?: string }
-    >({
-      query: ({ lodgeId, rating, comment }) => ({
-        url: `/lodges/${lodgeId}/rate`,
-        method: "POST",
-        body: { rating, comment },
-      }),
-      invalidatesTags: (result, error, { lodgeId }) => [
-        { type: "Lodge", id: lodgeId },
-      ],
-    }),
   }),
 });
 
@@ -134,5 +121,4 @@ export const {
   useSaveLodgeMutation,
   useUnsaveLodgeMutation,
   useGetSavedLodgesQuery,
-  useRateLodgeMutation,
 } = lodgesApi;

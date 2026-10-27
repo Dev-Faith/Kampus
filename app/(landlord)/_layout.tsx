@@ -1,4 +1,5 @@
 import { useGetLandlordStatsQuery } from "@/api/landlords.api";
+import FloatingTabBar from "@/components/FloatingTabBar";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAppSelector } from "@/store/hooks";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -81,6 +82,7 @@ export default function LandlordLayout() {
 
   return (
     <Tabs
+      tabBar={(props) => <FloatingTabBar {...props} />}
       screenOptions={{
         headerShown: false,
         tabBarStyle: [
@@ -139,8 +141,8 @@ export default function LandlordLayout() {
           ),
           tabBarBadge: pendingCount > 0 ? pendingCount : undefined,
           tabBarBadgeStyle: {
-            backgroundColor: theme.accent || "#D49E35",
-            color: "#FFFFFF",
+            backgroundColor: theme.text,
+            color: theme.surface,
             fontFamily: "Jakarta-Bold",
             fontSize: 10,
           },

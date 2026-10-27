@@ -48,9 +48,9 @@ export const Badge: React.FC<BadgeProps> = ({
       text = theme.primary;
       break;
     case "verified":
-      bg = isDark ? "#122E22" : "#E8F5EF";
-      text = isDark ? "#34D399" : "#0E4D38";
-      borderColor = isDark ? "#1D4735" : "#CFE7DC";
+      bg = theme.infoLight;
+      text = theme.info;
+      borderColor = theme.primarySubtle;
       defaultIcon = icon || "verified";
       break;
     case "gold":

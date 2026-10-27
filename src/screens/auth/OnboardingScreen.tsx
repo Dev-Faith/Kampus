@@ -10,8 +10,10 @@ import { StorageService } from "@/services/storage.service";
 import { useAppDispatch } from "@/store/hooks";
 import { setOnboardingCompleted } from "@/store/slices/authSlice";
 import { MaterialIcons } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
+import Animated, { FadeInDown } from "react-native-reanimated";
 import React, { useRef, useState } from "react";
 import {
   Dimensions,
@@ -43,31 +45,31 @@ const ONBOARDING_SLIDES: OnboardingSlide[] = [
   {
     id: "1",
     type: "inspected_lodge",
-    badge: "100% INSPECTED",
-    title: "Zero Scams Guaranteed",
-    subtitle: "Vetted Landlords & Real Lodges",
+    badge: "CHECKED BY KAMPUS",
+    title: "Find a lodge with confidence",
+    subtitle: "Clear details, reviewed hosts",
     description:
-      "Every property is physically inspected by Kampus field agents and every landlord verified with legal identification.",
-    accentColor: "#0E4D38",
+      "Browse rooms and lodges near campus. Compare prices, amenities and host details before booking.",
+    accentColor: "#201B17",
   },
   {
     id: "2",
     type: "escrow_vault",
-    badge: "ESCROW SECURITY",
-    title: "Protected Rent Payments",
-    subtitle: "Funds Held Safely in Trust",
+    badge: "PAYMENT STATUS",
+    title: "Rent with clear steps",
+    subtitle: "Payment held while you inspect",
     description:
-      "Your rent is locked in regulated escrow and only released to the landlord after you inspect the lodge and sign.",
+      "Kampus records provider-confirmed payment and tracks inspection status. Fund custody and settlement follow the payment provider's arrangement.",
     accentColor: "#D49E35",
   },
   {
     id: "3",
     type: "verified_amenities",
-    badge: "GUARANTEED LIVING",
-    title: "Verified Amenities",
-    subtitle: "Real Power, Water & Security",
+    badge: "SEE THE DETAILS",
+    title: "Know what comes with the room",
+    subtitle: "Amenities checked before you book",
     description:
-      "No fake photos or exaggerated promises. Solar inverters, water flow, and gate security are checked before listing.",
+      "Review power, water and security details before you decide. Contact the host if there is anything you would like to confirm.",
     accentColor: "#1B7A5A",
   },
 ];
@@ -132,7 +134,7 @@ const OnboardingScreen: React.FC = () => {
               styles.mockCard,
               {
                 backgroundColor: theme.surface,
-                borderColor: isDark ? "#1E3B2C" : "#D4E8DD",
+                borderColor: theme.cardBorder,
               },
             ]}
           >
@@ -141,8 +143,8 @@ const OnboardingScreen: React.FC = () => {
               style={[
                 styles.mockHeaderBanner,
                 {
-                  backgroundColor: isDark ? "#132E22" : "#EBF7F1",
-                  borderBottomColor: isDark ? "#1A402F" : "#D8EDE3",
+                  backgroundColor: theme.primaryLight,
+                  borderBottomColor: theme.primarySubtle,
                 },
               ]}
             >
@@ -151,20 +153,20 @@ const OnboardingScreen: React.FC = () => {
                   style={[
                     styles.mockVerifyPill,
                     {
-                      backgroundColor: isDark ? "#0D3D2A" : "#D6F2E2",
-                      borderColor: isDark ? "#1B6347" : "#A3D8B9",
+                      backgroundColor: theme.infoLight,
+                      borderColor: theme.primarySubtle,
                     },
                   ]}
                 >
                   <MaterialIcons
                     name="verified"
                     size={14}
-                    color={isDark ? "#34D399" : "#0E4D38"}
+                    color={theme.info}
                   />
                   <Text
                     style={[
                       styles.mockVerifyPillText,
-                      { color: isDark ? "#34D399" : "#0E4D38" },
+                      { color: theme.info },
                     ]}
                   >
                     PHYSICALLY INSPECTED
@@ -189,11 +191,18 @@ const OnboardingScreen: React.FC = () => {
               </View>
 
               <View style={styles.mockBuildingVisual}>
-                <MaterialIcons
-                  name="apartment"
-                  size={42}
-                  color={isDark ? "#34D399" : theme.primary}
+                <Image
+                  source={require("../../../assets/img/sky_palace.jpg")}
+                  style={styles.mockBuildingImage}
+                  contentFit="cover"
+                  transition={240}
                 />
+                <View style={styles.mockPhotoCaption}>
+                  <MaterialIcons name="verified" size={13} color="#FFFFFF" />
+                  <Text style={styles.mockPhotoCaptionText}>
+                    Listing photos
+                  </Text>
+                </View>
               </View>
             </View>
 
@@ -255,8 +264,8 @@ const OnboardingScreen: React.FC = () => {
                 style={[
                   styles.mockInspectionFooter,
                   {
-                    backgroundColor: isDark ? "#12251D" : "#F4FBF7",
-                    borderColor: isDark ? "#1B3B2E" : "#E2EFE7",
+                    backgroundColor: theme.surfaceMuted,
+                    borderColor: theme.border,
                   },
                 ]}
               >
@@ -274,7 +283,7 @@ const OnboardingScreen: React.FC = () => {
                     },
                   ]}
                 >
-                  Title verified & rent guaranteed by Kampus
+                  Verified listings with clear booking payment and inspection status
                 </Text>
               </View>
             </View>
@@ -321,7 +330,7 @@ const OnboardingScreen: React.FC = () => {
                       },
                     ]}
                   >
-                    KAMPUS ESCROW VAULT
+                    PAYMENT & INSPECTION STATUS
                   </Text>
                   <Text
                     style={[
@@ -346,7 +355,7 @@ const OnboardingScreen: React.FC = () => {
                   <Text
                     style={[
                       styles.vaultLockStatusText,
-                      { color: isDark ? "#34D399" : "#0E4D38" },
+                      { color: isDark ? "#34D399" : "#201B17" },
                     ]}
                   >
                     LOCKED
@@ -392,7 +401,7 @@ const OnboardingScreen: React.FC = () => {
                     style={[
                       styles.escrowStepCircle,
                       {
-                        backgroundColor: isDark ? "#132D20" : "#E2F4EB",
+                        backgroundColor: isDark ? "#132D20" : "#EAF1EB",
                       },
                     ]}
                   >
@@ -460,7 +469,7 @@ const OnboardingScreen: React.FC = () => {
                     style={[
                       styles.escrowStepCircle,
                       {
-                        backgroundColor: isDark ? "#132D20" : "#E2F4EB",
+                        backgroundColor: isDark ? "#132D20" : "#EAF1EB",
                       },
                     ]}
                   >
@@ -503,8 +512,8 @@ const OnboardingScreen: React.FC = () => {
               style={[
                 styles.mockHeaderBanner,
                 {
-                  backgroundColor: isDark ? "#132E22" : "#EBF7F1",
-                  borderBottomColor: isDark ? "#1A402F" : "#D8EDE3",
+                  backgroundColor: isDark ? theme.primarySubtle : theme.infoLight,
+                  borderBottomColor: isDark ? "#2A342D" : "#D3ECFA",
                 },
               ]}
             >
@@ -530,14 +539,14 @@ const OnboardingScreen: React.FC = () => {
                     styles.mockVerifyPill,
                     {
                       backgroundColor: isDark ? "#0D3D2A" : "#D6F2E2",
-                      borderColor: isDark ? "#1B6347" : "#A3D8B9",
+                      borderColor: isDark ? "#2B6282" : "#B4DFFA",
                     },
                   ]}
                 >
                   <Text
                     style={[
                       styles.mockVerifyPillText,
-                      { color: isDark ? "#34D399" : "#0E4D38" },
+                      { color: isDark ? "#34D399" : "#201B17" },
                     ]}
                   >
                     PASSED
@@ -576,7 +585,7 @@ const OnboardingScreen: React.FC = () => {
                     style={[
                       styles.amenityTile,
                       {
-                        backgroundColor: isDark ? "#12251D" : "#F7FBF9",
+                        backgroundColor: isDark ? "#38271F" : "#F4F2ED",
                         borderColor: isDark ? "#1A382A" : "#E2EFE7",
                       },
                     ]}
@@ -615,7 +624,7 @@ const OnboardingScreen: React.FC = () => {
                     <MaterialIcons
                       name="check-circle"
                       size={16}
-                      color={isDark ? "#34D399" : "#0E4D38"}
+                      color={isDark ? "#34D399" : "#201B17"}
                     />
                   </View>
                 ))}
@@ -629,9 +638,9 @@ const OnboardingScreen: React.FC = () => {
   const renderSlide = ({ item }: { item: OnboardingSlide }) => (
     <View style={[styles.slide, { width }]}>
       {/* Tangible Mockup Visual Preview Component */}
-      <View style={styles.visualContainer}>
+      <Animated.View entering={FadeInDown.duration(360)} style={styles.visualContainer}>
         {renderSlideMockup(item.type)}
-      </View>
+      </Animated.View>
 
       {/* Pill Badge */}
       <View
@@ -673,7 +682,7 @@ const OnboardingScreen: React.FC = () => {
         style={[
           styles.subtitle,
           {
-            color: theme.primary,
+                  color: theme.info,
             fontFamily: typography.fonts.semiBold,
           },
         ]}
@@ -721,8 +730,8 @@ const OnboardingScreen: React.FC = () => {
           style={[
             styles.skipPill,
             {
-              backgroundColor: isDark ? "#172E23" : "#EBF5F0",
-              borderColor: isDark ? "#234736" : "#D4EADB",
+                backgroundColor: theme.primaryLight,
+                borderColor: theme.primarySubtle,
             },
           ]}
           activeOpacity={0.7}
@@ -732,14 +741,14 @@ const OnboardingScreen: React.FC = () => {
             style={[
               styles.skipPillText,
               {
-                color: theme.primary,
+                color: theme.info,
                 fontFamily: typography.fonts.bold,
               },
             ]}
           >
             Skip to Lodges
           </Text>
-          <MaterialIcons name="chevron-right" size={16} color={theme.primary} />
+          <MaterialIcons name="chevron-right" size={16} color={theme.info} />
         </TouchableOpacity>
       </View>
 
@@ -872,7 +881,7 @@ const styles = StyleSheet.create({
   visualContainer: {
     width: "100%",
     maxWidth: 340,
-    marginBottom: 24,
+    marginBottom: 18,
     alignItems: "center",
   },
   // Mock Cards Common
@@ -920,9 +929,30 @@ const styles = StyleSheet.create({
     fontFamily: typography.fonts.bold,
   },
   mockBuildingVisual: {
+    height: 118,
+    position: "relative",
+    overflow: "hidden",
+  },
+  mockBuildingImage: {
+    width: "100%",
+    height: "100%",
+  },
+  mockPhotoCaption: {
+    position: "absolute",
+    left: 10,
+    bottom: 10,
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 12,
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    backgroundColor: "rgba(11, 22, 30, 0.72)",
+  },
+  mockPhotoCaptionText: {
+    fontSize: 10,
+    color: "#FFFFFF",
+    fontFamily: typography.fonts.medium,
   },
   mockBody: {
     padding: 16,

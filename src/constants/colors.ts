@@ -1,182 +1,162 @@
 /**
- * Kampus Global Design System - Color Palette
- * Deep Emerald, Warm Sand Neutrals, and Architectural Gold.
+ * Kampus mobile theme, aligned with the web brand's warm editorial palette.
  */
 
 export const lightTheme = {
-  // Background & Canvas (Warm Sand & Ivory)
-  background: "#FAF8F5",
-  surfaceBackground: "#F3EFEA",
+  background: "#F8F8F5",
+  surfaceBackground: "#F4F2ED",
   surface: "#FFFFFF",
-  surfaceVariant: "#EDE7DF",
-  surfaceMuted: "#F7F5F0",
+  surfaceVariant: "#F4F0E7",
+  surfaceMuted: "#F8F6F1",
 
-  // Text colors (Deep Forest Ink & Slate Moss - WCAG AA compliant)
-  text: "#15201A",
+  text: "#201B17",
   textOn: "#FFFFFF",
-  textSecondary: "#4E5D55",
-  textTertiary: "#63736A",
-  textMuted: "#7E8E85",
+  textSecondary: "#716C65",
+  textTertiary: "#8E8981",
+  textMuted: "#A39E96",
 
-  // Border & Divider (Soft warm stone)
-  border: "#E5DDD3",
-  borderLight: "#EFEAE2",
-  divider: "#EDE5DB",
+  border: "#E5E1D9",
+  borderLight: "#EFEBE4",
+  divider: "#E8E5DF",
 
-  // Brand Emerald & Forest Shades
-  primary: "#0E4D38",
-  primaryHover: "#093829",
-  primaryVariant: "#146247",
-  primaryLight: "#E8F5EF",
-  primarySubtle: "#D1EBE0",
-  primaryDark: "#072B1F",
+  primary: "#201B17",
+  primaryHover: "#332C26",
+  primaryVariant: "#40372F",
+  primaryLight: "#F4E8E2",
+  primarySubtle: "#EBD2C6",
+  primaryDark: "#111713",
 
-  // Accent & Prestige Gold
-  accent: "#D49E35",
-  accentLight: "#FAF3E6",
-  accentDark: "#A67822",
-  accentText: "#A67417",
+  accentBlue: "#536C5C",
+  accentBlueLight: "#EAF1EB",
+  accent: "#C45B37",
+  accentLight: "#FAE9DF",
+  accentDark: "#A94C2E",
+  accentText: "#863B25",
   gold: "#D49E35",
-  goldLight: "#FBF5E8",
+  goldLight: "#FBF4E7",
 
-  // Coral / Terracotta (Alerts, favorites, hot highlights)
-  accentCoral: "#E25542",
-  accentCoralLight: "#FDEEEB",
+  accentCoral: "#C45B37",
+  accentCoralLight: "#FAE9DF",
 
-  // Status colors
-  success: "#1B8755",
-  successLight: "#EAF6EF",
-  warning: "#D97706",
-  warningLight: "#FEF3C7",
-  error: "#DC2626",
-  errorLight: "#FEE2E2",
-  info: "#1E65D6",
-  infoLight: "#EFF6FF",
+  success: "#536C5C",
+  successLight: "#EAF1EB",
+  warning: "#9A7743",
+  warningLight: "#F4F0DF",
+  error: "#B74438",
+  errorLight: "#FDEDEA",
+  info: "#536C5C",
+  infoLight: "#EAF1EB",
 
-  // Component colors
-  badge: "#0E4D38",
+  badge: "#201B17",
   badgeText: "#FFFFFF",
-  badgeLight: "#E8F5EF",
-  badgeLightText: "#0E4D38",
+  badgeLight: "#EAF1EB",
+  badgeLightText: "#536C5C",
   input: "#FFFFFF",
-  inputBorder: "#DFD7CD",
-  inputBorderFocused: "#0E4D38",
-  inputPlaceholder: "#6E7E75",
-  button: "#0E4D38",
+  inputBorder: "#E5E1D9",
+  inputBorderFocused: "#C45B37",
+  inputPlaceholder: "#8E8981",
+  button: "#201B17",
   buttonText: "#FFFFFF",
-  buttonOutline: "#0E4D38",
-  buttonOutlineText: "#0E4D38",
+  buttonOutline: "#201B17",
+  buttonOutlineText: "#201B17",
 
-  // Card and list colors
   card: "#FFFFFF",
-  cardBorder: "#EAE3D9",
+  cardBorder: "#E8E5DF",
   listItem: "#FFFFFF",
-  listItemHover: "#F6F3EE",
+  listItemHover: "#F4F2ED",
 
-  // Modal and sheet colors
-  modal: "#FFFFFF",
-  modalScrim: "rgba(10, 20, 16, 0.55)",
-  bottomSheet: "#FFFFFF",
+  modal: "#F8F6F1",
+  modalScrim: "rgba(32, 27, 23, 0.46)",
+  bottomSheet: "#F8F6F1",
 
-  // Specific component colors
-  avatarPlaceholder: "#E8E3D9",
-  avatarPlaceholderIcon: "#7A8A81",
+  avatarPlaceholder: "#F4F0E7",
+  avatarPlaceholderIcon: "#716C65",
   statCard: "#FFFFFF",
-  statCardBorder: "#EAE3D9",
-  sortButton: "#F3EFEA",
-  sortButtonBorder: "#DFD7CD",
-  sheetBackground: "#FFFFFF",
-  sheetHandle: "#D8D0C3",
+  statCardBorder: "#E8E5DF",
+  sortButton: "#F4F2ED",
+  sortButtonBorder: "#E5E1D9",
+  sheetBackground: "#F8F6F1",
+  sheetHandle: "#CFC8BD",
 };
 
 export const darkTheme = {
-  // Background & Canvas (Obsidian Emerald Base)
-  background: "#0B110E",
-  surfaceBackground: "#111815",
-  surface: "#151F1B",
-  surfaceVariant: "#1C2924",
-  surfaceMuted: "#131C18",
+  background: "#111713",
+  surfaceBackground: "#121714",
+  surface: "#17211B",
+  surfaceVariant: "#202722",
+  surfaceMuted: "#18201B",
 
-  // Text colors (Clean Ivory & Muted Sage - WCAG AA compliant)
-  text: "#F1F5F3",
-  textOn: "#0B110E",
-  textSecondary: "#A5B5AD",
-  textTertiary: "#82948B",
-  textMuted: "#617269",
+  text: "#F4F1EA",
+  textOn: "#201B17",
+  textSecondary: "#B0B0A7",
+  textTertiary: "#8B9189",
+  textMuted: "#6F776F",
 
-  // Border & Divider (Deep Forest Slate)
-  border: "#23332B",
-  borderLight: "#1C2A23",
-  divider: "#23332B",
+  border: "#2A342D",
+  borderLight: "#222B25",
+  divider: "#2A342D",
 
-  // Brand Emerald & Forest Shades (Radiant in dark mode)
-  primary: "#26B87D",
-  primaryHover: "#30CD8E",
-  primaryVariant: "#1FA06C",
-  primaryLight: "#112A1F",
-  primarySubtle: "#163527",
-  primaryDark: "#0B1D16",
+  primary: "#F4F1EA",
+  primaryHover: "#FFFFFF",
+  primaryVariant: "#DDD8CF",
+  primaryLight: "#30271F",
+  primarySubtle: "#56382B",
+  primaryDark: "#111713",
 
-  // Accent & Prestige Gold
-  accent: "#E5AA38",
-  accentLight: "#2C220E",
-  accentDark: "#C99126",
-  accentText: "#FBBF24",
-  gold: "#E5AA38",
-  goldLight: "#2C220E",
+  accentBlue: "#93A89D",
+  accentBlueLight: "#1D2D25",
+  accent: "#E08B6A",
+  accentLight: "#38271F",
+  accentDark: "#F0A181",
+  accentText: "#F0A181",
+  gold: "#FBBF24",
+  goldLight: "#302714",
 
-  // Coral / Terracotta
-  accentCoral: "#F87171",
-  accentCoralLight: "#331615",
+  accentCoral: "#E08B6A",
+  accentCoralLight: "#38271F",
 
-  // Status colors
-  success: "#34D399",
-  successLight: "#102E21",
-  warning: "#FBBF24",
-  warningLight: "#2E240D",
-  error: "#F87171",
-  errorLight: "#331615",
-  info: "#60A5FA",
-  infoLight: "#12253B",
+  success: "#8FB39A",
+  successLight: "#1B2A21",
+  warning: "#E3B45D",
+  warningLight: "#302D22",
+  error: "#F1847A",
+  errorLight: "#3B2020",
+  info: "#93A89D",
+  infoLight: "#1D2D25",
 
-  // Component colors
-  badge: "#26B87D",
-  badgeText: "#0B110E",
-  badgeLight: "#112A1F",
-  badgeLightText: "#26B87D",
-  input: "#18241F",
-  inputBorder: "#273830",
-  inputBorderFocused: "#26B87D",
-  inputPlaceholder: "#63766D",
-  button: "#26B87D",
-  buttonText: "#0B110E",
-  buttonOutline: "#26B87D",
-  buttonOutlineText: "#26B87D",
+  badge: "#F4F1EA",
+  badgeText: "#201B17",
+  badgeLight: "#1D2D25",
+  badgeLightText: "#B5C9BC",
+  input: "#18201B",
+  inputBorder: "#2A342D",
+  inputBorderFocused: "#E08B6A",
+  inputPlaceholder: "#8B9189",
+  button: "#F4F1EA",
+  buttonText: "#201B17",
+  buttonOutline: "#E08B6A",
+  buttonOutlineText: "#E08B6A",
 
-  // Card and list colors
-  card: "#151F1B",
-  cardBorder: "#23332B",
-  listItem: "#151F1B",
-  listItemHover: "#1C2924",
+  card: "#17211B",
+  cardBorder: "#2A342D",
+  listItem: "#17211B",
+  listItemHover: "#202722",
 
-  // Modal and sheet colors
-  modal: "#151F1B",
-  modalScrim: "rgba(0, 0, 0, 0.75)",
-  bottomSheet: "#151F1B",
+  modal: "#17211B",
+  modalScrim: "rgba(0, 0, 0, 0.72)",
+  bottomSheet: "#17211B",
 
-  // Specific component colors
-  avatarPlaceholder: "#1E2B25",
-  avatarPlaceholderIcon: "#6A7D73",
-  statCard: "#151F1B",
-  statCardBorder: "#23332B",
-  sortButton: "#1C2924",
-  sortButtonBorder: "#273830",
-  sheetBackground: "#151F1B",
-  sheetHandle: "#304339",
+  avatarPlaceholder: "#202722",
+  avatarPlaceholderIcon: "#B0B0A7",
+  statCard: "#17211B",
+  statCardBorder: "#2A342D",
+  sortButton: "#202722",
+  sortButtonBorder: "#2A342D",
+  sheetBackground: "#17211B",
+  sheetHandle: "#536057",
 };
 
 export type Theme = typeof lightTheme;
 
-export const getTheme = (isDark: boolean): Theme => {
-  return isDark ? darkTheme : lightTheme;
-};
+export const getTheme = (isDark: boolean): Theme =>
+  isDark ? darkTheme : lightTheme;

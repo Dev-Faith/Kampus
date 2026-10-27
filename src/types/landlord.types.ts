@@ -1,3 +1,4 @@
+import { EscrowTransaction } from "./booking.types";
 import { Lodge } from "./lodge.types";
 
 /**
@@ -32,9 +33,14 @@ export interface LandlordUser {
  * Landlord Property Creation Request
  */
 export interface CreatePropertyRequest {
+  buildingId?: string;
+  buildingName?: string;
   title: string;
+  unitLabel?: string;
   description: string;
-  category: string; // e.g., "Hostel", "Apartment", "Flat"
+  category: string;
+  university: string;
+  area: string;
   city: string;
   state: string;
   address: string;
@@ -57,9 +63,15 @@ export interface CreatePropertyRequest {
  */
 export interface UpdatePropertyRequest {
   id: string;
+  buildingId?: string;
+  buildingName?: string;
+  createBuilding?: boolean;
   title?: string;
+  unitLabel?: string;
   description?: string;
   category?: string;
+  university?: string;
+  area?: string;
   city?: string;
   state?: string;
   address?: string;
@@ -143,6 +155,9 @@ export interface BookingConfirmationRequest {
   totalPrice: number | null;
   status: LandlordBookingStatus;
   createdAt: string;
+  escrow?: EscrowTransaction | null;
+  inspectionCode?: string | null;
+  inspectionDeadline?: string | null;
 }
 
 /**

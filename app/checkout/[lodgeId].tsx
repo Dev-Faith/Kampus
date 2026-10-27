@@ -1,9 +1,10 @@
-import { useCreateBookingMutation } from "@/api/bookings.api";
+import { useCreateBookingMutation, useInitializePaymentMutation } from "@/api/bookings.api";
 import { useGetLodgeByIdQuery } from "@/api/lodges.api";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAppDispatch } from "@/store/hooks";
 import { addBooking, setCurrentBooking } from "@/store/slices/bookingsSlice";
 import { formatCurrency } from "@/utils/formatters";
+import { EscrowExplainerModal } from "@/components";
 import { Button } from "@/components/ui";
 import { MaterialIcons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
@@ -45,7 +46,12 @@ const getBookingErrorMessage = (error: unknown) => {
     };
   }
 
-  if (message) {
+  // Prevent technical JS TypeErrors from being shown to users
+  if (
+    message &&
+    !message.toLowerCase().includes("cannot read property") &&
+    !message.toLowerCase().includes("cannot read properties")
+  ) {
     return {
       title: "Booking failed",
       message,
@@ -54,7 +60,7 @@ const getBookingErrorMessage = (error: unknown) => {
 
   return {
     title: "Booking failed",
-    message: "We couldn't complete the booking right now.",
+    message: "We couldn't complete the booking right now. Please try again.",
   };
 };
 
@@ -70,7 +76,9 @@ export default function CheckoutScreen() {
   }>();
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const [createBooking, { isLoading }] = useCreateBookingMutation();
+  const [createBooking, { isLoading: isCreatingBooking }] = useCreateBookingMutation();
+  const [initializePayment, { isLoading: isInitializingPayment }] = useInitializePaymentMutation();
+  const isLoading = isCreatingBooking || isInitializingPayment;
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date>(() => {
     if (moveInDateParam) {
@@ -84,6 +92,7 @@ export default function CheckoutScreen() {
   const [specialRequests, setSpecialRequests] = useState(
     specialRequestsParam ?? "",
   );
+  const [showEscrowExplainer, setShowEscrowExplainer] = useState(false);
 
   const {
     data: lodge,
@@ -101,7 +110,7 @@ export default function CheckoutScreen() {
     if (!lodge) {
       return 0;
     }
-    return lodge.serviceFee ?? Math.max(15000, Math.round(lodge.rent * 0.05));
+    return lodge.serviceFee ?? 0;
   }, [lodge]);
 
   const totalAmount = lodge ? lodge.rent + serviceFee : 0;
@@ -133,19 +142,55 @@ export default function CheckoutScreen() {
         specialRequests: specialRequests.trim() || undefined,
       }).unwrap();
 
-      dispatch(addBooking(response.booking));
-      dispatch(setCurrentBooking(response.booking));
+      // Safely extract booking object across raw or wrapped response formats
+      const raw = response as any;
+      const bookingData =
+        raw?.booking ??
+        raw?.data?.booking ??
+        (raw?.data?.id ? raw.data : undefined) ??
+        (raw?.id ? raw : undefined);
 
-      if (response.paymentUrl) {
+      const bookingId =
+        bookingData?.id ??
+        raw?.booking?.id ??
+        raw?.data?.booking?.id ??
+        raw?.data?.id ??
+        raw?.id;
+
+      let paymentUrl: string | null = raw?.paymentUrl ?? raw?.data?.paymentUrl ?? null;
+
+      if (bookingData && bookingId) {
+        dispatch(addBooking(bookingData));
+        dispatch(setCurrentBooking(bookingData));
+      }
+
+      if (bookingId && !paymentUrl) {
+        try {
+          const payment = await initializePayment({ bookingId }).unwrap();
+          paymentUrl = payment.paymentUrl;
+        } catch (paymentError) {
+          if (bookingId) {
+            Alert.alert(
+              "Booking saved",
+              "Your reservation was created, but checkout could not start. Open the booking to try again.",
+              [{ text: "View booking", onPress: () => router.replace(`/booking/${bookingId}`) }],
+            );
+            return;
+          }
+          throw paymentError;
+        }
+      }
+
+      if (paymentUrl) {
         Alert.alert(
-          "Booking created",
-          "Your booking is ready. You can complete payment now or review the booking first.",
+          "Continue to payment",
+          "Your reservation is ready. Complete payment through checkout to update your booking status.",
           [
             {
-              text: "Pay now",
+              text: "Pay securely",
               onPress: async () => {
                 try {
-                  await Linking.openURL(response.paymentUrl as string);
+                  await Linking.openURL(paymentUrl);
                 } catch {
                   Alert.alert(
                     "Payment link",
@@ -155,15 +200,25 @@ export default function CheckoutScreen() {
               },
             },
             {
-              text: "View booking",
-              onPress: () => router.replace(`/booking/${response.booking.id}`),
+              text: "Pay later",
+              onPress: () => {
+                if (bookingId) {
+                  router.replace(`/booking/${bookingId}`);
+                } else {
+                  router.replace("/(tabs)/bookings");
+                }
+              },
             },
           ],
         );
         return;
       }
 
-      router.replace(`/booking/${response.booking.id}`);
+      if (bookingId) {
+        router.replace(`/booking/${bookingId}`);
+      } else {
+        router.replace("/(tabs)/bookings");
+      }
     } catch (error) {
       const bookingError = getBookingErrorMessage(error);
       Alert.alert(bookingError.title, bookingError.message);
@@ -194,7 +249,7 @@ export default function CheckoutScreen() {
     return (
       <SafeAreaView style={styles.container} edges={["top"]}>
         <View style={styles.centerState}>
-          <ActivityIndicator size="large" color="#1D1D1D" />
+          <ActivityIndicator size="large" color="#201B17" />
           <Text style={styles.stateTitle}>Loading checkout</Text>
         </View>
       </SafeAreaView>
@@ -282,9 +337,20 @@ export default function CheckoutScreen() {
             </Text>
           </View>
           <View style={styles.summaryRow}>
-            <Text style={[styles.summaryLabel, dynamicStyles.summaryLabel]}>
-              Service fee
-            </Text>
+            <TouchableOpacity
+              style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+              onPress={() => setShowEscrowExplainer(true)}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.summaryLabel, dynamicStyles.summaryLabel]}>
+                Payment & Inspection Tracking
+              </Text>
+              <MaterialIcons
+                name="info-outline"
+                size={14}
+                color={theme.primary}
+              />
+            </TouchableOpacity>
             <Text style={[styles.summaryValue, dynamicStyles.summaryValue]}>
               {formatCurrency(serviceFee)}
             </Text>
@@ -404,7 +470,7 @@ export default function CheckoutScreen() {
                   color: isDark ? "#F1F5F9" : "#14532D",
                 }}
               >
-                Kampus Escrow Guarantee
+                Payment & Inspection Tracking
               </Text>
               <Text
                 style={{
@@ -416,6 +482,36 @@ export default function CheckoutScreen() {
                 Zero-risk student housing protection
               </Text>
             </View>
+            <TouchableOpacity
+              onPress={() => setShowEscrowExplainer(true)}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 2,
+                paddingHorizontal: 8,
+                paddingVertical: 4,
+                borderRadius: 12,
+                backgroundColor: isDark ? "#0F172A" : "#DCFCE7",
+                borderWidth: 1,
+                borderColor: isDark ? "#1E293B" : "#BBF7D0",
+              }}
+              activeOpacity={0.7}
+            >
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontFamily: "Atkinson-Bold",
+                  color: isDark ? "#4ADE80" : "#16A34A",
+                }}
+              >
+                How it works
+              </Text>
+              <MaterialIcons
+                name="chevron-right"
+                size={14}
+                color={isDark ? "#4ADE80" : "#16A34A"}
+              />
+            </TouchableOpacity>
           </View>
 
           <View style={{ gap: 10, marginTop: 4 }}>
@@ -435,8 +531,8 @@ export default function CheckoutScreen() {
                   lineHeight: 18,
                 }}
               >
-                <Text style={{ fontFamily: "Atkinson-Bold" }}>100% Escrow Hold: </Text>
-                Your rent is safely held by Kampus. The landlord does not receive payment until you physically inspect and receive keys.
+                <Text style={{ fontFamily: "Atkinson-Bold" }}>Payment status: </Text>
+                Kampus records payment after the provider confirms it. Fund custody and settlement depend on the payment provider's arrangement.
               </Text>
             </View>
 
@@ -477,8 +573,8 @@ export default function CheckoutScreen() {
                   lineHeight: 18,
                 }}
               >
-                <Text style={{ fontFamily: "Atkinson-Bold" }}>Money-Back Guarantee: </Text>
-                If the property is unavailable, misrepresented, or disputed, Kampus guarantees an immediate full refund.
+                <Text style={{ fontFamily: "Atkinson-Bold" }}>Dispute review: </Text>
+                If the property is unavailable or misrepresented, open a dispute from your booking. Approved refunds are processed by the payment provider and may take time to complete.
               </Text>
             </View>
           </View>
@@ -487,7 +583,7 @@ export default function CheckoutScreen() {
 
       <View style={[styles.footer, dynamicStyles.footer]}>
         <Button
-          title="Confirm Booking with Escrow"
+          title="Continue to Checkout"
           variant="primary"
           size="lg"
           loading={isLoading}
@@ -496,6 +592,11 @@ export default function CheckoutScreen() {
           fullWidth
         />
       </View>
+
+      <EscrowExplainerModal
+        visible={showEscrowExplainer}
+        onClose={() => setShowEscrowExplainer(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -544,7 +645,7 @@ const createDynamicStyles = (theme: any) =>
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8F8F6",
+    backgroundColor: "#F8F8F5",
   },
   content: {
     padding: 16,
@@ -564,7 +665,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#E8E8E0",
+    borderColor: "#E8E5DF",
   },
   iconButtonSpacer: {
     width: 40,
@@ -573,7 +674,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 22,
     fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
+    color: "#201B17",
   },
   heroCard: {
     borderRadius: 24,
@@ -597,7 +698,7 @@ const styles = StyleSheet.create({
   lodgeTitle: {
     fontSize: 20,
     fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
+    color: "#201B17",
     marginBottom: 6,
   },
   locationText: {
@@ -616,7 +717,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
+    color: "#201B17",
   },
   summaryRow: {
     flexDirection: "row",
@@ -630,21 +731,21 @@ const styles = StyleSheet.create({
   },
   summaryValue: {
     fontSize: 14,
-    color: "#1D1D1D",
+    color: "#201B17",
     fontFamily: "Atkinson-Bold",
   },
   divider: {
     height: 1,
-    backgroundColor: "#E8E8E0",
+    backgroundColor: "#E8E5DF",
   },
   totalLabel: {
     fontSize: 15,
-    color: "#1D1D1D",
+    color: "#201B17",
     fontFamily: "Atkinson-Bold",
   },
   totalValue: {
     fontSize: 18,
-    color: "#1D1D1D",
+    color: "#201B17",
     fontFamily: "Atkinson-Bold",
   },
   datePickerButton: {
@@ -653,9 +754,9 @@ const styles = StyleSheet.create({
     gap: 12,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#E8E8E0",
+    borderColor: "#E8E5DF",
     padding: 14,
-    backgroundColor: "#FAFAF8",
+    backgroundColor: "#F4F2ED",
   },
   dateTextGroup: {
     flex: 1,
@@ -668,7 +769,7 @@ const styles = StyleSheet.create({
   },
   dateValue: {
     fontSize: 15,
-    color: "#1D1D1D",
+    color: "#201B17",
     fontFamily: "Atkinson-Bold",
   },
   pickerWrapper: {
@@ -680,7 +781,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 12,
-    backgroundColor: "#1D1D1D",
+    backgroundColor: "#201B17",
   },
   pickerDoneText: {
     color: "#fff",
@@ -689,13 +790,13 @@ const styles = StyleSheet.create({
   textArea: {
     minHeight: 120,
     borderWidth: 1,
-    borderColor: "#E8E8E0",
+    borderColor: "#E8E5DF",
     borderRadius: 16,
     padding: 14,
-    color: "#1D1D1D",
+    color: "#201B17",
     fontSize: 14,
     fontFamily: "Atkinson-Regular",
-    backgroundColor: "#FAFAF8",
+    backgroundColor: "#F4F2ED",
   },
   nextStepRow: {
     flexDirection: "row",
@@ -718,10 +819,10 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
     backgroundColor: "rgba(248, 248, 246, 0.96)",
     borderTopWidth: 1,
-    borderTopColor: "#E8E8E0",
+    borderTopColor: "#E8E5DF",
   },
   primaryButton: {
-    backgroundColor: "#1D1D1D",
+    backgroundColor: "#201B17",
     borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
@@ -745,7 +846,7 @@ const styles = StyleSheet.create({
   stateTitle: {
     fontSize: 18,
     fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
+    color: "#201B17",
     textAlign: "center",
   },
   stateSubtitle: {

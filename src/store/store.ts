@@ -7,6 +7,7 @@ import { bookingsApi } from "@/api/bookings.api";
 import { landlordApi } from "@/api/landlords.api";
 import { lodgesApi } from "@/api/lodges.api";
 import { notificationsApi } from "@/api/notifications.api";
+import { roommatesApi } from "@/api/roommates.api";
 import { combineReducers, configureStore } from "@reduxjs/toolkit";
 import { setupListeners } from "@reduxjs/toolkit/query";
 import authReducer from "./slices/authSlice";
@@ -28,6 +29,7 @@ const appReducer = combineReducers({
   [authApi.reducerPath]: authApi.reducer,
   [bookingsApi.reducerPath]: bookingsApi.reducer,
   [notificationsApi.reducerPath]: notificationsApi.reducer,
+  [roommatesApi.reducerPath]: roommatesApi.reducer,
   [landlordApi.reducerPath]: landlordApi.reducer,
 });
 
@@ -56,6 +58,7 @@ export const store = configureStore({
       .concat(authApi.middleware)
       .concat(bookingsApi.middleware)
       .concat(notificationsApi.middleware)
+      .concat(roommatesApi.middleware)
       .concat(landlordApi.middleware),
 });
 

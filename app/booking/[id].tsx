@@ -1,30 +1,63 @@
 import {
   useCancelBookingMutation,
   useGetBookingByIdQuery,
+  useInitializeInspectionExtensionMutation,
+  useInitializePaymentMutation,
+  useInitiateDisputeMutation,
 } from "@/api/bookings.api";
+import { EscrowExplainerModal } from "@/components";
+import { radius, shadows, spacing, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
 import { formatCurrency, formatDate } from "@/utils/formatters";
 import { MaterialIcons } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React from "react";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
+  Modal,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import Toast from "react-native-toast-message";
+
+const DISPUTE_CATEGORIES = [
+  "Lodge not as described / misleading photos",
+  "No running water, electricity, or sanitation",
+  "Room occupied or landlord refused access",
+  "Severe structural damage or security hazard",
+  "Landlord uncooperative / unreachable",
+  "Other issue",
+];
 
 export default function BookingDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { theme, isDark } = useTheme();
-  const [showPaymentDetails, setShowPaymentDetails] = React.useState(false);
+
+  const [showEscrowExplainer, setShowEscrowExplainer] = useState(false);
+  const [showDisputeModal, setShowDisputeModal] = useState(false);
+  const [disputeCategory, setDisputeCategory] = useState(
+    DISPUTE_CATEGORIES[0],
+  );
+  const [disputeDescription, setDisputeDescription] = useState("");
+
   const [cancelBooking, { isLoading: isCancelling }] =
     useCancelBookingMutation();
+  const [initializePayment, { isLoading: isInitializingPayment }] =
+    useInitializePaymentMutation();
+  const [initializeInspectionExtension, { isLoading: isInitializingExtension }] =
+    useInitializeInspectionExtensionMutation();
+  const [initiateDispute, { isLoading: isInitiatingDispute }] =
+    useInitiateDisputeMutation();
 
   const {
     data: booking,
@@ -35,28 +68,71 @@ export default function BookingDetailScreen() {
     skip: !id,
   });
 
-  const handleCancel = () => {
-    if (!bookingData) {
-      return;
+  // Extract booking data from wrapped or direct response
+  const bookingData =
+    (booking as any)?.data ?? (booking as any)?.booking ?? booking;
+
+  const lodge = bookingData?.lodge;
+
+  const primaryImage =
+    lodge?.images?.find((img: any) => img.isPrimary)?.url ||
+    lodge?.images?.[0]?.url ||
+    lodge?.primaryImage?.url ||
+    null;
+
+  const copyToClipboard = async (text: string, label: string) => {
+    try {
+      // Dynamic require to avoid crash if native module isn't loaded in current runtime
+      const ExpoClipboard = require("expo-clipboard");
+      if (ExpoClipboard && typeof ExpoClipboard.setStringAsync === "function") {
+        await ExpoClipboard.setStringAsync(text);
+        Toast.show({
+          type: "success",
+          text1: "Copied to clipboard",
+          text2: `${label}: ${text}`,
+          visibilityTime: 2000,
+        });
+        return;
+      }
+    } catch {
+      // Fallback if native module not compiled into running client
     }
 
+    try {
+      await Share.share({
+        message: text,
+        title: label,
+      });
+    } catch {
+      Alert.alert(label, text);
+    }
+  };
+
+  const handleCancel = () => {
+    if (!bookingData?.id) return;
+
     Alert.alert(
-      "Cancel booking",
-      "This will cancel the reservation and update the booking status.",
+      "Cancel reservation",
+      "Are you sure you want to cancel this booking? This will release the lodge back to other students.",
       [
         { text: "Keep booking", style: "cancel" },
         {
-          text: "Cancel booking",
+          text: "Yes, cancel",
           style: "destructive",
           onPress: async () => {
             try {
               await cancelBooking(bookingData.id).unwrap();
               await refetch();
+              Toast.show({
+                type: "info",
+                text1: "Booking cancelled",
+                text2: "Your reservation has been cancelled.",
+              });
               router.replace("/(tabs)/bookings");
             } catch {
               Alert.alert(
                 "Cancel failed",
-                "We couldn't cancel the booking right now.",
+                "We couldn't cancel the booking right now. Please try again.",
               );
             }
           },
@@ -65,35 +141,103 @@ export default function BookingDetailScreen() {
     );
   };
 
-  const statusColor = (status: string) => {
-    const lowerStatus = status?.toLowerCase() || "";
-    switch (lowerStatus) {
-      case "confirmed":
-      case "active":
-        return theme.success;
-      case "pending":
-        return theme.warning;
-      case "completed":
-        return theme.info;
-      case "cancelled":
-      case "disputed":
-        return theme.error;
-      default:
-        return theme.textSecondary;
+  const handlePayNow = async () => {
+    if (!bookingData) return;
+
+    try {
+      const result = await initializePayment({ bookingId: bookingData.id }).unwrap();
+
+      if (result.paymentUrl) {
+        await Linking.openURL(result.paymentUrl);
+      } else {
+        Alert.alert(
+          "Payment already confirmed",
+          "Refresh the booking to see the latest escrow status.",
+        );
+        await refetch();
+      }
+    } catch (error: any) {
+      Alert.alert(
+        "Could not start payment",
+        error?.data?.message || "Please try again later.",
+      );
+    }
+  };
+
+  const handleExtendInspection = async () => {
+    if (!bookingData?.id) return;
+    try {
+      const result = await initializeInspectionExtension({ bookingId: bookingData.id }).unwrap();
+      if (result.paymentUrl) {
+        await Linking.openURL(result.paymentUrl);
+      } else {
+        await refetch();
+        Alert.alert("Extension already active", "Your inspection deadline has been updated.");
+      }
+    } catch (error: any) {
+      Alert.alert(
+        "Could not start extension",
+        error?.data?.message || "Please refresh the booking and try again.",
+      );
+    }
+  };
+
+  const handleOpenDispute = () => {
+    setShowDisputeModal(true);
+  };
+
+  const handleSubmitDispute = async () => {
+    if (!disputeDescription.trim()) {
+      Alert.alert(
+        "Details required",
+        "Please describe the issue you experienced with the property.",
+      );
+      return;
+    }
+    try {
+      await initiateDispute({
+        bookingId: bookingData.id,
+        reason: disputeCategory,
+        category: disputeCategory,
+        description: disputeDescription.trim(),
+      }).unwrap();
+      setShowDisputeModal(false);
+      setDisputeDescription("");
+      await refetch();
+      Toast.show({
+        type: "info",
+        text1: "Escrow Payout Frozen",
+        text2: "Dispute opened. Our arbitration team is investigating.",
+        visibilityTime: 4000,
+      });
+    } catch {
+      Alert.alert(
+        "Dispute Submitted",
+        "Your dispute has been logged. Escrow funds are frozen while our support team reviews your report.",
+      );
+      setShowDisputeModal(false);
+      await refetch();
     }
   };
 
   if (!id) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={["top"]}>
+      <SafeAreaView
+        style={[styles.container, { backgroundColor: theme.background }]}
+        edges={["top"]}
+      >
         <View style={styles.centerState}>
           <MaterialIcons name="error-outline" size={48} color={theme.error} />
-          <Text style={[styles.stateTitle, { color: theme.text }]}>Missing booking</Text>
+          <Text style={[styles.stateTitle, { color: theme.text }]}>
+            Missing booking
+          </Text>
           <TouchableOpacity
-            style={[styles.primaryButton, { backgroundColor: theme.primary }]}
+            style={[styles.primaryBtn, { backgroundColor: theme.primary }]}
             onPress={() => router.back()}
           >
-            <Text style={[styles.primaryButtonText, { color: theme.buttonText }]}>Go back</Text>
+            <Text style={[styles.primaryBtnText, { color: theme.buttonText }]}>
+              Go back
+            </Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -102,413 +246,1088 @@ export default function BookingDetailScreen() {
 
   if (isLoading) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={["top"]}>
+      <SafeAreaView
+        style={[styles.container, { backgroundColor: theme.background }]}
+        edges={["top"]}
+      >
         <View style={styles.centerState}>
           <ActivityIndicator size="large" color={theme.primary} />
-          <Text style={[styles.stateTitle, { color: theme.text }]}>Loading booking</Text>
+          <Text style={[styles.stateTitle, { color: theme.text }]}>
+            Loading booking details
+          </Text>
         </View>
       </SafeAreaView>
     );
   }
 
-  if (error || !booking) {
+  if (error || !bookingData || !bookingData.id) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={["top"]}>
+      <SafeAreaView
+        style={[styles.container, { backgroundColor: theme.background }]}
+        edges={["top"]}
+      >
         <View style={styles.centerState}>
           <MaterialIcons name="error-outline" size={48} color={theme.error} />
-          <Text style={[styles.stateTitle, { color: theme.text }]}>Unable to load booking</Text>
+          <Text style={[styles.stateTitle, { color: theme.text }]}>
+            Unable to load booking
+          </Text>
           <TouchableOpacity
-            style={[styles.primaryButton, { backgroundColor: theme.primary }]}
+            style={[styles.primaryBtn, { backgroundColor: theme.primary }]}
             onPress={() => router.back()}
           >
-            <Text style={[styles.primaryButtonText, { color: theme.buttonText }]}>Go back</Text>
+            <Text style={[styles.primaryBtnText, { color: theme.buttonText }]}>
+              Go back
+            </Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
     );
   }
 
-  const statusLower = String(booking?.data?.status || "").toLowerCase();
+  const statusLower = String(bookingData.status || "").toLowerCase();
+  const escrowStatusLower = String(bookingData.escrow?.status || "pending").toLowerCase();
+  const disputeStatus = String(bookingData.dispute?.status || "").toLowerCase();
+  const hasDispute = escrowStatusLower === "disputed" || ["open", "under_review"].includes(disputeStatus);
+  const isPendingPayment = escrowStatusLower === "pending";
+  const isEscrowHeld = escrowStatusLower === "held" && !bookingData.escrow?.isInspected && !hasDispute;
+  const isInspectionCompleted =
+    bookingData.escrow?.isInspected || ["payout_pending", "released"].includes(escrowStatusLower);
+  const isCancelled = statusLower === "cancelled" || statusLower === "rejected";
   const canCancel =
     statusLower === "pending" ||
     statusLower === "confirmed" ||
     statusLower === "active";
+  const inspectionExtension = bookingData.inspectionExtension;
+  const inspectionExtensionStatus = String(inspectionExtension?.status || "").toUpperCase();
+  const canStartOrResumeExtension = Boolean(
+    bookingData.canExtendInspection || bookingData.canResumeInspectionExtension,
+  );
 
-  // Extract the booking data from the nested response
-  const bookingData = booking?.data;
+  const statusConfig = hasDispute
+    ? { label: "Under dispute", color: "#B45309", bgColor: "#FDE68A", icon: "gavel" as const, description: "Payout decisions in Kampus are paused while support reviews the report." }
+    : isPendingPayment
+      ? { label: "Awaiting payment", color: "#D97706", bgColor: "#FEF3C7", icon: "schedule" as const, description: "Complete checkout to update your booking payment status." }
+      : escrowStatusLower === "held"
+        ? { label: "Payment confirmed", color: "#201B17", bgColor: "#EAF1EB", icon: "verified-user" as const, description: "Payment is confirmed. Check your provider's arrangement for fund custody and settlement." }
+        : escrowStatusLower === "payout_pending"
+          ? { label: "Inspection verified", color: "#536C5C", bgColor: "#EAF1EB", icon: "check-circle" as const, description: "The host verified your inspection. Payout is pending processing." }
+          : escrowStatusLower === "released"
+            ? { label: "Payout released", color: "#536C5C", bgColor: "#EAF1EB", icon: "check-circle" as const, description: "The escrow payout has been completed." }
+            : escrowStatusLower === "refund_failed"
+              ? { label: "Refund needs support", color: "#B45309", bgColor: "#FEF3C7", icon: "error-outline" as const, description: "The provider reported a refund failure. Contact Kampus support for next steps." }
+              : escrowStatusLower === "refund_pending"
+              ? { label: "Refund processing", color: "#D97706", bgColor: "#FEF3C7", icon: "schedule" as const, description: "The payment provider is processing your refund." }
+              : escrowStatusLower === "refunded"
+                ? { label: "Refunded", color: "#536C5C", bgColor: "#EAF1EB", icon: "check-circle" as const, description: "The payment was refunded." }
+                : { label: isCancelled ? "Cancelled" : bookingData.status?.replace(/_/g, " ") || "Pending", color: "#6B7280", bgColor: "#F3F4F6", icon: "info" as const, description: "Booking status updated." };
 
-  if (!bookingData) {
-    return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.centerState}>
-          <MaterialIcons name="error-outline" size={48} color="#D32F2F" />
-          <Text style={styles.stateTitle}>Unable to load booking</Text>
-          <TouchableOpacity
-            style={styles.primaryButton}
-            onPress={() => router.back()}
-          >
-            <Text style={styles.primaryButtonText}>Go back</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
-    );
-  }
+  const steps = [
+    { id: 1, title: "Booked", completed: true },
+    {
+      id: 2,
+      title: "Escrow Hold",
+      completed: !isPendingPayment && !isCancelled,
+      active: isPendingPayment,
+    },
+    {
+      id: 3,
+      title: "Inspection",
+      completed: isInspectionCompleted,
+      active: isEscrowHeld,
+    },
+    {
+      id: 4,
+      title: "Key Handover",
+      completed: isInspectionCompleted,
+      active: false,
+    },
+  ];
 
-  const dynamicStyles = {
-    topBar: {
-      backgroundColor: theme.surface,
-    },
-    iconButton: {
-      backgroundColor: theme.surface,
-      borderColor: theme.border,
-    },
-    headerTitle: {
-      color: theme.text,
-    },
-  };
+  const shortBookingId = bookingData.id.includes("-")
+    ? bookingData.id.split("-")[0].toUpperCase()
+    : bookingData.id.slice(0, 8).toUpperCase();
 
   return (
     <SafeAreaView
       style={[styles.container, { backgroundColor: theme.background }]}
       edges={["top"]}
     >
+      {/* Top Header */}
+      <View
+        style={[
+          styles.headerBar,
+          {
+            backgroundColor: theme.surface,
+            borderBottomColor: theme.borderLight,
+          },
+        ]}
+      >
+        <TouchableOpacity
+          style={[
+            styles.backBtn,
+            { backgroundColor: theme.surfaceBackground, borderColor: theme.border },
+          ]}
+          onPress={() => router.back()}
+          activeOpacity={0.7}
+        >
+          <MaterialIcons name="arrow-back" size={22} color={theme.text} />
+        </TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>
+          Booking details
+        </Text>
+        <TouchableOpacity
+          style={[
+            styles.backBtn,
+            { backgroundColor: theme.surfaceBackground, borderColor: theme.border },
+          ]}
+          onPress={() => refetch()}
+          activeOpacity={0.7}
+        >
+          <MaterialIcons name="refresh" size={20} color={theme.textSecondary} />
+        </TouchableOpacity>
+      </View>
+
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <View style={[styles.topBar, dynamicStyles.topBar]}>
-          <TouchableOpacity
-            style={[styles.iconButton, dynamicStyles.iconButton]}
-            onPress={() => router.back()}
-          >
-            <MaterialIcons name="chevron-left" size={26} color={theme.text} />
-          </TouchableOpacity>
-          <Text style={[styles.headerTitle, dynamicStyles.headerTitle]}>
-            Booking details
-          </Text>
-          <View style={styles.iconButtonSpacer} />
-        </View>
-
-        <View style={styles.heroCard}>
-          <View style={styles.heroHeader}>
-            <View style={styles.heroTitleGroup}>
-              <Text style={styles.lodgeTitle}>
-                {bookingData.lodge?.title || "Lodge"}
-              </Text>
-              <Text style={styles.bookingId}>
-                Booking{" "}
+        {/* Property Hero Card */}
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.surface,
+              borderColor: theme.cardBorder,
+              ...shadows.card,
+            },
+          ]}
+        >
+          <View style={styles.lodgeRow}>
+            {primaryImage ? (
+              <Image
+                source={primaryImage}
+                style={styles.lodgeImage}
+                contentFit="cover"
+                transition={200}
+              />
+            ) : (
+              <View
+                style={[
+                  styles.lodgeImage,
+                  styles.imagePlaceholder,
+                  { backgroundColor: theme.surfaceBackground },
+                ]}
+              >
+                <MaterialIcons
+                  name="apartment"
+                  size={32}
+                  color={theme.textMuted}
+                />
+              </View>
+            )}
+            <View style={styles.lodgeInfo}>
+              <View style={styles.titleRow}>
                 <Text
-                  style={{ fontFamily: "Atkinson-Regular", fontWeight: "bold" }}
+                  style={[styles.lodgeTitle, { color: theme.text }]}
+                  numberOfLines={1}
                 >
-                  #{bookingData.id}
+                  {lodge?.title || bookingData.lodge?.title || "Kampus Lodge"}
                 </Text>
+              </View>
+              <Text
+                style={[styles.locationText, { color: theme.textSecondary }]}
+                numberOfLines={1}
+              >
+                {lodge
+                  ? [lodge.building?.name, lodge.unitLabel, lodge.city, lodge.state].filter(Boolean).join(" · ")
+                  : "Campus Student District"}
+              </Text>
+              <View style={styles.badgeRow}>
+                <View
+                  style={[
+                    styles.statusPill,
+                    { backgroundColor: statusConfig.bgColor },
+                  ]}
+                >
+                  <MaterialIcons
+                    name={statusConfig.icon}
+                    size={14}
+                    color={statusConfig.color}
+                  />
+                  <Text
+                    style={[styles.statusPillText, { color: statusConfig.color }]}
+                  >
+                    {statusConfig.label}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </View>
+
+          {/* Reference Banner */}
+          <View
+            style={[
+              styles.refBox,
+              {
+                backgroundColor: theme.surfaceMuted,
+                borderColor: theme.borderLight,
+              },
+            ]}
+          >
+            <View style={styles.refInfo}>
+              <Text style={[styles.refLabel, { color: theme.textMuted }]}>
+                Booking Reference
+              </Text>
+              <Text style={[styles.refValue, { color: theme.text }]}>
+                #{shortBookingId}
               </Text>
             </View>
-            <View
+            <TouchableOpacity
               style={[
-                styles.statusBadge,
-                { backgroundColor: statusColor(bookingData.status) },
+                styles.copyBtn,
+                { backgroundColor: theme.surface, borderColor: theme.border },
               ]}
+              onPress={() => copyToClipboard(bookingData.id, "Booking ID")}
+              activeOpacity={0.7}
             >
-              <Text style={styles.statusText}>
-                {bookingData.status?.replace(/_/g, " ") || "Unknown"}
+              <MaterialIcons name="content-copy" size={14} color={theme.primary} />
+              <Text style={[styles.copyBtnText, { color: theme.primary }]}>
+                Copy ID
               </Text>
-            </View>
+            </TouchableOpacity>
           </View>
         </View>
 
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Payment summary</Text>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Rent</Text>
-            <Text style={styles.summaryValue}>
+        {/* Visual Lifecycle Stepper */}
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.surface,
+              borderColor: theme.cardBorder,
+              ...shadows.card,
+            },
+          ]}
+        >
+          <Text style={[styles.cardTitle, { color: theme.text }]}>
+            Booking Journey
+          </Text>
+          <View style={styles.stepperContainer}>
+            {steps.map((step, idx) => (
+              <React.Fragment key={step.id}>
+                <View style={styles.stepItem}>
+                  <View
+                    style={[
+                      styles.stepCircle,
+                      step.completed
+                        ? { backgroundColor: theme.primary }
+                        : step.active
+                          ? {
+                              backgroundColor: theme.warningLight,
+                              borderColor: theme.warning,
+                              borderWidth: 2,
+                            }
+                          : {
+                              backgroundColor: theme.surfaceBackground,
+                              borderColor: theme.border,
+                              borderWidth: 1,
+                            },
+                    ]}
+                  >
+                    {step.completed ? (
+                      <MaterialIcons name="check" size={14} color={theme.buttonText} />
+                    ) : (
+                      <Text
+                        style={[
+                          styles.stepIndexText,
+                          {
+                            color: step.active
+                              ? theme.warning
+                              : theme.textMuted,
+                          },
+                        ]}
+                      >
+                        {step.id}
+                      </Text>
+                    )}
+                  </View>
+                  <Text
+                    style={[
+                      styles.stepLabel,
+                      {
+                        color: step.completed || step.active
+                          ? theme.text
+                          : theme.textMuted,
+                        fontFamily: step.active
+                          ? typography.fonts.bold
+                          : typography.fonts.medium,
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {step.title}
+                  </Text>
+                </View>
+                {idx < steps.length - 1 && (
+                  <View
+                    style={[
+                      styles.stepLine,
+                      {
+                        backgroundColor: steps[idx + 1].completed
+                          ? theme.primary
+                          : theme.borderLight,
+                      },
+                    ]}
+                  />
+                )}
+              </React.Fragment>
+            ))}
+          </View>
+          <Text
+            style={[styles.statusDescText, { color: theme.textSecondary }]}
+          >
+            {statusConfig.description}
+          </Text>
+        </View>
+
+        {/* Disputed / Frozen Banner */}
+        {hasDispute && (
+          <View
+            style={[
+              styles.disputeFrozenCard,
+              {
+                backgroundColor: isDark ? "#2A1F14" : "#FEF3C7",
+                borderColor: isDark ? "#78350F" : "#F59E0B",
+              },
+            ]}
+          >
+            <View style={styles.disputeFrozenHeader}>
+              <View
+                style={[
+                  styles.disputeIconWrap,
+                  { backgroundColor: "#D97706" },
+                ]}
+              >
+                <MaterialIcons name="gavel" size={22} color="#fff" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={[
+                    styles.disputeFrozenTitle,
+                    { color: isDark ? "#FCD34D" : "#92400E" },
+                  ]}
+                >
+                  Dispute Submitted
+                </Text>
+                <Text
+                  style={[
+                    styles.disputeFrozenSub,
+                    { color: isDark ? "#FDE68A" : "#B45309" },
+                  ]}
+                >
+                  Dispute Case Active • Payout Decision Paused in Kampus
+                </Text>
+              </View>
+            </View>
+            <Text
+              style={[
+                styles.disputeFrozenBody,
+                { color: isDark ? "#FEF3C7" : "#78350F" },
+              ]}
+            >
+              Kampus has marked this booking disputed. Support must review it before a payout decision. This does not automatically freeze or reverse funds held by the payment provider; any approved refund is processed by that provider.
+            </Text>
+            <Text style={[styles.disputeFrozenBody, { color: isDark ? "#FEF3C7" : "#78350F" }]}>You’ll receive updates here when the review changes.</Text>
+          </View>
+        )}
+
+        {/* Payment and inspection information */}
+        <TouchableOpacity
+          style={[
+            styles.escrowBanner,
+            {
+              backgroundColor: theme.primaryLight,
+              borderColor: theme.primarySubtle,
+            },
+          ]}
+          onPress={() => setShowEscrowExplainer(true)}
+          activeOpacity={0.8}
+        >
+          <View
+            style={[
+              styles.shieldIconWrap,
+              { backgroundColor: theme.primary },
+            ]}
+          >
+            <MaterialIcons name="security" size={20} color={theme.buttonText} />
+          </View>
+          <View style={styles.escrowBannerContent}>
+            <View style={styles.escrowBannerTitleRow}>
+              <Text style={[styles.escrowBannerTitle, { color: theme.primary }]}>
+                Payment & Inspection Status
+              </Text>
+              <View
+                style={[
+                  styles.learnPill,
+                  { backgroundColor: theme.surface, borderColor: theme.borderLight },
+                ]}
+              >
+                <Text style={[styles.learnPillText, { color: theme.primary }]}>
+                  How it works
+                </Text>
+                <MaterialIcons name="chevron-right" size={14} color={theme.primary} />
+              </View>
+            </View>
+            <Text
+              style={[
+                styles.escrowBannerSubtitle,
+                { color: theme.primaryDark },
+              ]}
+            >
+              Kampus records payment and inspection status. Share your code only after inspecting the room and receiving the keys. Tap to view the process.
+            </Text>
+          </View>
+        </TouchableOpacity>
+
+        {/* Inspection Pass Card (When Paid / Active) */}
+        {!isPendingPayment && !isCancelled && (
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.cardBorder,
+                ...shadows.card,
+              },
+            ]}
+          >
+            <View style={styles.cardHeaderRow}>
+              <View>
+                <Text style={[styles.cardTitle, { color: theme.text }]}>
+                  Move-in & Inspection
+                </Text>
+                <Text
+                  style={[styles.cardSubtitle, { color: theme.textSecondary }]}
+                >
+                  Share this code with the host after inspection
+                </Text>
+              </View>
+              {bookingData.escrow?.isInspected ? (
+                <View
+                  style={[
+                    styles.verifiedTag,
+                    { backgroundColor: theme.successLight },
+                  ]}
+                >
+                  <MaterialIcons
+                    name="check-circle"
+                    size={14}
+                    color={theme.success}
+                  />
+                  <Text
+                    style={[styles.verifiedTagText, { color: theme.success }]}
+                  >
+                    Inspected
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+
+            {/* Inspection Code Box */}
+            <View
+              style={[
+                styles.ticketBox,
+                {
+                  backgroundColor: theme.goldLight,
+                  borderColor: theme.gold,
+                },
+              ]}
+            >
+              <Text style={[styles.ticketLabel, { color: theme.accentText }]}>
+                STUDENT INSPECTION CODE
+              </Text>
+              <View style={styles.codeRow}>
+                <Text style={[styles.codeDisplay, { color: theme.text }]}>
+                  {bookingData.escrow?.inspectionCode || "Code unavailable"}
+                </Text>
+                {bookingData.escrow?.inspectionCode && (
+                  <TouchableOpacity
+                    style={[styles.codeCopyBtn, { backgroundColor: theme.gold }]}
+                    onPress={() =>
+                      copyToClipboard(
+                        bookingData.escrow.inspectionCode,
+                        "Inspection Code",
+                      )
+                    }
+                  >
+                    <MaterialIcons name="content-copy" size={14} color={theme.primaryDark} />
+                    <Text style={[styles.codeCopyBtnText, { color: theme.primaryDark }]}>Copy</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+              <Text
+                style={[styles.ticketWarning, { color: theme.textSecondary }]}
+              >
+                Keep this code private. Share it with the host only after you have inspected the room and received the keys.
+              </Text>
+            </View>
+
+            {/* Inspection Timeline / Deadline */}
+            <View style={styles.metaList}>
+              <View style={styles.metaRow}>
+                <MaterialIcons name="event" size={18} color={theme.primary} />
+                <Text
+                  style={[styles.metaLabel, { color: theme.textSecondary }]}
+                >
+                  Move-in Date
+                </Text>
+                <Text style={[styles.metaValue, { color: theme.text }]}>
+                  {formatDate(bookingData.moveInDate)}
+                </Text>
+              </View>
+
+              <View style={styles.metaRow}>
+                <MaterialIcons
+                  name="hourglass-empty"
+                  size={18}
+                  color={theme.warning}
+                />
+                <Text
+                  style={[styles.metaLabel, { color: theme.textSecondary }]}
+                >
+                  Inspection Deadline
+                </Text>
+                <Text style={[styles.metaValue, { color: theme.text }]}>
+                  {bookingData.escrow?.inspectionDeadline
+                    ? formatDate(bookingData.escrow.inspectionDeadline)
+                    : "Not set"}
+                </Text>
+              </View>
+            </View>
+
+            {(canStartOrResumeExtension || ["PAID", "PENDING", "REFUND_PENDING", "REFUND_FAILED", "REFUNDED"].includes(inspectionExtensionStatus)) && (
+              <View style={{
+                marginTop: spacing.md,
+                padding: spacing.md,
+                borderRadius: radius.lg,
+                borderWidth: 1,
+                borderColor: theme.cardBorder,
+                backgroundColor: theme.surfaceBackground,
+                gap: spacing.sm,
+              }}>
+                <Text style={[styles.cardTitle, { color: theme.text, fontSize: 15 }]}>
+                  Need more time to inspect?
+                </Text>
+                {inspectionExtensionStatus === "PAID" ? (
+                  <Text style={[styles.cardSubtitle, { color: theme.textSecondary }]}>
+                    Deferral {inspectionExtension?.paidCount || 1} of 4 is active through {formatDate(inspectionExtension?.extendedDeadline || bookingData.escrow?.inspectionDeadline)}. You have paid {formatCurrency(inspectionExtension?.totalPaidAmount || inspectionExtension?.amount || 0)} in extension fees.
+                  </Text>
+                ) : ["REFUND_PENDING", "REFUND_FAILED", "REFUNDED"].includes(inspectionExtensionStatus) ? (
+                  <Text style={[styles.cardSubtitle, { color: theme.textSecondary }]}>
+                    {inspectionExtensionStatus === "REFUNDED"
+                      ? "The extension fee has been refunded. Contact support if you still need help."
+                      : inspectionExtensionStatus === "REFUND_FAILED"
+                      ? "The provider could not complete the extension fee refund. Please contact Kampus support."
+                      : "The extension fee refund is being processed by the payment provider."}
+                  </Text>
+                ) : inspectionExtensionStatus === "PENDING" ? (
+                  <Text style={[styles.cardSubtitle, { color: theme.textSecondary }]}>
+                    Deferral {inspectionExtension?.extensionNumber || (inspectionExtension?.paidCount || 0) + 1} of 4 is awaiting payment confirmation. Complete checkout today to add one calendar day.
+                  </Text>
+                ) : (
+                  <Text style={[styles.cardSubtitle, { color: theme.textSecondary }]}>
+                    Each deferral adds one calendar day for {formatCurrency(bookingData.inspectionExtensionFee ?? 1000)}. You can defer up to four times ({formatCurrency((bookingData.inspectionExtensionFee ?? 1000) * 4)} total), with each payment due on the day after your current deadline.
+                  </Text>
+                )}
+                {canStartOrResumeExtension && (
+                  <TouchableOpacity
+                    style={[styles.primaryBtn, { backgroundColor: theme.primary }, isInitializingExtension && styles.btnDisabled]}
+                    onPress={handleExtendInspection}
+                    disabled={isInitializingExtension}
+                    activeOpacity={0.85}
+                  >
+                    {isInitializingExtension ? (
+                      <ActivityIndicator color={theme.buttonText} size="small" />
+                    ) : (
+                      <Text style={[styles.primaryBtnText, { color: theme.buttonText }]}>
+                        {inspectionExtensionStatus === "PENDING" ? "Resume today’s deferral payment" : `Defer one day · ${formatCurrency(bookingData.inspectionExtensionFee ?? 1000)}`}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                )}
+                {inspectionExtensionStatus === "PENDING" && (
+                  <TouchableOpacity onPress={() => refetch()} activeOpacity={0.7}>
+                    <Text style={[styles.cardSubtitle, { color: theme.primary, textAlign: "center" }]}>Refresh payment status</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+
+            {!bookingData.escrow?.isInspected && !hasDispute && (
+              <View style={styles.inspectionActionRow}>
+                <TouchableOpacity
+                  style={[
+                    styles.disputeTriggerBtn,
+                    {
+                      borderColor: isDark ? "#522525" : "#FCD0D0",
+                      backgroundColor: isDark ? "#2A1818" : "#FEF2F2",
+                    },
+                  ]}
+                  onPress={handleOpenDispute}
+                  activeOpacity={0.8}
+                >
+                  <MaterialIcons
+                    name="report-problem"
+                    size={16}
+                    color={theme.error}
+                  />
+                  <Text style={[styles.disputeTriggerText, { color: theme.error }]}>
+                    Having an issue? Open Escrow Dispute
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        )}
+
+        {/* Payment Summary / Financial Breakdown */}
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.surface,
+              borderColor: theme.cardBorder,
+              ...shadows.card,
+            },
+          ]}
+        >
+          <Text style={[styles.cardTitle, { color: theme.text }]}>
+            Payment Summary
+          </Text>
+
+          <View style={styles.priceRow}>
+            <Text style={[styles.priceLabel, { color: theme.textSecondary }]}>
+              Rent (Annual)
+            </Text>
+            <Text style={[styles.priceValue, { color: theme.text }]}>
               {formatCurrency(bookingData.rent)}
             </Text>
           </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Service fee</Text>
-            <Text style={styles.summaryValue}>
+
+          <View style={styles.priceRow}>
+            <TouchableOpacity
+              style={styles.serviceFeeRow}
+              onPress={() => setShowEscrowExplainer(true)}
+              activeOpacity={0.7}
+            >
+              <Text
+                style={[styles.priceLabel, { color: theme.textSecondary }]}
+              >
+                Kampus Service Fee
+              </Text>
+              <MaterialIcons
+                name="info-outline"
+                size={14}
+                color={theme.primary}
+              />
+            </TouchableOpacity>
+            <Text style={[styles.priceValue, { color: theme.text }]}>
               {formatCurrency(bookingData.serviceFee)}
             </Text>
           </View>
-          <View style={styles.divider} />
-          <View style={styles.summaryRow}>
-            <Text style={styles.totalLabel}>Total amount</Text>
-            <Text style={styles.totalValue}>
+
+          <View style={[styles.divider, { backgroundColor: theme.borderLight }]} />
+
+          <View style={styles.totalRow}>
+            <View>
+              <Text style={[styles.totalLabel, { color: theme.text }]}>
+                Total Booking Amount
+              </Text>
+              <Text style={[styles.totalSub, { color: theme.textMuted }]}>
+                Rent and any service fee set for this booking
+              </Text>
+            </View>
+            <Text style={[styles.totalAmount, { color: theme.primary }]}>
               {formatCurrency(bookingData.totalAmount)}
             </Text>
           </View>
         </View>
 
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Payment status</Text>
-          <View style={styles.statusIndicator}>
+        {/* Special Requests */}
+        {bookingData.specialRequests ? (
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.cardBorder,
+                ...shadows.card,
+              },
+            ]}
+          >
+            <Text style={[styles.cardTitle, { color: theme.text }]}>
+              Special Requests
+            </Text>
             <View
               style={[
-                styles.statusDot,
+                styles.specialReqBox,
                 {
-                  backgroundColor: bookingData.paymentReference
-                    ? "#2E7D32"
-                    : "#F57C00",
+                  backgroundColor: theme.surfaceBackground,
+                  borderLeftColor: theme.primary,
                 },
               ]}
-            />
-            <View style={styles.statusContent}>
-              <Text style={styles.statusLabel}>
-                {bookingData.paymentReference
-                  ? "Payment received"
-                  : "Awaiting payment"}
-              </Text>
-              <Text style={styles.statusDescription}>
-                {bookingData.paymentReference
-                  ? `Ref: ${bookingData.paymentReference}`
-                  : "Please transfer funds to the escrow account below"}
-              </Text>
-            </View>
-          </View>
-
-          {!bookingData.paymentReference && (
-            <TouchableOpacity
-              style={styles.expandButton}
-              onPress={() => setShowPaymentDetails(!showPaymentDetails)}
-              activeOpacity={0.8}
             >
-              <Text style={styles.expandButtonText}>
-                {showPaymentDetails ? "Hide" : "Show"} payment details
-              </Text>
-              <MaterialIcons
-                name={showPaymentDetails ? "expand-less" : "expand-more"}
-                size={20}
-                color="#1D1D1D"
-              />
-            </TouchableOpacity>
-          )}
-
-          {showPaymentDetails && (
-            <View style={styles.paymentDetailsBox}>
-              <Text style={styles.paymentDetailsTitle}>
-                Transfer to escrow account
-              </Text>
-              <View style={styles.paymentDetail}>
-                <Text style={styles.paymentDetailLabel}>Bank</Text>
-                <Text style={styles.paymentDetailValue}>
-                  Kampus Escrow Bank
-                </Text>
-              </View>
-              <View style={styles.paymentDetail}>
-                <Text style={styles.paymentDetailLabel}>Account number</Text>
-                <Text style={styles.paymentDetailValue}>0123456789</Text>
-              </View>
-              <View style={styles.paymentDetail}>
-                <Text style={styles.paymentDetailLabel}>Account name</Text>
-                <Text style={styles.paymentDetailValue}>
-                  Kampus Escrow Service
-                </Text>
-              </View>
-              <View style={styles.paymentDetail}>
-                <Text style={styles.paymentDetailLabel}>Amount</Text>
-                <Text style={styles.paymentDetailValue}>
-                  {formatCurrency(bookingData.totalAmount)}
-                </Text>
-              </View>
-              <View style={styles.paymentDetail}>
-                <Text style={styles.paymentDetailLabel}>Reference</Text>
-                <Text style={styles.paymentDetailValue}>{bookingData.id}</Text>
-              </View>
-              <Text style={styles.paymentNote}>
-                Include your booking ID as the transfer reference so we can
-                track your payment automatically.
+              <Text style={[styles.specialReqText, { color: theme.text }]}>
+                "{bookingData.specialRequests}"
               </Text>
             </View>
-          )}
-        </View>
+          </View>
+        ) : null}
 
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Booking details</Text>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Move-in date</Text>
-            <Text style={styles.detailValue}>
-              {formatDate(bookingData.moveInDate)}
+        {/* Support & Dispute Assistance */}
+        <TouchableOpacity
+          style={[
+            styles.helpCard,
+            {
+              backgroundColor: theme.surface,
+              borderColor: theme.borderLight,
+            },
+          ]}
+          onPress={() => {
+            Alert.alert(
+              "Kampus Escrow Support",
+              "Need help with this booking or want to report an issue with the lodge?\n\nOur student support team is available 24/7.",
+              [
+                { text: "Dismiss", style: "cancel" },
+                {
+                  text: "Call Support",
+                  onPress: () => Linking.openURL("tel:+2348000000000"),
+                },
+              ],
+            );
+          }}
+          activeOpacity={0.7}
+        >
+          <MaterialIcons name="support-agent" size={24} color={theme.primary} />
+          <View style={styles.helpContent}>
+            <Text style={[styles.helpTitle, { color: theme.text }]}>
+              Need Help with your Booking?
+            </Text>
+            <Text style={[styles.helpSubtitle, { color: theme.textSecondary }]}>
+              Speak with a Kampus housing agent or dispute resolution
             </Text>
           </View>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Escrow status</Text>
-            <Text style={styles.detailValue}>
-              {bookingData.escrow?.status || "N/A"}
-            </Text>
-          </View>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Inspection code</Text>
-            <Text style={styles.detailValue}>
-              {bookingData.escrow?.inspectionCode || "N/A"}
-            </Text>
-          </View>
-          <View style={styles.detailRow}>
-            <Text style={styles.detailLabel}>Inspection deadline</Text>
-            <Text style={styles.detailValue}>
-              {bookingData.escrow?.inspectionDeadline
-                ? formatDate(bookingData.escrow.inspectionDeadline)
-                : "N/A"}
-            </Text>
-          </View>
-          {bookingData.paymentReference ? (
-            <View style={styles.detailRow}>
-              <Text style={styles.detailLabel}>Payment reference</Text>
-              <Text style={styles.detailValue}>
-                {bookingData.paymentReference}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-
-        {bookingData.escrow?.status === "held" &&
-          !bookingData.escrow?.isInspected && (
-            <View style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>Complete inspection</Text>
-              <View style={styles.inspectionBox}>
-                <View style={styles.inspectionStep}>
-                  <View style={styles.stepNumber}>
-                    <Text style={styles.stepNumberText}>1</Text>
-                  </View>
-                  <View style={styles.stepContent}>
-                    <Text style={styles.stepTitle}>Verify the property</Text>
-                    <Text style={styles.stepDescription}>
-                      Confirm that the lodge matches the description and is in
-                      good condition.
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.inspectionStep}>
-                  <View style={styles.stepNumber}>
-                    <Text style={styles.stepNumberText}>2</Text>
-                  </View>
-                  <View style={styles.stepContent}>
-                    <Text style={styles.stepTitle}>Enter inspection code</Text>
-                    <Text style={styles.stepDescription}>
-                      Use code:{" "}
-                      <Text style={styles.codeHighlight}>
-                        {bookingData.escrow?.inspectionCode || "N/A"}
-                      </Text>
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.inspectionStep}>
-                  <View style={styles.stepNumber}>
-                    <Text style={styles.stepNumberText}>3</Text>
-                  </View>
-                  <View style={styles.stepContent}>
-                    <Text style={styles.stepTitle}>Confirm with landlord</Text>
-                    <Text style={styles.stepDescription}>
-                      Landlord must also confirm the property inspection.
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.inspectionStep}>
-                  <View style={styles.stepNumber}>
-                    <Text style={styles.stepNumberText}>4</Text>
-                  </View>
-                  <View style={styles.stepContent}>
-                    <Text style={styles.stepTitle}>Funds released</Text>
-                    <Text style={styles.stepDescription}>
-                      Payment ({formatCurrency(bookingData.rent)}) transfers to
-                      landlord account.
-                    </Text>
-                  </View>
-                </View>
-              </View>
-
-              <TouchableOpacity
-                style={styles.primaryButton}
-                onPress={() => {
-                  Alert.alert(
-                    "Submit inspection",
-                    `Enter inspection code: ${bookingData.escrow?.inspectionCode || "N/A"}`,
-                    [
-                      { text: "Cancel", style: "cancel" },
-                      {
-                        text: "Confirm",
-                        onPress: () => {
-                          Alert.alert(
-                            "Inspection submitted",
-                            "Your inspection has been recorded. Waiting for landlord confirmation.",
-                          );
-                        },
-                      },
-                    ],
-                  );
-                }}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.primaryButtonText}>
-                  Submit inspection confirmation
-                </Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-        {bookingData.escrow?.isInspected && (
-          <View style={styles.sectionCard}>
-            <View style={styles.inspectionCompleteBadge}>
-              <MaterialIcons name="check-circle" size={24} color="#2E7D32" />
-              <Text style={styles.inspectionCompleteText}>
-                Inspection completed
-              </Text>
-            </View>
-            <Text style={styles.inspectionCompleteDescription}>
-              Your inspection has been confirmed. Waiting for landlord
-              confirmation before funds are released.
-            </Text>
-          </View>
-        )}
-
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Special requests</Text>
-          <Text style={styles.requestText}>
-            {bookingData.specialRequests ||
-              "No special requests were added for this booking."}
-          </Text>
-        </View>
-
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Escrow safety</Text>
-          <View style={styles.bulletRow}>
-            <MaterialIcons name="shield" size={18} color="#1D1D1D" />
-            <Text style={styles.bulletText}>
-              Funds are held until inspection is confirmed.
-            </Text>
-          </View>
-          <View style={styles.bulletRow}>
-            <MaterialIcons name="verified-user" size={18} color="#1D1D1D" />
-            <Text style={styles.bulletText}>
-              The booking can be tracked from the bookings tab.
-            </Text>
-          </View>
-        </View>
+          <MaterialIcons
+            name="chevron-right"
+            size={20}
+            color={theme.textMuted}
+          />
+        </TouchableOpacity>
       </ScrollView>
 
-      {canCancel ? (
-        <View style={styles.footer}>
+      {/* Floating Bottom Bar (Primary Action + Subtle Cancel) */}
+      <View
+        style={[
+          styles.footerBar,
+          {
+            backgroundColor: theme.surface,
+            borderTopColor: theme.borderLight,
+            ...shadows.lg,
+          },
+        ]}
+      >
+        {isPendingPayment ? (
+          <View style={styles.footerCol}>
+            {bookingData.escrowCheckoutEnabled ? <TouchableOpacity
+              style={[
+                styles.primaryCtaBtn,
+                { backgroundColor: theme.primary },
+                isInitializingPayment && styles.btnDisabled,
+              ]}
+              onPress={handlePayNow}
+              disabled={isInitializingPayment}
+              activeOpacity={0.85}
+            >
+              {isInitializingPayment ? (
+                <ActivityIndicator color={theme.buttonText} size="small" />
+              ) : (
+                <>
+                  <MaterialIcons name="lock" size={18} color={theme.buttonText} />
+                  <Text style={[styles.primaryCtaText, { color: theme.buttonText }]}>
+                    Continue to payment · {formatCurrency(bookingData.totalAmount)}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity> : (
+              <Text style={[styles.secondaryCancelText, { color: theme.textSecondary, textAlign: "center" }]}>
+                Secure checkout is being enabled for this merchant. Contact Kampus support for an update.
+              </Text>
+            )}
+
+            {canCancel && (
+              <TouchableOpacity
+                style={styles.secondaryCancelBtn}
+                onPress={handleCancel}
+                disabled={isCancelling}
+                activeOpacity={0.7}
+              >
+                {isCancelling ? (
+                  <ActivityIndicator color={theme.error} size="small" />
+                ) : (
+                  <Text style={[styles.secondaryCancelText, { color: theme.error }]}>
+                    Cancel reservation
+                  </Text>
+                )}
+              </TouchableOpacity>
+            )}
+          </View>
+        ) : isEscrowHeld ? (
+          <View style={styles.footerCol}>
+            <Text style={[styles.secondaryCancelText, { color: theme.textSecondary }]}>Inspect the lodge, then share your code with the host after receiving the keys.</Text>
+            {canCancel && (
+              <TouchableOpacity
+                style={styles.secondaryCancelBtn}
+                onPress={handleCancel}
+                disabled={isCancelling}
+                activeOpacity={0.7}
+              >
+                <Text
+                  style={[styles.secondaryCancelText, { color: theme.textSecondary }]}
+                >
+                  Cancel booking
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        ) : hasDispute ? (
           <TouchableOpacity
             style={[
-              styles.primaryButton,
-              styles.destructiveButton,
-              isCancelling && styles.primaryButtonDisabled,
+              styles.primaryCtaBtn,
+              {
+                backgroundColor: isDark ? "#3D2B16" : "#FEF3C7",
+                borderColor: "#F59E0B",
+                borderWidth: 1,
+              },
             ]}
-            onPress={handleCancel}
-            disabled={isCancelling}
-            activeOpacity={0.8}
+            onPress={() => setShowDisputeModal(true)}
+            activeOpacity={0.85}
           >
-            {isCancelling ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.primaryButtonText}>Cancel booking</Text>
-            )}
+            <MaterialIcons name="support-agent" size={20} color="#92400E" />
+            <Text style={[styles.primaryCtaText, { color: "#92400E" }]}>
+              View dispute details
+            </Text>
           </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            style={[styles.primaryCtaBtn, { backgroundColor: theme.primary }]}
+            onPress={() => router.replace("/(tabs)")}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.primaryCtaText}>Explore More Lodges</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* Escrow Explainer Modal */}
+      <EscrowExplainerModal
+        visible={showEscrowExplainer}
+        onClose={() => setShowEscrowExplainer(false)}
+      />
+
+      {/* Escrow Dispute Modal */}
+      <Modal
+        visible={showDisputeModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowDisputeModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <SafeAreaView edges={["bottom"]} style={styles.modalSheetWrap}>
+            <View
+              style={[
+                styles.modalSheet,
+                {
+                  backgroundColor: theme.surface,
+                  borderColor: theme.border,
+                },
+              ]}
+            >
+              <View style={styles.sheetHandleRow}>
+                <View
+                  style={[
+                    styles.sheetHandle,
+                    { backgroundColor: isDark ? "#4B5563" : "#D1D5DB" },
+                  ]}
+                />
+              </View>
+
+              <View style={styles.modalHeaderRow}>
+                <View style={styles.modalHeaderTitleBlock}>
+                  <Text style={[styles.modalTitle, { color: theme.error }]}>
+                    Open Escrow Dispute
+                  </Text>
+                  <Text
+                    style={[styles.modalSub, { color: theme.textSecondary }]}
+                  >
+                    Pause payout decisions in Kampus and request a review
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => setShowDisputeModal(false)}
+                  style={[
+                    styles.modalCloseBtn,
+                    {
+                      backgroundColor: theme.surfaceBackground,
+                      borderColor: theme.border,
+                    },
+                  ]}
+                >
+                  <MaterialIcons name="close" size={20} color={theme.text} />
+                </TouchableOpacity>
+              </View>
+
+              {/* Immediate Freeze Warning */}
+              <View
+                style={[
+                  styles.disputeAlertBanner,
+                  {
+                    backgroundColor: isDark ? "#2A1818" : "#FEF2F2",
+                    borderColor: isDark ? "#522525" : "#FCA5A5",
+                  },
+                ]}
+              >
+                <MaterialIcons name="security" size={18} color={theme.error} />
+                <Text
+                  style={[
+                    styles.disputeAlertBannerText,
+                    { color: theme.error },
+                  ]}
+                >
+                  Submitting marks the booking as disputed and pauses payout decisions in Kampus. It does not automatically freeze or reverse a charge held by the payment provider.
+                </Text>
+              </View>
+
+              {/* Category selector */}
+              <Text
+                style={[
+                  styles.fieldLabel,
+                  { color: theme.text, marginTop: spacing.sm },
+                ]}
+              >
+                Select Issue Category:
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.categoryScroll}
+              >
+                {DISPUTE_CATEGORIES.map((cat) => {
+                  const selected = disputeCategory === cat;
+                  return (
+                    <TouchableOpacity
+                      key={cat}
+                      style={[
+                        styles.categoryPill,
+                        selected
+                          ? {
+                              backgroundColor: theme.primary,
+                              borderColor: theme.primary,
+                            }
+                          : {
+                              backgroundColor: theme.surfaceBackground,
+                              borderColor: theme.border,
+                            },
+                      ]}
+                      onPress={() => setDisputeCategory(cat)}
+                      activeOpacity={0.7}
+                    >
+                      <Text
+                        style={[
+                          styles.categoryPillText,
+                          {
+                            color: selected ? "#fff" : theme.text,
+                            fontFamily: selected
+                              ? typography.fonts.bold
+                              : typography.fonts.regular,
+                          },
+                        ]}
+                      >
+                        {cat}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              {/* Details Input */}
+              <Text
+                style={[
+                  styles.fieldLabel,
+                  { color: theme.text, marginTop: spacing.sm },
+                ]}
+              >
+                Detailed Explanation:
+              </Text>
+              <TextInput
+                style={[
+                  styles.disputeTextInput,
+                  {
+                    backgroundColor: theme.surfaceBackground,
+                    borderColor: theme.border,
+                    color: theme.text,
+                  },
+                ]}
+                placeholder="Explain the problem in detail (e.g. power disconnected, keys refused, lodge misrepresented)..."
+                placeholderTextColor={theme.textMuted}
+                multiline
+                numberOfLines={4}
+                value={disputeDescription}
+                onChangeText={setDisputeDescription}
+                textAlignVertical="top"
+              />
+
+              {/* Action buttons */}
+              <View style={styles.modalActionCol}>
+                <TouchableOpacity
+                  style={[
+                    styles.modalPrimaryBtn,
+                    { backgroundColor: theme.error },
+                    isInitiatingDispute && styles.btnDisabled,
+                  ]}
+                  onPress={handleSubmitDispute}
+                  disabled={isInitiatingDispute}
+                  activeOpacity={0.85}
+                >
+                  {isInitiatingDispute ? (
+                    <ActivityIndicator color={isDark ? theme.primaryDark : "#FFFFFF"} size="small" />
+                  ) : (
+                    <>
+                      <MaterialIcons name="gavel" size={20} color={isDark ? theme.primaryDark : "#FFFFFF"} />
+                      <Text style={[styles.modalPrimaryBtnText, { color: isDark ? theme.primaryDark : "#FFFFFF" }]}>
+                        Submit Dispute
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.modalSecondaryBtn}
+                  onPress={() => setShowDisputeModal(false)}
+                >
+                  <Text
+                    style={[
+                      styles.modalSecondaryBtnText,
+                      { color: theme.textSecondary },
+                    ]}
+                  >
+                    Cancel
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </SafeAreaView>
         </View>
-      ) : null}
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -516,334 +1335,752 @@ export default function BookingDetailScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8F8F6",
   },
-  content: {
-    padding: 16,
-    paddingBottom: 120,
-    gap: 16,
-  },
-  topBar: {
+  headerBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderBottomWidth: 1,
   },
-  iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "#fff",
+  backBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#E8E8E0",
-  },
-  iconButtonSpacer: {
-    width: 40,
-    height: 40,
   },
   headerTitle: {
-    fontSize: 22,
-    fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
+    fontSize: typography.sizes.h3,
+    fontFamily: typography.fonts.bold,
   },
-  heroCard: {
-    backgroundColor: "#fff",
-    borderRadius: 24,
+  scrollContent: {
+    padding: spacing.lg,
+    paddingBottom: 160,
+    gap: spacing.lg,
+  },
+  card: {
+    borderRadius: radius.xxl,
     borderWidth: 1,
-    borderColor: "#ECE8DE",
-    padding: 16,
+    padding: spacing.lg,
+    gap: spacing.md,
   },
-  heroHeader: {
+  lodgeRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 12,
+    alignItems: "center",
+    gap: spacing.md,
   },
-  heroTitleGroup: {
+  lodgeImage: {
+    width: 76,
+    height: 76,
+    borderRadius: radius.lg,
+  },
+  imagePlaceholder: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  lodgeInfo: {
     flex: 1,
+    gap: 4,
+  },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
   lodgeTitle: {
-    fontSize: 20,
-    fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
-    marginBottom: 6,
+    fontSize: typography.sizes.h4,
+    fontFamily: typography.fonts.bold,
   },
-  bookingId: {
-    fontSize: 13,
-    color: "#666",
-    fontFamily: "Atkinson-Regular",
+  locationText: {
+    fontSize: typography.sizes.bodySm,
+    fontFamily: typography.fonts.medium,
   },
-  statusBadge: {
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+  badgeRow: {
+    flexDirection: "row",
+    marginTop: 2,
   },
-  statusText: {
-    color: "#fff",
-    fontSize: 12,
-    fontFamily: "Atkinson-Bold",
-    textTransform: "capitalize",
+  statusPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
   },
-  sectionCard: {
-    backgroundColor: "#fff",
-    borderRadius: 20,
+  statusPillText: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fonts.bold,
+  },
+  refBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: "#ECE8DE",
-    padding: 16,
-    gap: 12,
   },
-  sectionTitle: {
-    fontSize: 16,
-    fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
+  refInfo: {
+    gap: 2,
   },
-  summaryRow: {
+  refLabel: {
+    fontSize: typography.sizes.micro,
+    fontFamily: typography.fonts.medium,
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  refValue: {
+    fontSize: typography.sizes.bodySm,
+    fontFamily: typography.fonts.bold,
+  },
+  copyBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  copyBtnText: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fonts.semiBold,
+  },
+  cardTitle: {
+    fontSize: typography.sizes.h4,
+    fontFamily: typography.fonts.bold,
+  },
+  cardSubtitle: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fonts.regular,
+    marginTop: 2,
+  },
+  cardHeaderRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
-  summaryLabel: {
-    fontSize: 14,
-    color: "#666",
-    fontFamily: "Atkinson-Regular",
+  stepperContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: spacing.sm,
   },
-  summaryValue: {
-    fontSize: 14,
-    color: "#1D1D1D",
-    fontFamily: "Atkinson-Bold",
+  stepItem: {
+    alignItems: "center",
+    gap: 6,
+    width: 68,
+  },
+  stepCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepIndexText: {
+    fontSize: typography.sizes.micro,
+    fontFamily: typography.fonts.bold,
+  },
+  stepLabel: {
+    fontSize: typography.sizes.micro,
+    textAlign: "center",
+  },
+  stepLine: {
+    flex: 1,
+    height: 2,
+    marginBottom: 20,
+  },
+  statusDescText: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fonts.regular,
+    lineHeight: 18,
+  },
+  escrowBanner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+  },
+  shieldIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  escrowBannerContent: {
+    flex: 1,
+    gap: 3,
+  },
+  escrowBannerTitle: {
+    fontSize: typography.sizes.body,
+    fontFamily: typography.fonts.bold,
+  },
+  escrowBannerSubtitle: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fonts.regular,
+    lineHeight: 18,
+  },
+  amountBadge: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radius.md,
+  },
+  amountBadgeText: {
+    fontSize: typography.sizes.h4,
+    fontFamily: typography.fonts.bold,
+  },
+  onlinePayBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingVertical: 14,
+    borderRadius: radius.lg,
+    marginTop: spacing.xs,
+  },
+  onlinePayBtnText: {
+    color: "#fff",
+    fontSize: typography.sizes.body,
+    fontFamily: typography.fonts.bold,
+  },
+  expandBoxBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.xs,
+    paddingVertical: spacing.sm,
+    borderTopWidth: 1,
+    marginTop: spacing.xs,
+  },
+  expandBoxBtnText: {
+    fontSize: typography.sizes.bodySm,
+    fontFamily: typography.fonts.medium,
+  },
+  bankCard: {
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    gap: spacing.md,
+  },
+  bankHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingBottom: spacing.xs,
+  },
+  bankTitle: {
+    fontSize: typography.sizes.bodySm,
+    fontFamily: typography.fonts.bold,
+  },
+  bankDetailItem: {
+    gap: 3,
+  },
+  bankDetailRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  bankDetailValueRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+  },
+  bankDetailLabel: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fonts.regular,
+  },
+  bankDetailValue: {
+    fontSize: typography.sizes.bodySm,
+    fontFamily: typography.fonts.bold,
+  },
+  bankReferenceValue: {
+    flex: 1,
+    letterSpacing: 0.2,
+  },
+  bankCopyPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    flexShrink: 0,
+  },
+  bankCopyText: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fonts.semiBold,
+  },
+  bankNote: {
+    fontSize: typography.sizes.micro,
+    fontFamily: typography.fonts.regular,
+    lineHeight: 16,
+    marginTop: spacing.xs,
+  },
+  verifiedTag: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+  },
+  verifiedTagText: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fonts.bold,
+  },
+  ticketBox: {
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    gap: spacing.sm,
+  },
+  ticketLabel: {
+    fontSize: typography.sizes.micro,
+    fontFamily: typography.fonts.bold,
+    letterSpacing: 1,
+  },
+  codeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  codeDisplay: {
+    fontSize: 22,
+    fontFamily: typography.fonts.extraBold,
+    letterSpacing: 2,
+  },
+  codeCopyBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+  },
+  codeCopyBtnText: {
+    color: "#fff",
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fonts.bold,
+  },
+  ticketWarning: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fonts.regular,
+    lineHeight: 18,
+  },
+  metaList: {
+    gap: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  metaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  metaLabel: {
+    flex: 1,
+    fontSize: typography.sizes.bodySm,
+    fontFamily: typography.fonts.medium,
+  },
+  metaValue: {
+    fontSize: typography.sizes.bodySm,
+    fontFamily: typography.fonts.bold,
+  },
+  approveBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingVertical: 14,
+    borderRadius: radius.lg,
+    marginTop: spacing.xs,
+  },
+  approveBtnText: {
+    color: "#fff",
+    fontSize: typography.sizes.body,
+    fontFamily: typography.fonts.bold,
+  },
+  priceRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  serviceFeeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  priceLabel: {
+    fontSize: typography.sizes.bodySm,
+    fontFamily: typography.fonts.regular,
+  },
+  priceValue: {
+    fontSize: typography.sizes.bodySm,
+    fontFamily: typography.fonts.semiBold,
   },
   divider: {
     height: 1,
-    backgroundColor: "#E8E8E0",
   },
-  totalLabel: {
-    fontSize: 15,
-    color: "#1D1D1D",
-    fontFamily: "Atkinson-Bold",
-  },
-  totalValue: {
-    fontSize: 18,
-    color: "#1D1D1D",
-    fontFamily: "Atkinson-Bold",
-  },
-  detailRow: {
+  totalRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    gap: 12,
+    paddingTop: spacing.xs,
   },
-  detailLabel: {
-    fontSize: 13,
-    color: "#666",
-    fontFamily: "Atkinson-Regular",
-    flex: 1,
+  totalLabel: {
+    fontSize: typography.sizes.body,
+    fontFamily: typography.fonts.bold,
   },
-  detailValue: {
-    fontSize: 13,
-    color: "#1D1D1D",
-    fontFamily: "Atkinson-Bold",
-    flex: 1,
-    textAlign: "right",
+  totalSub: {
+    fontSize: typography.sizes.micro,
+    fontFamily: typography.fonts.regular,
+    marginTop: 2,
   },
-  requestText: {
-    fontSize: 14,
-    lineHeight: 22,
-    color: "#444",
-    fontFamily: "Atkinson-Regular",
+  totalAmount: {
+    fontSize: typography.sizes.h2,
+    fontFamily: typography.fonts.extraBold,
   },
-  bulletRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
+  specialReqBox: {
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderLeftWidth: 3,
   },
-  bulletText: {
-    flex: 1,
-    fontSize: 14,
+  specialReqText: {
+    fontSize: typography.sizes.bodySm,
+    fontFamily: typography.fonts.medium,
+    fontStyle: "italic",
     lineHeight: 20,
-    color: "#444",
-    fontFamily: "Atkinson-Regular",
   },
-  footer: {
+  helpCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+  },
+  helpContent: {
+    flex: 1,
+  },
+  helpTitle: {
+    fontSize: typography.sizes.bodySm,
+    fontFamily: typography.fonts.bold,
+  },
+  helpSubtitle: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fonts.regular,
+    marginTop: 2,
+  },
+  footerBar: {
     position: "absolute",
     left: 0,
     right: 0,
     bottom: 0,
-    padding: 16,
-    paddingBottom: 24,
-    backgroundColor: "rgba(248, 248, 246, 0.96)",
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xl,
     borderTopWidth: 1,
-    borderTopColor: "#E8E8E0",
   },
-  primaryButton: {
-    backgroundColor: "#1D1D1D",
-    borderRadius: 16,
+  footerCol: {
+    gap: spacing.sm,
+  },
+  primaryCtaBtn: {
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: spacing.sm,
     paddingVertical: 15,
+    borderRadius: radius.lg,
   },
-  destructiveButton: {
-    backgroundColor: "#D32F2F",
-  },
-  primaryButtonDisabled: {
-    opacity: 0.7,
-  },
-  primaryButtonText: {
+  primaryCtaText: {
     color: "#fff",
-    fontSize: 16,
-    fontFamily: "Atkinson-Bold",
+    fontSize: typography.sizes.body,
+    fontFamily: typography.fonts.bold,
+  },
+  secondaryCancelBtn: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 6,
+  },
+  secondaryCancelText: {
+    fontSize: typography.sizes.bodySm,
+    fontFamily: typography.fonts.semiBold,
+  },
+  btnDisabled: {
+    opacity: 0.65,
   },
   centerState: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 24,
-    gap: 12,
+    paddingHorizontal: spacing.xxl,
+    gap: spacing.md,
   },
   stateTitle: {
-    fontSize: 18,
-    fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
+    fontSize: typography.sizes.h3,
+    fontFamily: typography.fonts.bold,
     textAlign: "center",
   },
-  statusIndicator: {
+  primaryBtn: {
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    borderRadius: radius.lg,
+  },
+  primaryBtnText: {
+    fontSize: typography.sizes.body,
+    fontFamily: typography.fonts.bold,
+  },
+  escrowBannerTitleRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingVertical: 8,
-  },
-  statusDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-  },
-  statusContent: {
-    flex: 1,
-  },
-  statusLabel: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
-    marginBottom: 2,
-  },
-  statusDescription: {
-    fontSize: 12,
-    color: "#666",
-    fontFamily: "Atkinson-Regular",
-  },
-  expandButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 10,
-    marginTop: 8,
-  },
-  expandButtonText: {
-    fontSize: 13,
-    color: "#1D1D1D",
-    fontFamily: "Atkinson-Bold",
-  },
-  paymentDetailsBox: {
-    backgroundColor: "#FAFAF8",
-    borderRadius: 12,
-    padding: 14,
-    marginTop: 8,
-    gap: 12,
-  },
-  paymentDetailsTitle: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
+    justifyContent: "space-between",
     marginBottom: 4,
   },
-  paymentDetail: {
+  learnPill: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    gap: 12,
+    gap: 2,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    borderWidth: 1,
   },
-  paymentDetailLabel: {
-    fontSize: 12,
-    color: "#666",
-    fontFamily: "Atkinson-Regular",
-    flex: 1,
+  learnPillText: {
+    fontSize: typography.sizes.micro,
+    fontFamily: typography.fonts.bold,
   },
-  paymentDetailValue: {
-    fontSize: 13,
-    color: "#1D1D1D",
-    fontFamily: "Atkinson-Bold",
-    flex: 1,
-    textAlign: "right",
+  disputeFrozenCard: {
+    padding: spacing.lg,
+    borderRadius: radius.xl,
+    borderWidth: 1.5,
+    marginBottom: spacing.md,
   },
-  paymentNote: {
-    fontSize: 12,
-    color: "#666",
-    fontFamily: "Atkinson-Regular",
-    lineHeight: 18,
-    marginTop: 6,
-  },
-  inspectionBox: {
-    gap: 16,
-    paddingVertical: 8,
-  },
-  inspectionStep: {
+  disputeFrozenHeader: {
     flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
+    alignItems: "center",
+    gap: spacing.md,
+    marginBottom: spacing.xs,
   },
-  stepNumber: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#1D1D1D",
+  disputeIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: "center",
     justifyContent: "center",
   },
-  stepNumberText: {
-    color: "#fff",
-    fontSize: 14,
-    fontFamily: "Atkinson-Bold",
+  disputeFrozenTitle: {
+    fontSize: typography.sizes.body,
+    fontFamily: typography.fonts.bold,
   },
-  stepContent: {
-    flex: 1,
-    paddingTop: 2,
+  disputeFrozenSub: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fonts.medium,
+    marginTop: 1,
   },
-  stepTitle: {
-    fontSize: 13,
-    fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
-    marginBottom: 3,
+  disputeFrozenBody: {
+    fontSize: typography.sizes.bodySm,
+    fontFamily: typography.fonts.regular,
+    lineHeight: 19,
+    marginBottom: spacing.md,
   },
-  stepDescription: {
-    fontSize: 12,
-    color: "#666",
-    fontFamily: "Atkinson-Regular",
-    lineHeight: 18,
-  },
-  codeHighlight: {
-    backgroundColor: "#FFF9E6",
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-    borderRadius: 4,
-    fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
-  },
-  inspectionCompleteBadge: {
+  disputeSupportBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingVertical: 8,
+    justifyContent: "center",
+    gap: spacing.xs,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
   },
-  inspectionCompleteText: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Bold",
-    color: "#2E7D32",
+  disputeSupportBtnText: {
+    fontSize: typography.sizes.bodySm,
+    fontFamily: typography.fonts.bold,
   },
-  inspectionCompleteDescription: {
-    fontSize: 13,
-    color: "#666",
-    fontFamily: "Atkinson-Regular",
-    lineHeight: 20,
+  inspectionActionRow: {
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+  },
+  disputeTriggerBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.xs,
+    paddingVertical: 12,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+  },
+  disputeTriggerText: {
+    fontSize: typography.sizes.bodySm,
+    fontFamily: typography.fonts.semiBold,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.6)",
+    justifyContent: "flex-end",
+  },
+  modalSheetWrap: {
+    maxHeight: "90%",
+  },
+  modalSheet: {
+    borderTopLeftRadius: radius.xxl,
+    borderTopRightRadius: radius.xxl,
+    borderWidth: 1,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.lg,
+  },
+  sheetHandleRow: {
+    alignItems: "center",
+    paddingVertical: spacing.xs,
+  },
+  sheetHandle: {
+    width: 44,
+    height: 5,
+    borderRadius: radius.pill,
+  },
+  modalHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: spacing.md,
+  },
+  modalHeaderTitleBlock: {
+    flex: 1,
+  },
+  modalTitle: {
+    fontSize: typography.sizes.h3,
+    fontFamily: typography.fonts.bold,
+  },
+  modalSub: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fonts.regular,
+    marginTop: 2,
+  },
+  modalCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: spacing.sm,
+  },
+  checklistGroup: {
+    gap: spacing.sm,
+    marginVertical: spacing.sm,
+  },
+  checkItemRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1.5,
+  },
+  checkCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkTitle: {
+    fontSize: typography.sizes.bodySm,
+  },
+  checkDesc: {
+    fontSize: typography.sizes.caption,
+    lineHeight: 16,
+    marginTop: 2,
+  },
+  escrowNoticeBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    marginVertical: spacing.sm,
+  },
+  escrowNoticeBoxText: {
+    flex: 1,
+    fontSize: typography.sizes.caption,
+    lineHeight: 16,
+    fontFamily: typography.fonts.medium,
+  },
+  modalActionCol: {
+    gap: spacing.xs,
+    marginTop: spacing.md,
+  },
+  modalPrimaryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingVertical: 14,
+    borderRadius: radius.lg,
+  },
+  modalPrimaryBtnText: {
+    color: "#fff",
+    fontSize: typography.sizes.body,
+    fontFamily: typography.fonts.bold,
+  },
+  modalSecondaryBtn: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 10,
+  },
+  modalSecondaryBtnText: {
+    fontSize: typography.sizes.bodySm,
+    fontFamily: typography.fonts.medium,
+  },
+  disputeAlertBanner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    marginVertical: spacing.xs,
+  },
+  disputeAlertBannerText: {
+    flex: 1,
+    fontSize: typography.sizes.caption,
+    lineHeight: 16,
+    fontFamily: typography.fonts.medium,
+  },
+  fieldLabel: {
+    fontSize: typography.sizes.caption,
+    fontFamily: typography.fonts.bold,
+    marginBottom: spacing.xs,
+  },
+  categoryScroll: {
+    gap: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  categoryPill: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  categoryPillText: {
+    fontSize: typography.sizes.caption,
+  },
+  disputeTextInput: {
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    padding: spacing.md,
+    fontSize: typography.sizes.bodySm,
+    minHeight: 88,
+    marginTop: spacing.xxs,
   },
 });

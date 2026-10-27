@@ -775,8 +775,8 @@ const LandlordProfileSetupScreen: React.FC = () => {
                     alignItems: "flex-start",
                     padding: 12,
                     borderRadius: 10,
-                    backgroundColor: isDark ? "#172E22" : "#E8F5EF",
-                    borderColor: isDark ? "#1D4735" : "#CFE7DC",
+                    backgroundColor: isDark ? theme.primarySubtle : theme.infoLight,
+                    borderColor: isDark ? "#2A342D" : "#D3ECFA",
                     borderWidth: 1,
                     gap: 10,
                     marginBottom: 16,
@@ -797,7 +797,7 @@ const LandlordProfileSetupScreen: React.FC = () => {
                         marginBottom: 2,
                       }}
                     >
-                      Kampus Escrow Partner Security
+                      Payout Bank Details
                     </Text>
                     <Text
                       style={{
@@ -807,7 +807,7 @@ const LandlordProfileSetupScreen: React.FC = () => {
                         lineHeight: 16,
                       }}
                     >
-                      Your payout details are 256-bit encrypted and used exclusively for automated student rent disbursement.
+                      Your payout details are used to set up future transfers. Transfer availability and timing depend on the configured payment provider.
                     </Text>
                   </View>
                 </View>

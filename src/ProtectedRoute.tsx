@@ -80,7 +80,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
   if (isCheckingAuth || isLoading) {
     return (
       <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-        <ActivityIndicator size="large" color="#1D1D1D" />
+        <ActivityIndicator size="large" color="#201B17" />
       </View>
     );
   }

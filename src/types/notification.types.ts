@@ -6,7 +6,7 @@ export interface Notification {
   id: string;
   title: string;
   message: string;
-  type: "booking" | "payment" | "inspection" | "security" | "system" | "other";
+  type: "booking" | "payment" | "inspection" | "roommate" | "security" | "system" | "other";
   timestamp: string;
   isRead: boolean;
   data?: Record<string, any>;

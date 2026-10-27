@@ -7,6 +7,7 @@
 import { useGetCurrentUserQuery } from "@/api/auth.api";
 import { useGetBookingsQuery } from "@/api/bookings.api";
 import { useGetSavedLodgesQuery } from "@/api/lodges.api";
+import { skipToken } from "@reduxjs/toolkit/query/react";
 import { Button } from "@/components/ui";
 import { radius, shadows, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -43,7 +44,22 @@ export default function Profile() {
   const [showEscrowModal, setShowEscrowModal] = useState(false);
 
   const accessToken = useAppSelector((state) => state.auth?.accessToken);
-  const isAuthenticated = useAppSelector((state) => state.auth?.isAuthenticated);
+  const isAuthenticated = useAppSelector(
+    (state) => state.auth?.isAuthenticated,
+  );
+  const isSessionRestored = useAppSelector(
+    (state) => state.auth?.isSessionRestored,
+  );
+  const userRole = useAppSelector((state) => state.auth?.userRole);
+  const reduxUser = useAppSelector((state) => state.auth?.user);
+
+  const canFetchProtectedData = Boolean(
+    isSessionRestored && isAuthenticated && accessToken,
+  );
+  const isStudent =
+    userRole === "student" ||
+    (!userRole && (reduxUser as any)?.role === "student");
+  const canFetchBookings = canFetchProtectedData && isStudent;
 
   // Check biometric capability
   useEffect(() => {
@@ -61,10 +77,9 @@ export default function Profile() {
   // Fetch fresh user data from backend
   const { data: currentUser, isLoading: isUserLoading } =
     useGetCurrentUserQuery(undefined, {
-      skip: !accessToken,
+      skip: !canFetchProtectedData,
     });
 
-  const reduxUser = useAppSelector((state) => state.auth?.user);
   const user = currentUser || reduxUser;
   const studentProfile =
     currentUser?.student ?? (reduxUser as any)?.student ?? null;
@@ -72,16 +87,14 @@ export default function Profile() {
 
   // Saved Lodges query
   const { data: savedLodgesData } = useGetSavedLodgesQuery(
-    { page: 1, pageSize: 1 },
-    { skip: !accessToken },
+    canFetchProtectedData ? { page: 1, pageSize: 1 } : skipToken,
   );
   const savedLodgesCount =
     savedLodgesData?.total ?? savedLodgesData?.items?.length ?? 0;
 
   // Bookings query
   const { data: bookingsData } = useGetBookingsQuery(
-    { page: 1, pageSize: 1 },
-    { skip: !accessToken },
+    canFetchBookings ? { page: 1, pageSize: 1 } : skipToken,
   );
   const bookingsCount =
     (bookingsData as any)?.data?.pagination?.total ??
@@ -187,7 +200,7 @@ export default function Profile() {
       // Prevent cross-user data leakage by prompting to register or switch accounts
       Alert.alert(
         "Become a Kampus Host",
-        `You are currently signed in as a student (${user?.email || "Student"}). To start listing lodges and receiving guaranteed rent in escrow, complete your host registration with your payout bank account.`,
+        `You are currently signed in as a student (${user?.email || "Student"}). To start listing lodges, complete your host registration and add your payout bank details.`,
         [
           { text: "Cancel", style: "cancel" },
           {
@@ -276,8 +289,8 @@ export default function Profile() {
             style={[
               styles.verifiedBadgePill,
               {
-                backgroundColor: isDark ? "#122E22" : "#E8F5EF",
-                borderColor: isDark ? "#1E4A37" : "#CDE8DC",
+                backgroundColor: theme.primaryLight,
+                borderColor: theme.primarySubtle,
               },
             ]}
           >
@@ -390,8 +403,8 @@ export default function Profile() {
                     style={[
                       styles.avatarOuterRing,
                       {
-                        borderColor: isDark ? "#1E3B2E" : "#D4E8DE",
-                        backgroundColor: isDark ? "#122A1E" : "#E8F5EF",
+                        borderColor: theme.primarySubtle,
+                        backgroundColor: theme.primaryLight,
                       },
                     ]}
                     onPress={handleEditProfile}
@@ -422,7 +435,7 @@ export default function Profile() {
                         { backgroundColor: theme.primary },
                       ]}
                     >
-                      <MaterialIcons name="camera-alt" size={10} color="#FFFFFF" />
+                      <MaterialIcons name="camera-alt" size={10} color={theme.buttonText} />
                     </View>
                   </TouchableOpacity>
 
@@ -445,7 +458,7 @@ export default function Profile() {
                         <MaterialIcons
                           name="check-circle"
                           size={17}
-                          color={isDark ? "#34D399" : "#0E4D38"}
+                          color={theme.success}
                         />
                       )}
                     </View>
@@ -469,8 +482,8 @@ export default function Profile() {
                     style={[
                       styles.heroEditPill,
                       {
-                        backgroundColor: isDark ? "#132D20" : "#EBF7F1",
-                        borderColor: isDark ? "#1C4733" : "#D6EDE1",
+                        backgroundColor: theme.primaryLight,
+                        borderColor: theme.primarySubtle,
                       },
                     ]}
                     onPress={handleEditProfile}
@@ -501,8 +514,8 @@ export default function Profile() {
                     style={[
                       styles.academicPanel,
                       {
-                        backgroundColor: isDark ? "#0E1813" : "#F8FAF9",
-                        borderColor: isDark ? "#1A2B22" : "#E8EFEA",
+                        backgroundColor: theme.surfaceMuted,
+                        borderColor: theme.borderLight,
                       },
                     ]}
                   >
@@ -510,7 +523,7 @@ export default function Profile() {
                       style={[
                         styles.academicIconBox,
                         {
-                          backgroundColor: isDark ? "#122E22" : "#E8F5EF",
+                          backgroundColor: theme.primaryLight,
                         },
                       ]}
                     >
@@ -554,8 +567,8 @@ export default function Profile() {
                     style={[
                       styles.academicPanel,
                       {
-                        backgroundColor: isDark ? "#0E1813" : "#F8FAF9",
-                        borderColor: isDark ? "#1A2B22" : "#E8EFEA",
+                        backgroundColor: theme.surfaceMuted,
+                        borderColor: theme.borderLight,
                       },
                     ]}
                     onPress={handleEditProfile}
@@ -565,7 +578,7 @@ export default function Profile() {
                       style={[
                         styles.academicIconBox,
                         {
-                          backgroundColor: isDark ? "#1C2420" : "#F0F2F1",
+                          backgroundColor: theme.surfaceVariant,
                         },
                       ]}
                     >
@@ -712,7 +725,7 @@ export default function Profile() {
                           },
                         ]}
                       >
-                        100%
+                      Status
                       </Text>
                     </View>
                     <Text
@@ -724,7 +737,7 @@ export default function Profile() {
                         },
                       ]}
                     >
-                      Escrow Vault
+                      Booking Payments
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -746,8 +759,8 @@ export default function Profile() {
                 style={[
                   styles.guestIconCircle,
                   {
-                    backgroundColor: isDark ? "#122E22" : "#E8F5EF",
-                    borderColor: isDark ? "#1D4735" : "#CFE7DC",
+                    backgroundColor: theme.primaryLight,
+                    borderColor: theme.primarySubtle,
                   },
                 ]}
               >
@@ -778,7 +791,7 @@ export default function Profile() {
                   },
                 ]}
               >
-                Sign in to save favorite lodges, secure 100% escrow bookings, and connect directly with verified university landlords.
+                Sign in to save favorite lodges, track booking payments and inspections, and connect with verified university landlords.
               </Text>
 
               <View style={styles.guestCtaContainer}>
@@ -801,7 +814,7 @@ export default function Profile() {
               <View style={styles.guestFeaturesList}>
                 {[
                   "Zero agent inspection fees or markups",
-                  "100% Escrow deposit protection",
+                  "Payment and inspection status tracking",
                   "Physically inspected campus lodges",
                 ].map((feat, idx) => (
                   <View key={idx} style={styles.guestFeatureRow}>
@@ -981,7 +994,7 @@ export default function Profile() {
                   style={[
                     styles.menuIconBox,
                     {
-                      backgroundColor: isDark ? "#122A1E" : "#E8F5EF",
+                      backgroundColor: theme.primaryLight,
                     },
                   ]}
                 >
@@ -1114,7 +1127,7 @@ export default function Profile() {
                     },
                   ]}
                 >
-                  List properties, verify tenants, and receive guaranteed rent.
+                  List properties, verify tenants, and manage booking payment and inspection status.
                 </Text>
               </View>
 
@@ -1159,7 +1172,7 @@ export default function Profile() {
                   style={[
                     styles.menuIconBox,
                     {
-                      backgroundColor: isDark ? "#122A1E" : "#E8F5EF",
+                      backgroundColor: theme.primaryLight,
                     },
                   ]}
                 >
@@ -1180,7 +1193,7 @@ export default function Profile() {
                       },
                     ]}
                   >
-                    Escrow Protection Policy
+                    Payment & Inspection Process
                   </Text>
                   <Text
                     style={[
@@ -1191,7 +1204,7 @@ export default function Profile() {
                       },
                     ]}
                   >
-                    How your money is safeguarded before move-in
+                    How payment, inspection, and disputes are tracked
                   </Text>
                 </View>
 
@@ -1224,7 +1237,7 @@ export default function Profile() {
                   style={[
                     styles.menuIconBox,
                     {
-                      backgroundColor: isDark ? "#172620" : "#F0F5F2",
+                      backgroundColor: theme.surfaceVariant,
                     },
                   ]}
                 >
@@ -1289,7 +1302,7 @@ export default function Profile() {
                   style={[
                     styles.menuIconBox,
                     {
-                      backgroundColor: isDark ? "#172620" : "#F0F5F2",
+                      backgroundColor: theme.surfaceVariant,
                     },
                   ]}
                 >
@@ -1392,7 +1405,7 @@ export default function Profile() {
                 },
               ]}
             >
-              Version 1.0.0 • Secured with Escrow Protocol
+              Version 1.0.0 • Booking payment and inspection tracking
             </Text>
           </View>
         </ScrollView>
@@ -1419,7 +1432,7 @@ export default function Profile() {
               style={[
                 styles.modalIconBox,
                 {
-                  backgroundColor: isDark ? "#122A1E" : "#E8F5EF",
+                  backgroundColor: theme.primaryLight,
                 },
               ]}
             >
@@ -1436,7 +1449,7 @@ export default function Profile() {
                 { color: theme.text, fontFamily: typography.fonts.extraBold },
               ]}
             >
-              Kampus Escrow Protection
+              Payment & Inspection Process
             </Text>
 
             <Text
@@ -1448,15 +1461,15 @@ export default function Profile() {
                 },
               ]}
             >
-              Your payment is never sent straight to the landlord. When you book on Kampus:
+              After the payment provider confirms a charge, Kampus records the payment and inspection status for your booking:
             </Text>
 
             <View style={styles.modalGuaranteesList}>
               {[
-                "100% of your rent is placed in a regulated trust account.",
+                "Fund custody and settlement follow the payment provider's arrangement.",
                 "You inspect the property in person upon arrival.",
-                "Funds are released ONLY after you verify amenities and collect the keys.",
-                "Full refund if the lodge does not match the verified listing.",
+                "The host verifies your inspection code to queue payout processing after you collect the keys.",
+                "Open a dispute if the lodge does not match the listing. This pauses payout decisions in Kampus; any refund is processed by the provider.",
               ].map((item, idx) => (
                 <View key={idx} style={styles.modalGuaranteeItem}>
                   <MaterialIcons

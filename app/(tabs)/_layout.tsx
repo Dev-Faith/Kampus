@@ -1,4 +1,5 @@
 import { useGetBookingsQuery } from "@/api/bookings.api";
+import FloatingTabBar from "@/components/FloatingTabBar";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAppSelector } from "@/store/hooks";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -63,7 +64,10 @@ export default function TabsLayout() {
   ]);
 
   const shouldFetchBookingsBadge = Boolean(
-    isAuthenticated && accessToken && userRole === "student",
+    isSessionRestored &&
+      isAuthenticated &&
+      accessToken &&
+      (userRole === "student" || (!userRole && (user as any)?.role === "student")),
   );
 
   // Call hooks before any early returns to preserve hook order
@@ -82,6 +86,7 @@ export default function TabsLayout() {
 
   return (
     <Tabs
+      tabBar={(props) => <FloatingTabBar {...props} />}
       screenOptions={{
         headerShown: false,
         tabBarStyle: [

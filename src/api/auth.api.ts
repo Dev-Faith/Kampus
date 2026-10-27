@@ -30,6 +30,9 @@ export const authApi = createApi({
         url: "/auth/login",
         method: "POST",
         body: credentials,
+        headers: {
+          "x-skip-auth": "true",
+        },
       }),
       transformResponse: (response: any) => response.data,
     }),
@@ -39,6 +42,9 @@ export const authApi = createApi({
         url: "/auth/send-otp",
         method: "POST",
         body: data,
+        headers: {
+          "x-skip-auth": "true",
+        },
       }),
     }),
 
@@ -47,6 +53,9 @@ export const authApi = createApi({
         url: "/auth/verify-otp",
         method: "POST",
         body: data,
+        headers: {
+          "x-skip-auth": "true",
+        },
       }),
     }),
 
@@ -88,17 +97,12 @@ export const authApi = createApi({
         url: "/auth/refresh",
         method: "POST",
         body: data,
-      }),
-    }),
-
-    validateToken: builder.query<{ valid: boolean }, string>({
-      query: (token) => ({
-        url: "/auth/validate",
         headers: {
-          Authorization: `Bearer ${token}`,
+          "x-skip-auth": "true",
         },
       }),
     }),
+
   }),
 });
 
@@ -111,5 +115,4 @@ export const {
   useGetCurrentUserQuery,
   useLogoutMutation,
   useRefreshTokenMutation,
-  useValidateTokenQuery,
 } = authApi;

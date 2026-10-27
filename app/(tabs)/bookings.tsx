@@ -38,7 +38,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function Channels() {
   const router = useRouter();
-  const { isAuthenticated } = useAppSelector((state: any) => state.auth);
+  const { isAuthenticated, isSessionRestored, accessToken, userRole } =
+    useAppSelector((state: any) => state.auth);
   const [bookingFilter, setBookingFilter] = useState<"active" | "past">(
     "active",
   );
@@ -62,13 +63,18 @@ export default function Channels() {
       pageSize: 20,
     },
     {
-      skip: !isAuthenticated,
+      skip:
+        !isSessionRestored ||
+        !isAuthenticated ||
+        !accessToken ||
+        userRole === "landlord",
     },
   );
 
   const bookings = useMemo(() => {
-    // Items are nested inside data.items, not at top level
-    const items = bookingsData?.data?.items || [];
+    // Items can be nested inside data.items (real backend) or top-level items (mock)
+    const items: Booking[] =
+      bookingsData?.data?.items || (bookingsData as any)?.items || [];
 
     if (bookingFilter === "active") {
       // Active bookings: PENDING, CONFIRMED, ACTIVE (waiting for landlord or occupying)
@@ -189,6 +195,11 @@ export default function Channels() {
           >
             {booking.lodge.title}
           </Text>
+          {!!booking.lodge.building?.name && (
+            <Text style={[styles.subText, dynamicStyles.subText]} numberOfLines={1}>
+              {booking.lodge.building.name}{booking.lodge.unitLabel ? ` · ${booking.lodge.unitLabel}` : ""}
+            </Text>
+          )}
           <Text
             style={[styles.subText, dynamicStyles.subText]}
             numberOfLines={1}
@@ -260,8 +271,8 @@ export default function Channels() {
             style={[
               styles.guestIconCircle,
               {
-                backgroundColor: isDark ? "#122E22" : "#E8F5EF",
-                borderColor: isDark ? "#1D4735" : "#CFE7DC",
+                backgroundColor: isDark ? theme.primarySubtle : theme.infoLight,
+                borderColor: isDark ? "#2A342D" : "#D3ECFA",
               },
             ]}
           >
@@ -468,7 +479,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
     fontSize: 16,
     fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
+    color: "#201B17",
   },
   emptySubtext: {
     marginTop: 8,
@@ -503,7 +514,7 @@ const styles = StyleSheet.create({
   lodgeTitle: {
     fontSize: 15,
     fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
+    color: "#201B17",
     marginBottom: 4,
   },
   subText: {
@@ -553,7 +564,7 @@ const styles = StyleSheet.create({
   detailValue: {
     fontSize: 13,
     fontFamily: "Atkinson-Bold",
-    color: "#1D1D1D",
+    color: "#201B17",
   },
   cardFooter: {
     flexDirection: "row",
@@ -576,7 +587,7 @@ const styles = StyleSheet.create({
   actionText: {
     fontSize: 12,
     fontFamily: "Atkinson-Regular",
-    color: "#1D1D1D",
+    color: "#201B17",
   },
   guestContainer: {
     flex: 1,
