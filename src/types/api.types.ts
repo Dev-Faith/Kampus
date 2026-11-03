@@ -40,6 +40,7 @@ export interface PaymentInitRequest {
 export interface PaymentInitResponse {
   paymentReference: string;
   paymentUrl: string | null;
+  paymentMode?: "test" | "flutterwave";
   amount: number;
   currency: string;
 }

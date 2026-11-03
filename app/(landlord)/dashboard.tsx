@@ -8,7 +8,7 @@ import { useAppSelector } from "@/store/hooks";
 import { formatCurrency } from "@/utils/formatters";
 import { MaterialIcons } from "@expo/vector-icons";
 import { skipToken } from "@reduxjs/toolkit/query";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -109,6 +109,13 @@ export default function LandlordDashboardScreen() {
       : skipToken,
   );
 
+  useFocusEffect(React.useCallback(() => {
+    if (canViewLandlordDashboard) {
+      void refetchStats();
+      void refetchBookings();
+    }
+  }, [canViewLandlordDashboard, refetchStats, refetchBookings]));
+
   const handleRefresh = async () => {
     setIsRefreshing(true);
     await Promise.all([refetchStats(), refetchBookings()]);
@@ -123,9 +130,13 @@ export default function LandlordDashboardScreen() {
   const availableLodges = stats?.availableProperties || 0;
   const bookedLodges = stats?.bookedProperties || 0;
 
-  // Occupancy rate calculation
+  const occupiedLodges = stats?.occupiedProperties ?? 0;
+  const reservedLodges = stats?.reservedProperties ?? 0;
+  const otherUnavailableLodges = Math.max(0, totalLodges - occupiedLodges - reservedLodges - availableLodges);
+
+  // Occupancy follows verified move-in, not an inventory reservation.
   const occupancyRate =
-    totalLodges > 0 ? Math.round((bookedLodges / totalLodges) * 100) : 0;
+    totalLodges > 0 ? Math.round((occupiedLodges / totalLodges) * 100) : 0;
 
   if (!canViewLandlordDashboard) {
     return null;
@@ -374,7 +385,7 @@ export default function LandlordDashboardScreen() {
                       { color: theme.text },
                     ]}
                   >
-                    {`${pendingConfirmations} request${pendingConfirmations === 1 ? "" : "s"} to review`}
+                    {`${pendingConfirmations} pending reservation${pendingConfirmations === 1 ? "" : "s"}`}
                   </Text>
                   <Text
                     style={[
@@ -382,7 +393,7 @@ export default function LandlordDashboardScreen() {
                       { color: theme.textSecondary },
                     ]}
                   >
-                    Review requests from prospective tenants.
+                    {stats?.awaitingPaymentBookings ?? 0} awaiting payment · {stats?.readyForConfirmation ?? 0} ready to accept
                   </Text>
                 </View>
               </View>
@@ -424,7 +435,7 @@ export default function LandlordDashboardScreen() {
                   { color: theme.text, fontFamily: typography.fonts.bold },
                 ]}
               >
-                Lodge Portfolio
+                Unit portfolio
               </Text>
               <Text
                 style={[
@@ -469,7 +480,7 @@ export default function LandlordDashboardScreen() {
                     { color: theme.textSecondary },
                   ]}
                 >
-                  Occupancy Rate ({bookedLodges} of {totalLodges} Occupied)
+                  Verified move-ins ({occupiedLodges} of {totalLodges} units)
                 </Text>
               </View>
 
@@ -486,7 +497,7 @@ export default function LandlordDashboardScreen() {
                 style={[
                   styles.progressBarFillOccupied,
                   {
-                    flex: Math.max(bookedLodges, 0),
+                    flex: Math.max(occupiedLodges, 0),
                   },
                 ]}
               />
@@ -498,7 +509,12 @@ export default function LandlordDashboardScreen() {
                   },
                 ]}
               />
+              <View style={{ flex: reservedLodges, backgroundColor: "#D49E35" }} />
+              <View style={{ flex: otherUnavailableLodges, backgroundColor: theme.border }} />
             </View>
+            <Text style={{ color: theme.textSecondary, fontSize: 12, marginTop: 8 }}>
+              {reservedLodges} reserved · {stats?.maintenanceProperties ?? 0} under maintenance · {stats?.unavailableProperties ?? 0} otherwise unavailable
+            </Text>
             <View style={styles.barLegendRow}>
               <View style={styles.legendItem}>
                 <View
@@ -510,7 +526,7 @@ export default function LandlordDashboardScreen() {
                 <Text
                   style={[styles.legendText, { color: theme.textSecondary }]}
                 >
-                  Booked ({bookedLodges})
+                  Occupied ({occupiedLodges})
                 </Text>
               </View>
               <View style={styles.legendItem}>
@@ -557,7 +573,7 @@ export default function LandlordDashboardScreen() {
                     { color: theme.textSecondary },
                   ]}
                 >
-                  Total Lodges
+                  Total units
                 </Text>
               </View>
             </TouchableOpacity>
@@ -639,7 +655,7 @@ export default function LandlordDashboardScreen() {
                     { color: theme.textSecondary },
                   ]}
                 >
-                  Booked
+                  Reserved / occupied
                 </Text>
               </View>
             </TouchableOpacity>

@@ -28,19 +28,19 @@ export const EscrowExplainerModal: React.FC<EscrowExplainerModalProps> = ({
       icon: "account-balance" as const,
       title: "1. Payment Status",
       subtitle:
-        "Kampus records your payment after the provider confirms it. How funds are held and settled depends on the payment provider's arrangement.",
+        "Kampus records your payment after the provider confirms it. Kampus receives the payment through Flutterwave and delays landlord payout until inspection approval or a reviewed dispute decision. Flutterwave processes payments and does not provide escrow.",
       badge: "Provider Confirmed",
     },
     {
       icon: "fact-check" as const,
       title: "2. Inspect the Room",
       subtitle:
-        "Check the room, utilities, and keys before sharing your inspection code. Your booking shows the inspection deadline.",
+        "Inspect within 3 calendar days from your move-in date. You can defer one day at a time for ₦1,000, up to 4 times and 7 days in total. Your booking shows the exact deadline.",
       badge: "Deadline in Booking",
     },
     {
       icon: "vpn-key" as const,
-      title: "3. Dual-Key Move-in Handover",
+      title: "3. Approve the Room",
       subtitle:
         "Share the unique inspection code with the host only after you have inspected the room and received the keys. The host enters it to record approval and queue payout processing.",
       badge: "Student Code, Host Entry",
@@ -56,7 +56,7 @@ export const EscrowExplainerModal: React.FC<EscrowExplainerModalProps> = ({
       icon: "handshake" as const,
       title: "5. Payout Processing",
       subtitle:
-        "Payout processing is queued after the host verifies your inspection code. An expired code or an open dispute does not automatically approve inspection or release a payment.",
+        "After inspection approval, Kampus pays the host once settlement and balance checks pass. If you have not inspected by day 7, Kampus reviews the booking and keeps payout paused.",
       badge: "No Automatic Release",
     },
   ];
@@ -107,12 +107,12 @@ export const EscrowExplainerModal: React.FC<EscrowExplainerModalProps> = ({
                 </View>
                 <View style={styles.titleTextWrap}>
                   <Text style={[styles.title, { color: theme.text }]}>
-                    Payment & Inspection Process
+                    Kampus Booking Protection
                   </Text>
                   <Text
                     style={[styles.subtitle, { color: theme.textSecondary }]}
                   >
-                    Industry-standard student housing safety
+                    Pay, inspect, then approve landlord payout
                   </Text>
                 </View>
               </View>

@@ -51,7 +51,7 @@ export interface CreatePropertyRequest {
   capacity: number;
   rent: number;
   serviceFee?: number;
-  amenities: string[]; // Array of amenity IDs
+  amenities?: string[]; // Array of amenity IDs; optional when none apply
   images: {
     url: string;
     isPrimary: boolean;
@@ -97,6 +97,11 @@ export interface LandlordStats {
   totalProperties: number;
   availableProperties: number;
   bookedProperties: number;
+  occupiedProperties?: number;
+  reservedProperties?: number;
+  unavailableProperties?: number;
+  awaitingPaymentBookings?: number;
+  readyForConfirmation?: number;
   maintenanceProperties: number;
   totalBookings: number;
   pendingConfirmations: number;

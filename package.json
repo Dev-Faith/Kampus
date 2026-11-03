@@ -9,6 +9,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
+    "test:bookings": "node --test scripts/booking-state.test.mjs",
     "eas-build-post-install": "node scripts/fixGradleCompat.js"
   },
   "dependencies": {
@@ -24,7 +25,7 @@
     "@reduxjs/toolkit": "^2.11.2",
     "axios": "^1.15.2",
     "expo": "57.0.30",
-    "expo-clipboard": "^58.0.3",
+    "expo-clipboard": "~57.0.2",
     "expo-constants": "~57.0.22",
     "expo-font": "~57.0.4",
     "expo-haptics": "~57.0.3",

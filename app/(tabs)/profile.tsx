@@ -1193,7 +1193,7 @@ export default function Profile() {
                       },
                     ]}
                   >
-                    Payment & Inspection Process
+                    Kampus Booking Protection
                   </Text>
                   <Text
                     style={[
@@ -1449,7 +1449,7 @@ export default function Profile() {
                 { color: theme.text, fontFamily: typography.fonts.extraBold },
               ]}
             >
-              Payment & Inspection Process
+              Kampus Booking Protection
             </Text>
 
             <Text
@@ -1466,7 +1466,7 @@ export default function Profile() {
 
             <View style={styles.modalGuaranteesList}>
               {[
-                "Fund custody and settlement follow the payment provider's arrangement.",
+                "Kampus manages the payment and landlord payout. Flutterwave is the payment processor, not an escrow agent.",
                 "You inspect the property in person upon arrival.",
                 "The host verifies your inspection code to queue payout processing after you collect the keys.",
                 "Open a dispute if the lodge does not match the listing. This pauses payout decisions in Kampus; any refund is processed by the provider.",

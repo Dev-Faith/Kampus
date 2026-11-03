@@ -54,34 +54,78 @@ const CAMPUSES = [
   { name: "Bosso Campus", group: "bosso", city: "Minna", state: "Niger" },
 ];
 
-const QUICK_TITLE_SUGGESTIONS = [
-  "Single room (toilet outside the room, no kitchen)",
-  "Self-contained apartment",
-  "One-bedroom flat (room and parlour)",
-  "Two-bedroom flat",
-];
-
-const QUICK_RULE_SUGGESTIONS = [
-  "24/7 Clean borehole running water",
-  "Dedicated prepaid electricity meter",
-  "Fenced compound with security guard",
-  "Quiet, study-friendly environment",
-];
-
 const STEP_TITLES = [
-  "Basic Information",
-  "Unit Type & Campus Area",
-  "Pricing & Capacity",
-  "Lodge Amenities",
-  "Property Photos",
+  "Unit details",
+  "Building & location",
+  "Rent & occupancy",
+  "Amenities",
+  "Photos",
 ];
+
+const LISTING_FIELD_LABELS: Record<string, string> = {
+  title: "Listing title",
+  description: "Description",
+  category: "Unit type",
+  area: "Campus area",
+  address: "Building address",
+  city: "City",
+  state: "State",
+  university: "University",
+  rent: "Annual rent",
+  serviceFee: "Additional fee",
+  numberOfRooms: "Number of rooms",
+  capacity: "Student capacity",
+  amenities: "Amenities",
+  images: "Photos",
+  url: "Photo link",
+  buildingId: "Building selection",
+  buildingName: "Building name",
+};
+
+const getListingErrorMessage = (error: any): string => {
+  const responseData = error?.data ?? error?.error?.data ?? {};
+  const data = responseData?.data?.errors ? responseData.data : responseData;
+  const validationErrors = Array.isArray(data.errors) ? data.errors : [];
+  const fieldMessages = validationErrors
+    .map((item: any) => {
+      const fieldPath = String(item?.field ?? "");
+      const leafField = fieldPath.split(".").at(-1)?.replace(/\[\d+\]/g, "") ?? "";
+      const label = LISTING_FIELD_LABELS[leafField] ?? "Listing details";
+      return item?.message ? `• ${label}: ${item.message}` : null;
+    })
+    .filter(Boolean);
+
+  if (fieldMessages.length) {
+    return `Please review these details and try again:\n${[...new Set(fieldMessages)].join("\n")}`;
+  }
+
+  if (Array.isArray(data.message) && data.message.length) {
+    return data.message.join("\n");
+  }
+
+  if (error?.status === 404 || data.statusCode === 404) {
+    return "The listing service could not be reached. Please try again in a moment. If this keeps happening, contact Kampus support.";
+  }
+
+  if (String(data.message ?? "").toLowerCase().includes("validation failed")) {
+    const reference = data.requestId ? `\nReference: ${data.requestId}` : "";
+    return `The server rejected one or more listing details but did not say which. Check the unit type, campus area, rent, room count, student capacity, amenities, and photos, then try again.${reference}`;
+  }
+
+  return data.message || error?.message || "We couldn't publish this listing. Please try again.";
+};
 
 export default function CreatePropertyScreen() {
   const { theme, isDark } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [createProperty, { isLoading }] = useCreatePropertyMutation();
-  const { data: buildings = [] } = useGetLandlordBuildingsQuery();
+  const [createProperty] = useCreatePropertyMutation();
+  const {
+    data: buildings = [],
+    isError: buildingsFailed,
+    isFetching: isLoadingBuildings,
+    refetch: refetchBuildings,
+  } = useGetLandlordBuildingsQuery();
   const { data: amenitiesData, isLoading: isAmenitiesLoading } =
     useGetAmenitiesQuery();
 
@@ -101,14 +145,14 @@ export default function CreatePropertyScreen() {
     title: "",
     unitLabel: "",
     description: "",
-    category: "self_contained",
+    category: "",
     address: "",
     city: CAMPUSES[0].city,
     state: CAMPUSES[0].state,
     rent: "",
     serviceFee: "",
     numberOfRooms: "",
-    capacity: "1",
+    capacity: "",
   });
 
   const IMAGE_MAX_WIDTH = 1600;
@@ -125,7 +169,17 @@ export default function CreatePropertyScreen() {
 
   const selectBuilding = (building: LodgeBuildingSummary | null) => {
     setSelectedBuildingId(building?.id ?? "");
-    if (!building) return;
+    if (!building) {
+      setSelectedArea("");
+      const campus = CAMPUSES.find((item) => item.name === selectedCampus);
+      setFormData((current) => ({
+        ...current,
+        address: "",
+        city: campus?.city ?? current.city,
+        state: campus?.state ?? current.state,
+      }));
+      return;
+    }
 
     const parentArea = FUTMINNA_AREAS.find((area) => area.id === building.campusArea);
     setSelectedArea(parentArea?.id ?? "");
@@ -143,26 +197,37 @@ export default function CreatePropertyScreen() {
       case 1:
         return (
           formData.title.trim().length > 0 &&
-          formData.description.trim().length > 0
+          formData.title.trim().length <= 70 &&
+          formData.description.trim().length > 0 &&
+          formData.description.trim().length <= 2000
         );
       case 2:
         return (
           formData.category.trim().length > 0 &&
           selectedArea.length > 0 &&
           formData.address.trim().length > 0 &&
+          formData.address.trim().length <= 500 &&
           formData.city.trim().length > 0 &&
-          formData.state.trim().length > 0
+          formData.city.trim().length <= 100 &&
+          formData.state.trim().length > 0 &&
+          formData.state.trim().length <= 100 &&
+          formData.unitLabel.trim().length <= 120 &&
+          buildingName.trim().length <= 255
         );
-      case 3:
-        return (
-          formData.rent.trim().length > 0 &&
-          formData.numberOfRooms.trim().length > 0 &&
-          formData.capacity.trim().length > 0
-        );
+      case 3: {
+        const rent = Number(formData.rent);
+        const serviceFee = formData.serviceFee.trim() ? Number(formData.serviceFee) : 0;
+        const rooms = Number(formData.numberOfRooms);
+        const capacity = Number(formData.capacity);
+        return rent > 0 && rent <= 9_999_999_999_999 &&
+          serviceFee >= 0 && serviceFee <= 9_999_999_999_999 &&
+          Number.isInteger(rooms) && rooms >= 1 && rooms <= 1000 &&
+          Number.isInteger(capacity) && capacity >= 1 && capacity <= 1000;
+      }
       case 4:
-        return selectedAmenities.length > 0;
+        return true;
       case 5:
-        return selectedImages.length > 0;
+        return selectedImages.length > 0 && selectedImages.length <= 10;
       default:
         return false;
     }
@@ -173,11 +238,11 @@ export default function CreatePropertyScreen() {
       setCurrentStep(currentStep + 1);
     } else {
       const messages: Record<number, string> = {
-        1: "Please provide a property title and description.",
-        2: "Please choose a unit type, campus area, and provide its address.",
-        3: "Please specify annual rent, the room count, and student capacity.",
-        4: "Please select at least one amenity (e.g. Water, Power).",
-        5: "Please upload at least one photo of the property.",
+        1: "Add a title (up to 70 characters) and a description (up to 2,000 characters).",
+        2: "Choose a unit type, campus area, and enter the building address. Check the optional labels are within their limits.",
+        3: "Enter a valid annual rent, number of rooms (1–1,000), and student capacity (1–1,000).",
+        4: "Amenities are optional. Continue when you are ready.",
+        5: "Add between 1 and 10 photos of this unit.",
       };
       Alert.alert("Incomplete Step", messages[currentStep]);
     }
@@ -200,6 +265,7 @@ export default function CreatePropertyScreen() {
     if (found && found.city) {
       setFormData((prev) => ({
         ...prev,
+        address: "",
         city: found.city,
         state: found.state,
       }));
@@ -232,6 +298,12 @@ export default function CreatePropertyScreen() {
   };
 
   const addImages = async () => {
+    const remainingSlots = 10 - selectedImages.length;
+    if (remainingSlots <= 0) {
+      Alert.alert("Photo limit reached", "You can add up to 10 photos to a listing.");
+      return;
+    }
+
     try {
       const permissionResult =
         await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -248,7 +320,7 @@ export default function CreatePropertyScreen() {
         mediaTypes: ["images"],
         allowsMultipleSelection: true,
         quality: 0.8,
-        selectionLimit: 10,
+        selectionLimit: remainingSlots,
       });
 
       if (pickerResult.canceled || !pickerResult.assets) {
@@ -310,18 +382,24 @@ export default function CreatePropertyScreen() {
   };
 
   const handleSubmit = async () => {
-    if (!formData.title.trim()) {
-      Alert.alert("Missing info", "Property title is required");
-      return;
-    }
-    if (!formData.rent.trim()) {
-      Alert.alert("Missing info", "Annual rent is required");
+    const invalidStep = [1, 2, 3, 4, 5].find((step) => !validateStep(step));
+    if (invalidStep) {
+      const messages: Record<number, string> = {
+        1: "Add a title and description before publishing.",
+        2: "Choose the unit type and campus area, then provide the building address.",
+        3: "Check the annual rent, room count, and student capacity.",
+        4: "Amenities are optional.",
+        5: "Add at least one photo before publishing.",
+      };
+      setCurrentStep(invalidStep);
+      Alert.alert("A few details are missing", messages[invalidStep]);
       return;
     }
 
     try {
       setIsUploadingAnyImage(true);
-      const uploadedImages: { url: string; isPrimary: boolean }[] = [];
+      const uploadedImages: { url: string; isPrimary: boolean; id: string }[] = [];
+      let failedUploads = 0;
 
       for (const img of selectedImages) {
         if (img.isLocal) {
@@ -330,13 +408,24 @@ export default function CreatePropertyScreen() {
               img.uri,
               "kampus/property-images",
             );
-            uploadedImages.push({ url, isPrimary: img.isPrimary });
-          } catch (err) {
-            // continue with uploaded
+            uploadedImages.push({ url, isPrimary: img.isPrimary, id: img.id });
+            setSelectedImages((previous) => previous.map((item) =>
+              item.id === img.id ? { ...item, uri: url, isLocal: false } : item,
+            ));
+          } catch {
+            failedUploads += 1;
           }
         } else {
-          uploadedImages.push({ url: img.uri, isPrimary: img.isPrimary });
+          uploadedImages.push({ url: img.uri, isPrimary: img.isPrimary, id: img.id });
         }
+      }
+
+      if (failedUploads > 0) {
+        Alert.alert(
+          "Some photos couldn't upload",
+          `${failedUploads} photo${failedUploads === 1 ? "" : "s"} failed to upload. Your listing was not submitted. Check your connection and try again; photos that uploaded successfully are saved for the retry.`,
+        );
+        return;
       }
 
       if (uploadedImages.length === 0) {
@@ -364,17 +453,17 @@ export default function CreatePropertyScreen() {
           ? Number(formData.serviceFee)
           : undefined,
         numberOfRooms: Number(formData.numberOfRooms),
-        capacity: Number(formData.capacity) || 1,
-        amenities: selectedAmenities,
-        images: orderedImages,
+        capacity: Number(formData.capacity),
+        ...(selectedAmenities.length ? { amenities: selectedAmenities } : {}),
+        images: orderedImages.map(({ url, isPrimary }) => ({ url, isPrimary })),
       }).unwrap();
 
       Alert.alert("Success", "Accommodation unit listed successfully.");
       router.back();
     } catch (error: any) {
       Alert.alert(
-        "Listing Error",
-        error?.data?.message || error?.message || "Failed to create property",
+        "Couldn't publish listing",
+        getListingErrorMessage(error),
       );
     } finally {
       setIsUploadingAnyImage(false);
@@ -397,45 +486,17 @@ export default function CreatePropertyScreen() {
           <View style={styles.stepContainer}>
             <View style={styles.stepTitleBlock}>
               <Text style={[styles.stepHeading, { color: theme.text }]}>
-                What should students call this unit?
+                Tell students about the unit
               </Text>
               <Text style={[styles.stepSubheading, { color: theme.textSecondary }]}>
-                Add a title for the specific room or flat a student can book.
+                This is one room or flat a student can rent. Use a clear title and describe only details you have confirmed.
               </Text>
             </View>
 
-            {/* Quick Title Chips */}
-            <View style={styles.quickChipsSection}>
-              <Text style={[styles.quickChipsLabel, { color: theme.textSecondary }]}>
-                Quick suggestions (tap to use):
-              </Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickChipsScroll}>
-                {QUICK_TITLE_SUGGESTIONS.map((suggestion, idx) => (
-                  <TouchableOpacity
-                    key={idx}
-                    style={[
-                      styles.quickPill,
-                      {
-                        backgroundColor: isDark ? "#2A342D" : "#EAF1EB",
-                        borderColor: isDark ? "#284434" : "#D3ECFA",
-                      },
-                    ]}
-                    onPress={() => handleChange("title", suggestion)}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={[styles.quickPillText, { color: theme.primary }]}>
-                      + {suggestion}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
-
-            {/* Property Title Input */}
             <View style={styles.formGroup}>
               <View style={styles.labelRow}>
                 <Text style={[styles.fieldLabel, { color: theme.text }]}>
-                  Property Title *
+                  Listing title *
                 </Text>
                 <Text style={[styles.charCount, { color: theme.textTertiary }]}>
                   {formData.title.length}/70
@@ -443,61 +504,34 @@ export default function CreatePropertyScreen() {
               </View>
               <TextInput
                 style={inputStyle}
-                placeholder="e.g. Self-contained apartment with prepaid meter"
+                placeholder="e.g. Bright self-contained apartment near campus"
                 value={formData.title}
                 onChangeText={(text) => handleChange("title", text.slice(0, 70))}
                 placeholderTextColor={isDark ? "#6E8276" : "#8A9991"}
               />
             </View>
 
-            {/* Description & Rules Input */}
             <View style={styles.formGroup}>
-              <Text style={[styles.fieldLabel, { color: theme.text }]}>
-                Description & Student Rules *
-              </Text>
+              <View style={styles.labelRow}>
+                <Text style={[styles.fieldLabel, { color: theme.text }]}>Description *</Text>
+                <Text style={[styles.charCount, { color: theme.textTertiary }]}>
+                  {formData.description.length}/2,000
+                </Text>
+              </View>
               <TextInput
                 style={[inputStyle, styles.textArea]}
-                placeholder="Describe the room, compound security, water supply, light schedule, and general environment..."
+                placeholder="Describe the unit, shared facilities, water and electricity arrangements, security, and any house rules."
                 value={formData.description}
-                onChangeText={(text) => handleChange("description", text)}
+                onChangeText={(text) => handleChange("description", text.slice(0, 2000))}
                 multiline
                 numberOfLines={5}
+                maxLength={2000}
                 textAlignVertical="top"
                 placeholderTextColor={isDark ? "#6E8276" : "#8A9991"}
               />
-            </View>
-
-            {/* Quick Rules suggestions */}
-            <View style={styles.quickChipsSection}>
-              <Text style={[styles.quickChipsLabel, { color: theme.textSecondary }]}>
-                Add feature notes into description:
+              <Text style={[styles.microHelper, { color: theme.textSecondary }]}>
+                Do not include facilities or services unless they are available to this unit.
               </Text>
-              <View style={styles.rulesGrid}>
-                {QUICK_RULE_SUGGESTIONS.map((rule, idx) => (
-                  <TouchableOpacity
-                    key={idx}
-                    style={[
-                      styles.ruleChip,
-                      {
-                        backgroundColor: theme.surfaceVariant,
-                        borderColor: theme.border,
-                      },
-                    ]}
-                    onPress={() => {
-                      const updated = formData.description
-                        ? `${formData.description}\n• ${rule}`
-                        : `• ${rule}`;
-                      handleChange("description", updated);
-                    }}
-                    activeOpacity={0.75}
-                  >
-                    <MaterialIcons name="add" size={14} color={theme.primary} />
-                    <Text style={[styles.ruleChipText, { color: theme.text }]}>
-                      {rule}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
             </View>
           </View>
         );
@@ -507,20 +541,39 @@ export default function CreatePropertyScreen() {
           <View style={styles.stepContainer}>
             <View style={styles.stepTitleBlock}>
               <Text style={[styles.stepHeading, { color: theme.text }]}>
-                Unit Type & FUTMINNA Area
+                Where is the unit?
               </Text>
               <Text style={[styles.stepSubheading, { color: theme.textSecondary }]}>
-                List one room or flat that a student can book.
+                First choose or name the lodge/compound. Then identify the rentable room or flat and its exact area.
               </Text>
             </View>
 
-            <Text style={[styles.fieldLabel, { color: theme.text, marginBottom: 8 }]}>Parent building *</Text>
+            <Text style={[styles.fieldLabel, { color: theme.text, marginBottom: 8 }]}>Lodge or compound</Text>
+            <Text style={[styles.microHelper, { color: theme.textSecondary, marginBottom: 8, marginTop: -4 }]}>
+              A building can contain several rentable units. You are listing one unit below.
+            </Text>
+            {buildingsFailed ? (
+              <View style={[styles.inlineNotice, { backgroundColor: theme.surfaceVariant, borderColor: theme.border }]}>
+                <MaterialIcons name="info-outline" size={18} color={theme.primary} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.inlineNoticeTitle, { color: theme.text }]}>Couldn’t load your saved buildings</Text>
+                  <Text style={[styles.inlineNoticeText, { color: theme.textSecondary }]}>You can add a new building below. If a building you already listed is missing, retry or contact Kampus support.</Text>
+                </View>
+                <TouchableOpacity onPress={() => refetchBuildings()} accessibilityRole="button" accessibilityLabel="Retry loading buildings">
+                  <Text style={[styles.inlineNoticeAction, { color: theme.primary }]}>Retry</Text>
+                </TouchableOpacity>
+              </View>
+            ) : !isLoadingBuildings && buildings.length === 0 ? (
+              <Text style={[styles.microHelper, { color: theme.textSecondary, marginBottom: 8 }]}>
+                No buildings yet. Your first listing will create one automatically.
+              </Text>
+            ) : null}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.campusChipsContainer}>
               <TouchableOpacity
                 style={[styles.campusChip, { backgroundColor: selectedBuildingId ? theme.surface : theme.primary, borderColor: selectedBuildingId ? theme.border : theme.primary }]}
                 onPress={() => selectBuilding(null)}
               >
-                <Text style={[styles.campusChipText, { color: selectedBuildingId ? theme.text : "#FFFFFF" }]}>New building</Text>
+                <Text style={[styles.campusChipText, { color: selectedBuildingId ? theme.text : "#FFFFFF" }]}>＋ New building</Text>
               </TouchableOpacity>
               {buildings.map((building) => {
                 const active = building.id === selectedBuildingId;
@@ -539,15 +592,16 @@ export default function CreatePropertyScreen() {
               })}
             </ScrollView>
             {selectedBuilding ? (
-              <Text style={[styles.stepSubheading, { color: theme.textSecondary, marginTop: 4 }]}>This listing will be another rentable unit in the selected building.</Text>
+                <Text style={[styles.stepSubheading, { color: theme.textSecondary, marginTop: 4 }]}>This unit will be grouped with the other listings in this building.</Text>
             ) : (
               <View style={styles.formGroup}>
                 <Text style={[styles.fieldLabel, { color: theme.text }]}>Building name (optional)</Text>
                 <TextInput
                   style={inputStyle}
                   value={buildingName}
-                  onChangeText={setBuildingName}
+                  onChangeText={(text) => setBuildingName(text.slice(0, 255))}
                   placeholder="e.g. Royal Emerald Lodge"
+                  maxLength={255}
                   placeholderTextColor={isDark ? "#6E8276" : "#8A9991"}
                 />
               </View>
@@ -555,7 +609,7 @@ export default function CreatePropertyScreen() {
 
             {/* Category Cards */}
             <Text style={[styles.fieldLabel, { color: theme.text, marginBottom: 8 }]}>
-              Bookable Unit Type *
+              What type of unit is for rent? *
             </Text>
             <View style={styles.categoryGrid}>
               {CATEGORIES.map((cat) => {
@@ -713,40 +767,44 @@ export default function CreatePropertyScreen() {
                 style={inputStyle}
                 placeholder="Street or compound address"
                 value={formData.address}
-                onChangeText={(text) => handleChange("address", text)}
+                onChangeText={(text) => handleChange("address", text.slice(0, 500))}
+                maxLength={500}
                 editable={!selectedBuilding?.address}
                 placeholderTextColor={isDark ? "#6E8276" : "#8A9991"}
               />
             </View>
 
             <View style={[styles.formGroup, { marginTop: 10 }]}>
-              <Text style={[styles.fieldLabel, { color: theme.text }]}>Unit label (optional)</Text>
+                <Text style={[styles.fieldLabel, { color: theme.text }]}>Unit label (optional)</Text>
               <TextInput
                 style={inputStyle}
                 placeholder="e.g. Room 4 or Flat B"
                 value={formData.unitLabel}
-                onChangeText={(text) => handleChange("unitLabel", text)}
+                  onChangeText={(text) => handleChange("unitLabel", text.slice(0, 120))}
+                  maxLength={120}
                 placeholderTextColor={isDark ? "#6E8276" : "#8A9991"}
               />
             </View>
 
             <View style={styles.row}>
               <View style={[styles.formGroup, styles.flex1]}>
-                <Text style={[styles.fieldLabel, { color: theme.text }]}>City</Text>
+                <Text style={[styles.fieldLabel, { color: theme.text }]}>City *</Text>
                 <TextInput
                   style={inputStyle}
                   value={formData.city}
-                  onChangeText={(text) => handleChange("city", text)}
+                  onChangeText={(text) => handleChange("city", text.slice(0, 100))}
+                  maxLength={100}
                   editable={!selectedBuilding}
                   placeholderTextColor={isDark ? "#6E8276" : "#8A9991"}
                 />
               </View>
               <View style={[styles.formGroup, styles.flex1]}>
-                <Text style={[styles.fieldLabel, { color: theme.text }]}>State</Text>
+                <Text style={[styles.fieldLabel, { color: theme.text }]}>State *</Text>
                 <TextInput
                   style={inputStyle}
                   value={formData.state}
-                  onChangeText={(text) => handleChange("state", text)}
+                  onChangeText={(text) => handleChange("state", text.slice(0, 100))}
+                  maxLength={100}
                   editable={!selectedBuilding}
                   placeholderTextColor={isDark ? "#6E8276" : "#8A9991"}
                 />
@@ -760,14 +818,13 @@ export default function CreatePropertyScreen() {
           <View style={styles.stepContainer}>
             <View style={styles.stepTitleBlock}>
               <Text style={[styles.stepHeading, { color: theme.text }]}>
-                Pricing & Student Occupancy
+                Set rent and occupancy
               </Text>
               <Text style={[styles.stepSubheading, { color: theme.textSecondary }]}>
-                Booking payments and student inspection status are tracked in Kampus.
+                Enter the yearly rent for this unit and the maximum number of students who may live in it.
               </Text>
             </View>
 
-            {/* Escrow Guarantee Banner */}
             <View
               style={[
                 styles.escrowCallout,
@@ -777,13 +834,13 @@ export default function CreatePropertyScreen() {
                 },
               ]}
             >
-              <MaterialIcons name="security" size={22} color={theme.primary} />
+              <MaterialIcons name="info-outline" size={22} color={theme.primary} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.escrowCalloutTitle, { color: theme.primary }]}>
-                  Payment & Inspection Tracking
+                  Booking updates
                 </Text>
                 <Text style={[styles.escrowCalloutText, { color: isDark ? "#A7F3D0" : "#1B4D3E" }]}>
-                  After provider-confirmed payment, the student shares an inspection code after receiving the keys. Verification queues payout processing; transfer timing depends on the configured provider.
+                  Kampus shows booking and inspection status. Payment and payout options depend on the provider currently enabled for Kampus.
                 </Text>
               </View>
             </View>
@@ -791,7 +848,7 @@ export default function CreatePropertyScreen() {
             {/* Annual Rent Input */}
             <View style={styles.formGroup}>
               <Text style={[styles.fieldLabel, { color: theme.text }]}>
-                Annual Rent / Academic Session (₦) *
+                Annual rent (₦) *
               </Text>
               <TextInput
                 style={[inputStyle, styles.bigRentInput]}
@@ -802,18 +859,17 @@ export default function CreatePropertyScreen() {
                 placeholderTextColor={isDark ? "#6E8276" : "#8A9991"}
               />
               <Text style={[styles.microHelper, { color: theme.textSecondary }]}>
-                Total rent paid by a student for 1 full academic year.
+                Enter the rent for one full academic session.
               </Text>
             </View>
 
-            {/* Service / Caution fee */}
             <View style={styles.formGroup}>
               <Text style={[styles.fieldLabel, { color: theme.text }]}>
-                Refundable Caution / Service Fee (₦)
+                Additional fee (₦, optional)
               </Text>
               <TextInput
                 style={inputStyle}
-                placeholder="e.g. 25,000 (optional)"
+                placeholder="Leave blank if there is no additional fee"
                 value={formatNumberInput(formData.serviceFee)}
                 onChangeText={(text) => handleNumberChange("serviceFee", text)}
                 keyboardType="numeric"
@@ -825,30 +881,34 @@ export default function CreatePropertyScreen() {
             <View style={styles.row}>
               <View style={[styles.formGroup, styles.flex1]}>
                 <Text style={[styles.fieldLabel, { color: theme.text }]}>
-                  Number of rooms in this unit *
+                  Rooms or bedrooms in this unit *
                 </Text>
                 <TextInput
                   style={inputStyle}
                   value={formData.numberOfRooms}
                   onChangeText={(text) => handleChange("numberOfRooms", text.replace(/[^\d]/g, ""))}
                   keyboardType="numeric"
-                  placeholder="Enter total rooms in this unit"
+                  placeholder="e.g. 1"
                   placeholderTextColor={isDark ? "#6E8276" : "#8A9991"}
                 />
               </View>
               <View style={[styles.formGroup, styles.flex1]}>
                 <Text style={[styles.fieldLabel, { color: theme.text }]}>
-                  Max Students *
+                  Maximum students *
                 </Text>
                 <TextInput
                   style={inputStyle}
                   value={formData.capacity}
-                  onChangeText={(text) => handleChange("capacity", text)}
+                  onChangeText={(text) => handleChange("capacity", text.replace(/[^\d]/g, ""))}
                   keyboardType="numeric"
+                  placeholder="e.g. 1"
                   placeholderTextColor={isDark ? "#6E8276" : "#8A9991"}
                 />
               </View>
             </View>
+            <Text style={[styles.microHelper, { color: theme.textSecondary, marginTop: -10 }]}>
+              Use whole numbers from 1 to 1,000. Capacity means the maximum residents for this unit.
+            </Text>
 
           </View>
         );
@@ -858,16 +918,16 @@ export default function CreatePropertyScreen() {
           <View style={styles.stepContainer}>
             <View style={styles.stepTitleBlock}>
               <Text style={[styles.stepHeading, { color: theme.text }]}>
-                Lodge Amenities & Utilities
+                What does this unit have?
               </Text>
               <Text style={[styles.stepSubheading, { color: theme.textSecondary }]}>
-                Select all features provided in your lodge. Listings with water and light get booked 4x faster.
+                Select only amenities students can use. This step is optional; leave everything unselected if none apply.
               </Text>
             </View>
 
             {isAmenitiesLoading ? (
               <ActivityIndicator size="small" color={theme.primary} />
-            ) : (
+            ) : amenities.length ? (
               <View style={styles.amenitiesGrid}>
                 {amenities.map((amenity) => {
                   const isSelected = selectedAmenities.includes(amenity.id);
@@ -911,6 +971,10 @@ export default function CreatePropertyScreen() {
                   );
                 })}
               </View>
+            ) : (
+              <Text style={[styles.stepSubheading, { color: theme.textSecondary }]}>
+                There are no amenity options available right now. You can continue and add them to your listing later.
+              </Text>
             )}
           </View>
         );
@@ -920,10 +984,10 @@ export default function CreatePropertyScreen() {
           <View style={styles.stepContainer}>
             <View style={styles.stepTitleBlock}>
               <Text style={[styles.stepHeading, { color: theme.text }]}>
-                Property Photos
+                Add photos of the unit
               </Text>
               <Text style={[styles.stepSubheading, { color: theme.textSecondary }]}>
-                Add clear photos of the room interior, bathroom, compound, and entrance. Tap any photo to set it as cover.
+                Add at least one clear photo of the room or flat. You can add up to 10. Choose the first photo students should see as the cover.
               </Text>
             </View>
 
@@ -937,17 +1001,17 @@ export default function CreatePropertyScreen() {
                 shadows.subtle,
               ]}
               onPress={addImages}
-              disabled={isPreparingImages}
+              disabled={isPreparingImages || selectedImages.length >= 10}
               activeOpacity={0.8}
             >
               <View style={[styles.uploadIconCircle, { backgroundColor: theme.primaryLight }]}>
                 <MaterialIcons name="add-a-photo" size={26} color={theme.primary} />
               </View>
               <Text style={[styles.uploadButtonText, { color: theme.text }]}>
-                {isPreparingImages ? "Processing photos..." : "Add Photos from Gallery"}
+                {isPreparingImages ? "Preparing photos…" : selectedImages.length >= 10 ? "10 photos added" : "Choose photos"}
               </Text>
               <Text style={[styles.uploadSubtext, { color: theme.textSecondary }]}>
-                Upload up to 10 photos • Tap a photo to set as cover
+                {selectedImages.length}/10 photos added · Tap a photo to set it as cover
               </Text>
             </TouchableOpacity>
 
@@ -1127,11 +1191,14 @@ export default function CreatePropertyScreen() {
           activeOpacity={0.85}
         >
           {isUploadingAnyImage ? (
-            <ActivityIndicator size="small" color={theme.buttonText} />
+            <>
+              <ActivityIndicator size="small" color={theme.buttonText} />
+              <Text style={[styles.nextBtnText, { color: theme.buttonText }]}>Uploading photos & publishing…</Text>
+            </>
           ) : (
             <>
               <Text style={[styles.nextBtnText, { color: theme.buttonText }]}>
-                {currentStep === TOTAL_STEPS ? "Publish Lodge" : "Continue"}
+                {currentStep === TOTAL_STEPS ? "Publish listing" : "Continue"}
               </Text>
               <MaterialIcons
                 name={currentStep === TOTAL_STEPS ? "rocket-launch" : "arrow-forward"}
@@ -1257,47 +1324,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  // Quick Chips
-  quickChipsSection: {
-    marginBottom: 16,
-  },
-  quickChipsLabel: {
-    fontSize: 11,
-    fontFamily: typography.fonts.medium,
-    marginBottom: 6,
-  },
-  quickChipsScroll: {
-    gap: 8,
-  },
-  quickPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-  },
-  quickPillText: {
-    fontSize: 12,
-    fontFamily: typography.fonts.semiBold,
-  },
-  rulesGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  ruleChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    gap: 4,
-  },
-  ruleChipText: {
-    fontSize: 12,
-    fontFamily: typography.fonts.regular,
-  },
-
   // Category Cards
   categoryGrid: {
     flexDirection: "row",
@@ -1340,6 +1366,31 @@ const styles = StyleSheet.create({
   },
   campusChipText: {
     fontSize: 12,
+  },
+
+  inlineNotice: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 10,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    gap: 8,
+    marginBottom: 12,
+  },
+  inlineNoticeTitle: {
+    fontSize: 12,
+    fontFamily: typography.fonts.bold,
+  },
+  inlineNoticeText: {
+    fontSize: 11,
+    fontFamily: typography.fonts.regular,
+    lineHeight: 15,
+    marginTop: 2,
+  },
+  inlineNoticeAction: {
+    fontSize: 12,
+    fontFamily: typography.fonts.bold,
+    paddingHorizontal: 4,
   },
 
   // Escrow Guarantee Banner

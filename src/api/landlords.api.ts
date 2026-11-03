@@ -169,7 +169,7 @@ export const landlordApi = createApi({
         method: "POST",
         body: rejectData,
       }),
-      invalidatesTags: ["Bookings"],
+      invalidatesTags: ["Bookings", "Properties", "Stats"],
     }),
 
     verifyInspectionCode: builder.mutation<

@@ -1,5 +1,6 @@
 import {
   useCancelBookingMutation,
+  useCompleteTestPaymentMutation,
   useGetBookingByIdQuery,
   useInitializeInspectionExtensionMutation,
   useInitializePaymentMutation,
@@ -9,7 +10,9 @@ import { EscrowExplainerModal } from "@/components";
 import { radius, shadows, spacing, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
 import { formatCurrency, formatDate } from "@/utils/formatters";
+import { bookingErrorMessage } from "@/utils/booking-state";
 import { MaterialIcons } from "@expo/vector-icons";
+import { requireOptionalNativeModule } from "expo";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
@@ -19,7 +22,7 @@ import {
   Linking,
   Modal,
   ScrollView,
-  Share,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -44,6 +47,8 @@ export default function BookingDetailScreen() {
   const { theme, isDark } = useTheme();
 
   const [showEscrowExplainer, setShowEscrowExplainer] = useState(false);
+  const [isCopying, setIsCopying] = useState(false);
+  const [copyFallback, setCopyFallback] = useState<{ text: string; label: string } | null>(null);
   const [showDisputeModal, setShowDisputeModal] = useState(false);
   const [disputeCategory, setDisputeCategory] = useState(
     DISPUTE_CATEGORIES[0],
@@ -56,6 +61,8 @@ export default function BookingDetailScreen() {
     useInitializePaymentMutation();
   const [initializeInspectionExtension, { isLoading: isInitializingExtension }] =
     useInitializeInspectionExtensionMutation();
+  const [completeTestPayment, { isLoading: isCompletingTestPayment }] =
+    useCompleteTestPaymentMutation();
   const [initiateDispute, { isLoading: isInitiatingDispute }] =
     useInitiateDisputeMutation();
 
@@ -81,30 +88,25 @@ export default function BookingDetailScreen() {
     null;
 
   const copyToClipboard = async (text: string, label: string) => {
+    if (isCopying) return;
+    setIsCopying(true);
     try {
-      // Dynamic require to avoid crash if native module isn't loaded in current runtime
-      const ExpoClipboard = require("expo-clipboard");
-      if (ExpoClipboard && typeof ExpoClipboard.setStringAsync === "function") {
-        await ExpoClipboard.setStringAsync(text);
-        Toast.show({
-          type: "success",
-          text1: "Copied to clipboard",
-          text2: `${label}: ${text}`,
-          visibilityTime: 2000,
-        });
-        return;
+      // Older custom development builds may not contain the native module.
+      if (Platform.OS !== "web" && !requireOptionalNativeModule("ExpoClipboard")) {
+        throw new Error("Clipboard is unavailable in this client");
       }
-    } catch {
-      // Fallback if native module not compiled into running client
-    }
-
-    try {
-      await Share.share({
-        message: text,
-        title: label,
+      const { setStringAsync } = await import("expo-clipboard");
+      const copied = await setStringAsync(text);
+      if (!copied) throw new Error("Clipboard write was not accepted");
+      Toast.show({
+        type: "success",
+        text1: `${label} copied`,
+        visibilityTime: 2000,
       });
     } catch {
-      Alert.alert(label, text);
+      setCopyFallback({ text, label });
+    } finally {
+      setIsCopying(false);
     }
   };
 
@@ -147,12 +149,35 @@ export default function BookingDetailScreen() {
     try {
       const result = await initializePayment({ bookingId: bookingData.id }).unwrap();
 
+      if (result.paymentMode === "test" && result.paymentReference) {
+        Alert.alert(
+          "Simulate test payment?",
+          `This records a test payment of ${formatCurrency(result.amount)}. No real money will move.`,
+          [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: "Simulate payment",
+              onPress: async () => {
+                try {
+                  await completeTestPayment(result.paymentReference).unwrap();
+                  await refetch();
+                  Alert.alert("Test payment simulated", "The booking payment is recorded in local test mode. No money moved.");
+                } catch (error: any) {
+                  Alert.alert("Could not simulate payment", error?.data?.message || "Please try again.");
+                }
+              },
+            },
+          ],
+        );
+        return;
+      }
+
       if (result.paymentUrl) {
         await Linking.openURL(result.paymentUrl);
       } else {
         Alert.alert(
           "Payment already confirmed",
-          "Refresh the booking to see the latest escrow status.",
+          "Refresh the booking to see the latest payment status.",
         );
         await refetch();
       }
@@ -168,6 +193,28 @@ export default function BookingDetailScreen() {
     if (!bookingData?.id) return;
     try {
       const result = await initializeInspectionExtension({ bookingId: bookingData.id }).unwrap();
+      if (result.paymentMode === "test" && result.paymentReference) {
+        Alert.alert(
+          "Simulate deferral payment?",
+          `This records a test payment of ${formatCurrency(result.amount)}. No real money will move.`,
+          [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: "Simulate payment",
+              onPress: async () => {
+                try {
+                  await completeTestPayment(result.paymentReference).unwrap();
+                  await refetch();
+                  Toast.show({ type: "success", text1: "Test deferral simulated", text2: "No money moved." });
+                } catch (error: any) {
+                  Alert.alert("Could not simulate deferral", error?.data?.message || "Please refresh and try again.");
+                }
+              },
+            },
+          ],
+        );
+        return;
+      }
       if (result.paymentUrl) {
         await Linking.openURL(result.paymentUrl);
       } else {
@@ -206,17 +253,15 @@ export default function BookingDetailScreen() {
       await refetch();
       Toast.show({
         type: "info",
-        text1: "Escrow Payout Frozen",
+        text1: "Landlord Payout Paused",
         text2: "Dispute opened. Our arbitration team is investigating.",
         visibilityTime: 4000,
       });
-    } catch {
+    } catch (error) {
       Alert.alert(
-        "Dispute Submitted",
-        "Your dispute has been logged. Escrow funds are frozen while our support team reviews your report.",
+        "Dispute not confirmed",
+        bookingErrorMessage(error, "We couldn't confirm your dispute submission. Check your connection and refresh the booking before trying again."),
       );
-      setShowDisputeModal(false);
-      await refetch();
     }
   };
 
@@ -287,7 +332,7 @@ export default function BookingDetailScreen() {
   const statusLower = String(bookingData.status || "").toLowerCase();
   const escrowStatusLower = String(bookingData.escrow?.status || "pending").toLowerCase();
   const disputeStatus = String(bookingData.dispute?.status || "").toLowerCase();
-  const hasDispute = escrowStatusLower === "disputed" || ["open", "under_review"].includes(disputeStatus);
+  const hasDispute = bookingData.escrow?.reviewRequired || escrowStatusLower === "disputed" || ["open", "under_review"].includes(disputeStatus);
   const isPendingPayment = escrowStatusLower === "pending";
   const isEscrowHeld = escrowStatusLower === "held" && !bookingData.escrow?.isInspected && !hasDispute;
   const isInspectionCompleted =
@@ -302,30 +347,31 @@ export default function BookingDetailScreen() {
   const canStartOrResumeExtension = Boolean(
     bookingData.canExtendInspection || bookingData.canResumeInspectionExtension,
   );
+  const isTestPayment = bookingData.paymentMode === "test";
 
   const statusConfig = hasDispute
-    ? { label: "Under dispute", color: "#B45309", bgColor: "#FDE68A", icon: "gavel" as const, description: "Payout decisions in Kampus are paused while support reviews the report." }
+    ? { label: "Booking under review", color: "#B45309", bgColor: "#FDE68A", icon: "gavel" as const, description: isTestPayment ? "Support is reviewing this simulated booking payment. No money moved." : "Payout decisions in Kampus are paused while support reviews the report." }
     : isPendingPayment
-      ? { label: "Awaiting payment", color: "#D97706", bgColor: "#FEF3C7", icon: "schedule" as const, description: "Complete checkout to update your booking payment status." }
+      ? { label: "Awaiting payment", color: "#D97706", bgColor: "#FEF3C7", icon: "schedule" as const, description: isTestPayment ? "Confirm the simulated test payment to continue. No money will move." : "Complete checkout to update your booking payment status." }
       : escrowStatusLower === "held"
-        ? { label: "Payment confirmed", color: "#201B17", bgColor: "#EAF1EB", icon: "verified-user" as const, description: "Payment is confirmed. Check your provider's arrangement for fund custody and settlement." }
+        ? { label: isTestPayment ? "Test payment simulated" : "Payment confirmed", color: "#201B17", bgColor: "#EAF1EB", icon: "verified-user" as const, description: isTestPayment ? "This confirms the booking in the test payment flow. No money moved." : "Kampus has received your payment through Flutterwave. Landlord payout waits for inspection approval and settlement." }
         : escrowStatusLower === "payout_pending"
-          ? { label: "Inspection verified", color: "#536C5C", bgColor: "#EAF1EB", icon: "check-circle" as const, description: "The host verified your inspection. Payout is pending processing." }
+          ? { label: isTestPayment ? "Test inspection verified" : "Inspection verified", color: "#536C5C", bgColor: "#EAF1EB", icon: "check-circle" as const, description: isTestPayment ? "The simulated payout is pending local processing. No money will move." : "The host verified your inspection. Payout is pending processing." }
           : escrowStatusLower === "released"
-            ? { label: "Payout released", color: "#536C5C", bgColor: "#EAF1EB", icon: "check-circle" as const, description: "The escrow payout has been completed." }
+            ? { label: isTestPayment ? "Test payout simulated" : "Payout released", color: "#536C5C", bgColor: "#EAF1EB", icon: "check-circle" as const, description: isTestPayment ? "The payout was recorded in the test flow. No money moved." : "Flutterwave has confirmed the transfer to the landlord." }
             : escrowStatusLower === "refund_failed"
-              ? { label: "Refund needs support", color: "#B45309", bgColor: "#FEF3C7", icon: "error-outline" as const, description: "The provider reported a refund failure. Contact Kampus support for next steps." }
+              ? { label: "Refund needs support", color: "#B45309", bgColor: "#FEF3C7", icon: "error-outline" as const, description: isTestPayment ? "The simulated refund could not be recorded. Contact Kampus support." : "The provider reported a refund failure. Contact Kampus support for next steps." }
               : escrowStatusLower === "refund_pending"
-              ? { label: "Refund processing", color: "#D97706", bgColor: "#FEF3C7", icon: "schedule" as const, description: "The payment provider is processing your refund." }
+              ? { label: isTestPayment ? "Test refund recorded" : "Refund processing", color: "#D97706", bgColor: "#FEF3C7", icon: "schedule" as const, description: isTestPayment ? "The simulated refund is recorded locally. No money moved." : "The payment provider is processing your refund." }
               : escrowStatusLower === "refunded"
-                ? { label: "Refunded", color: "#536C5C", bgColor: "#EAF1EB", icon: "check-circle" as const, description: "The payment was refunded." }
+                ? { label: isTestPayment ? "Test refund recorded" : "Refunded", color: "#536C5C", bgColor: "#EAF1EB", icon: "check-circle" as const, description: isTestPayment ? "The test refund is recorded locally. No money moved." : "The payment was refunded." }
                 : { label: isCancelled ? "Cancelled" : bookingData.status?.replace(/_/g, " ") || "Pending", color: "#6B7280", bgColor: "#F3F4F6", icon: "info" as const, description: "Booking status updated." };
 
   const steps = [
     { id: 1, title: "Booked", completed: true },
     {
       id: 2,
-      title: "Escrow Hold",
+      title: "Payment",
       completed: !isPendingPayment && !isCancelled,
       active: isPendingPayment,
     },
@@ -488,6 +534,9 @@ export default function BookingDetailScreen() {
                 { backgroundColor: theme.surface, borderColor: theme.border },
               ]}
               onPress={() => copyToClipboard(bookingData.id, "Booking ID")}
+              disabled={isCopying}
+              accessibilityRole="button"
+              accessibilityLabel="Copy full booking ID"
               activeOpacity={0.7}
             >
               <MaterialIcons name="content-copy" size={14} color={theme.primary} />
@@ -635,7 +684,9 @@ export default function BookingDetailScreen() {
                 { color: isDark ? "#FEF3C7" : "#78350F" },
               ]}
             >
-              Kampus has marked this booking disputed. Support must review it before a payout decision. This does not automatically freeze or reverse funds held by the payment provider; any approved refund is processed by that provider.
+              {isTestPayment
+                ? "Kampus has marked this test booking disputed. Support must review it before a payout decision. This payment was simulated; no money moved."
+                : "Kampus has marked this booking disputed. Support must review it before a payout decision. This does not automatically freeze or reverse funds held by the payment provider; any approved refund is processed by that provider."}
             </Text>
             <Text style={[styles.disputeFrozenBody, { color: isDark ? "#FEF3C7" : "#78350F" }]}>You’ll receive updates here when the review changes.</Text>
           </View>
@@ -747,12 +798,15 @@ export default function BookingDetailScreen() {
                 STUDENT INSPECTION CODE
               </Text>
               <View style={styles.codeRow}>
-                <Text style={[styles.codeDisplay, { color: theme.text }]}>
+                <Text selectable testID="inspection-code" style={[styles.codeDisplay, { color: theme.text }]}>
                   {bookingData.escrow?.inspectionCode || "Code unavailable"}
                 </Text>
                 {bookingData.escrow?.inspectionCode && (
                   <TouchableOpacity
                     style={[styles.codeCopyBtn, { backgroundColor: theme.gold }]}
+                    disabled={isCopying}
+                    accessibilityRole="button"
+                    accessibilityLabel="Copy inspection code"
                     onPress={() =>
                       copyToClipboard(
                         bookingData.escrow.inspectionCode,
@@ -761,7 +815,7 @@ export default function BookingDetailScreen() {
                     }
                   >
                     <MaterialIcons name="content-copy" size={14} color={theme.primaryDark} />
-                    <Text style={[styles.codeCopyBtnText, { color: theme.primaryDark }]}>Copy</Text>
+                    <Text style={[styles.codeCopyBtnText, { color: theme.primaryDark }]}>Copy inspection code</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -820,19 +874,23 @@ export default function BookingDetailScreen() {
                 </Text>
                 {inspectionExtensionStatus === "PAID" ? (
                   <Text style={[styles.cardSubtitle, { color: theme.textSecondary }]}>
-                    Deferral {inspectionExtension?.paidCount || 1} of 4 is active through {formatDate(inspectionExtension?.extendedDeadline || bookingData.escrow?.inspectionDeadline)}. You have paid {formatCurrency(inspectionExtension?.totalPaidAmount || inspectionExtension?.amount || 0)} in extension fees.
+                    {isTestPayment
+                      ? `Test deferral ${inspectionExtension?.paidCount || 1} of 4 is recorded through ${formatDate(inspectionExtension?.extendedDeadline || bookingData.escrow?.inspectionDeadline)}. No money moved.`
+                      : `Deferral ${inspectionExtension?.paidCount || 1} of 4 is active through ${formatDate(inspectionExtension?.extendedDeadline || bookingData.escrow?.inspectionDeadline)}. You have paid ${formatCurrency(inspectionExtension?.totalPaidAmount || inspectionExtension?.amount || 0)} in extension fees.`}
                   </Text>
                 ) : ["REFUND_PENDING", "REFUND_FAILED", "REFUNDED"].includes(inspectionExtensionStatus) ? (
                   <Text style={[styles.cardSubtitle, { color: theme.textSecondary }]}>
                     {inspectionExtensionStatus === "REFUNDED"
-                      ? "The extension fee has been refunded. Contact support if you still need help."
+                      ? isTestPayment ? "The test extension refund is recorded locally. No money moved." : "The extension fee has been refunded. Contact support if you still need help."
                       : inspectionExtensionStatus === "REFUND_FAILED"
-                      ? "The provider could not complete the extension fee refund. Please contact Kampus support."
-                      : "The extension fee refund is being processed by the payment provider."}
+                      ? isTestPayment ? "The simulated extension refund could not be recorded. Please contact Kampus support." : "The provider could not complete the extension fee refund. Please contact Kampus support."
+                      : isTestPayment ? "The simulated extension refund is recorded locally. No money moved." : "The extension fee refund is being processed by the payment provider."}
                   </Text>
                 ) : inspectionExtensionStatus === "PENDING" ? (
                   <Text style={[styles.cardSubtitle, { color: theme.textSecondary }]}>
-                    Deferral {inspectionExtension?.extensionNumber || (inspectionExtension?.paidCount || 0) + 1} of 4 is awaiting payment confirmation. Complete checkout today to add one calendar day.
+                    {isTestPayment
+                      ? `Test deferral ${inspectionExtension?.extensionNumber || (inspectionExtension?.paidCount || 0) + 1} of 4 is awaiting your confirmation. No money will move.`
+                      : `Deferral ${inspectionExtension?.extensionNumber || (inspectionExtension?.paidCount || 0) + 1} of 4 is awaiting payment confirmation. Complete checkout today to add one calendar day.`}
                   </Text>
                 ) : (
                   <Text style={[styles.cardSubtitle, { color: theme.textSecondary }]}>
@@ -850,7 +908,9 @@ export default function BookingDetailScreen() {
                       <ActivityIndicator color={theme.buttonText} size="small" />
                     ) : (
                       <Text style={[styles.primaryBtnText, { color: theme.buttonText }]}>
-                        {inspectionExtensionStatus === "PENDING" ? "Resume today’s deferral payment" : `Defer one day · ${formatCurrency(bookingData.inspectionExtensionFee ?? 1000)}`}
+                        {inspectionExtensionStatus === "PENDING"
+                          ? isTestPayment ? "Resume test deferral" : "Resume today’s deferral payment"
+                          : isTestPayment ? `Simulate deferral · ${formatCurrency(bookingData.inspectionExtensionFee ?? 1000)}` : `Defer one day · ${formatCurrency(bookingData.inspectionExtensionFee ?? 1000)}`}
                       </Text>
                     )}
                   </TouchableOpacity>
@@ -882,7 +942,7 @@ export default function BookingDetailScreen() {
                     color={theme.error}
                   />
                   <Text style={[styles.disputeTriggerText, { color: theme.error }]}>
-                    Having an issue? Open Escrow Dispute
+                    Having an issue? Report a Booking Problem
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -995,7 +1055,7 @@ export default function BookingDetailScreen() {
           ]}
           onPress={() => {
             Alert.alert(
-              "Kampus Escrow Support",
+              "Kampus Booking Support",
               "Need help with this booking or want to report an issue with the lodge?\n\nOur student support team is available 24/7.",
               [
                 { text: "Dismiss", style: "cancel" },
@@ -1041,11 +1101,11 @@ export default function BookingDetailScreen() {
             {bookingData.escrowCheckoutEnabled ? <TouchableOpacity
               style={[
                 styles.primaryCtaBtn,
-                { backgroundColor: theme.primary },
-                isInitializingPayment && styles.btnDisabled,
+              { backgroundColor: theme.primary },
+                (isInitializingPayment || isCompletingTestPayment) && styles.btnDisabled,
               ]}
               onPress={handlePayNow}
-              disabled={isInitializingPayment}
+              disabled={isInitializingPayment || isCompletingTestPayment}
               activeOpacity={0.85}
             >
               {isInitializingPayment ? (
@@ -1054,13 +1114,13 @@ export default function BookingDetailScreen() {
                 <>
                   <MaterialIcons name="lock" size={18} color={theme.buttonText} />
                   <Text style={[styles.primaryCtaText, { color: theme.buttonText }]}>
-                    Continue to payment · {formatCurrency(bookingData.totalAmount)}
+                    {bookingData.paymentMode === "test" ? "Simulate test payment" : "Continue to payment"} · {formatCurrency(bookingData.totalAmount)}
                   </Text>
                 </>
               )}
             </TouchableOpacity> : (
               <Text style={[styles.secondaryCancelText, { color: theme.textSecondary, textAlign: "center" }]}>
-                Secure checkout is being enabled for this merchant. Contact Kampus support for an update.
+                Payments are not available right now. Your reservation is saved. Refresh to check again, or contact Kampus support.
               </Text>
             )}
 
@@ -1129,6 +1189,26 @@ export default function BookingDetailScreen() {
       </View>
 
       {/* Escrow Explainer Modal */}
+      <Modal
+        visible={copyFallback !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCopyFallback(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.copyFallbackCard, { backgroundColor: theme.surface }]}>
+            <Text style={[styles.cardTitle, { color: theme.text }]}>Copy {copyFallback?.label}</Text>
+            <Text style={[styles.cardSubtitle, { color: theme.textSecondary }]}>
+              Automatic copying is unavailable. Press and hold the text below, then choose Copy.
+            </Text>
+            <Text selectable style={[styles.copyFallbackText, { color: theme.text }]}>{copyFallback?.text}</Text>
+            <TouchableOpacity accessibilityRole="button" style={[styles.codeCopyBtn, { backgroundColor: theme.primary }]} onPress={() => setCopyFallback(null)}>
+              <Text style={[styles.codeCopyBtnText, { color: theme.buttonText }]}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
       <EscrowExplainerModal
         visible={showEscrowExplainer}
         onClose={() => setShowEscrowExplainer(false)}
@@ -1164,7 +1244,7 @@ export default function BookingDetailScreen() {
               <View style={styles.modalHeaderRow}>
                 <View style={styles.modalHeaderTitleBlock}>
                   <Text style={[styles.modalTitle, { color: theme.error }]}>
-                    Open Escrow Dispute
+                    Report a Booking Problem
                   </Text>
                   <Text
                     style={[styles.modalSub, { color: theme.textSecondary }]}
@@ -1444,6 +1524,8 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: radius.pill,
     borderWidth: 1,
+    minHeight: 44,
+    flexShrink: 0,
   },
   copyBtnText: {
     fontSize: typography.sizes.caption,
@@ -1650,27 +1732,43 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   codeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+    alignItems: "stretch",
+    gap: spacing.sm,
   },
   codeDisplay: {
-    fontSize: 22,
+    fontSize: 20,
+    lineHeight: 30,
     fontFamily: typography.fonts.extraBold,
-    letterSpacing: 2,
+    letterSpacing: 0.6,
+    maxWidth: "100%",
   },
   codeCopyBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    justifyContent: "center",
+    gap: 8,
     paddingHorizontal: spacing.md,
-    paddingVertical: 6,
+    paddingVertical: 10,
+    minHeight: 44,
     borderRadius: radius.pill,
   },
   codeCopyBtnText: {
     color: "#fff",
     fontSize: typography.sizes.caption,
     fontFamily: typography.fonts.bold,
+    flexShrink: 1,
+    textAlign: "center",
+  },
+  copyFallbackCard: {
+    margin: spacing.xl,
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    gap: spacing.md,
+  },
+  copyFallbackText: {
+    fontSize: typography.sizes.body,
+    fontFamily: typography.fonts.bold,
+    lineHeight: 24,
   },
   ticketWarning: {
     fontSize: typography.sizes.caption,

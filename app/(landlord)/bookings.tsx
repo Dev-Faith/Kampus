@@ -1,3 +1,4 @@
+import { bookingErrorMessage, bookingStatusLabel, canAcceptBooking } from "@/utils/booking-state";
 import {
   useConfirmBookingMutation,
   useGetLandlordBookingsQuery,
@@ -13,7 +14,7 @@ import { useAppSelector } from "@/store/hooks";
 import { formatCurrency } from "@/utils/formatters";
 import { MaterialIcons } from "@expo/vector-icons";
 import { skipToken } from "@reduxjs/toolkit/query";
-import { useLocalSearchParams } from "expo-router";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -109,15 +110,24 @@ export default function BookingsScreen() {
   const bookings = bookingsData?.items || [];
   const isTabLoading = isLoading || refreshing;
 
-  const { data: stats } = useGetLandlordStatsQuery(
+  const { data: stats, refetch: refetchStats } = useGetLandlordStatsQuery(
     canFetch ? undefined : skipToken,
   );
-  const pendingCount = stats?.pendingConfirmations ?? 0;
+  const pendingCount = pendingQuery.data?.pagination.total ?? 0;
   const confirmedCount = stats?.confirmedBookings ?? 0;
 
   const filteredBookings = bookings.filter(
     (booking: any) => normalizeBookingStatus(booking.status) === activeTab,
   );
+
+  useFocusEffect(React.useCallback(() => {
+    if (canFetch) {
+      void pendingQuery.refetch();
+      void confirmedQuery.refetch();
+      void rejectedQuery.refetch();
+      void refetchStats();
+    }
+  }, [canFetch, pendingQuery.refetch, confirmedQuery.refetch, rejectedQuery.refetch, refetchStats]));
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -125,6 +135,7 @@ export default function BookingsScreen() {
       pendingQuery.refetch(),
       confirmedQuery.refetch(),
       rejectedQuery.refetch(),
+      refetchStats(),
     ]);
     setRefreshing(false);
   };
@@ -158,7 +169,7 @@ export default function BookingsScreen() {
   const handleConfirmBooking = (bookingId: string) => {
     Alert.alert(
       "Confirm Student Booking",
-      "Confirming this booking reserves the lodge. The student must complete payment before the reservation is secured.",
+      "Payment has been received. Accept this reservation and arrange the student’s inspection and key handover.",
       [
         { text: "Cancel", onPress: () => {}, style: "cancel" },
         {
@@ -178,10 +189,10 @@ export default function BookingsScreen() {
               ]);
               Alert.alert(
                 "Booking Confirmed",
-                "The student has been notified. Payment confirmation is required before move-in inspection can be verified.",
+                "The reservation is accepted. Arrange the inspection and key handover with the student.",
               );
-            } catch {
-              Alert.alert("Error", "Failed to confirm booking.");
+            } catch (error) {
+              Alert.alert("Booking not accepted", bookingErrorMessage(error, "We couldn't accept this booking. Refresh to check its latest status."));
             } finally {
               setActioningBookingId(null);
               setActioningType(null);
@@ -292,7 +303,8 @@ export default function BookingsScreen() {
   const renderBookingCard = ({ item: booking }: any) => {
     const bookingStatus = normalizeBookingStatus(booking.status);
     const escrowStatus = String(booking.escrow?.status ?? "").toUpperCase();
-    const isDisputed = bookingStatus === "disputed" || escrowStatus === "DISPUTED";
+    const isDisputed = booking.escrow?.reviewRequired || escrowStatus === "DISPUTED";
+    const canAccept = canAcceptBooking(booking);
     const tenantName = booking.tenantName ?? "Student";
     const tenantEmail = booking.tenantEmail ?? "N/A";
     const tenantPhone = booking.tenantPhone ?? "N/A";
@@ -320,7 +332,7 @@ export default function BookingsScreen() {
             </Text>
           </View>
           <Badge
-            label={bookingStatus.charAt(0).toUpperCase() + bookingStatus.slice(1)}
+            label={bookingStatusLabel(booking)}
             variant={getStatusBadgeVariant(bookingStatus)}
             size="sm"
           />
@@ -488,6 +500,14 @@ export default function BookingsScreen() {
           </View>
         </View>
 
+        {bookingStatus === "pending" && !canAccept && (
+          <Text style={{ color: theme.textSecondary, paddingHorizontal: 16, paddingBottom: 12 }}>
+            {escrowStatus === "PENDING" || !escrowStatus
+              ? "The student has reserved this unit but has not paid yet. You can accept once payment is confirmed."
+              : "This payment needs review before you can accept the reservation."}
+          </Text>
+        )}
+
         {/* Action Buttons for Pending */}
         {bookingStatus === "pending" && (
           <View style={styles.cardActionsRow}>
@@ -514,10 +534,10 @@ export default function BookingsScreen() {
               style={[
                 styles.actionBtn,
                 styles.confirmBtn,
-                { backgroundColor: theme.primary },
+                { backgroundColor: canAccept ? theme.primary : theme.surfaceVariant },
               ]}
               onPress={() => handleConfirmBooking(booking.id)}
-              disabled={actioningBookingId === booking.id}
+              disabled={!canAccept || actioningBookingId === booking.id}
               activeOpacity={0.8}
             >
               {actioningBookingId === booking.id &&
@@ -525,8 +545,10 @@ export default function BookingsScreen() {
                 <ActivityIndicator size="small" color={theme.buttonText} />
               ) : (
                 <>
-                  <MaterialIcons name="check" size={18} color={theme.buttonText} />
-                  <Text style={[styles.confirmBtnText, { color: theme.buttonText }]}>Accept Booking</Text>
+                  <MaterialIcons name={canAccept ? "check" : "schedule"} size={18} color={canAccept ? theme.buttonText : theme.textSecondary} />
+                  <Text style={[styles.confirmBtnText, { color: canAccept ? theme.buttonText : theme.textSecondary }]}>
+                    {canAccept ? "Accept booking" : escrowStatus === "PENDING" || !escrowStatus ? "Awaiting payment" : "Under review"}
+                  </Text>
                 </>
               )}
             </TouchableOpacity>
@@ -551,23 +573,32 @@ export default function BookingsScreen() {
                   size={16}
                   color={isDark ? "#4ADE80" : "#16A34A"}
                 />
-                <Text
-                  style={[
-                    styles.escrowCardTitle,
-                    { color: isDark ? "#4ADE80" : "#14532D" },
-                  ]}
-                >
-                  {isDisputed
-                    ? "Dispute Open · Payout Paused"
-                    : booking.escrow?.isInspected || booking.isInspected
-                      ? "Inspection Verified · Payout Pending"
-                      : "Payment Confirmed · Inspection Pending"}
-                </Text>
+                <View style={styles.escrowTitleGroup}>
+                  <Text
+                    style={[
+                      styles.escrowCardTitle,
+                      { color: isDark ? "#4ADE80" : "#14532D" },
+                    ]}
+                  >
+                    {isDisputed ? "Under review"
+                      : escrowStatus === "RELEASED" ? "Payout completed"
+                      : booking.escrow?.isInspected || booking.isInspected ? "Inspection verified"
+                      : "Payment confirmed"}
+                  </Text>
+                  <Text style={[styles.escrowCardSubtitle, { color: theme.textSecondary }]}>
+                    {isDisputed ? "Payout paused"
+                      : escrowStatus === "RELEASED" ? "Landlord payment confirmed"
+                      : booking.escrow?.isInspected || booking.isInspected ? "Payout pending"
+                      : "Inspection pending"}
+                  </Text>
+                </View>
               </View>
 
               <TouchableOpacity
                 onPress={() => setShowEscrowExplainer(true)}
                 style={styles.escrowLearnBtn}
+                accessibilityRole="button"
+                accessibilityLabel="View payment and inspection policy"
               >
                 <Text
                   style={[
@@ -616,7 +647,7 @@ export default function BookingsScreen() {
                   <Text style={{ fontFamily: typography.fonts.bold }}>
                     {formatCurrency(estimatedRent)}
                   </Text>{" "}
-                  is pending processing.
+                  {escrowStatus === "RELEASED" ? "has been confirmed by Flutterwave." : "is pending settlement and transfer confirmation."}
                 </Text>
               </View>
             ) : (
@@ -645,7 +676,7 @@ export default function BookingsScreen() {
                       { color: theme.textSecondary },
                     ]}
                   >
-                    Verification changes the escrow status to payout pending. The transfer is not automatic yet.
+                    Verification approves the payout. Kampus sends it after settlement and balance checks pass; the booking updates when Flutterwave confirms the transfer.
                   </Text>
                 </View>
 
@@ -1480,20 +1511,37 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: 8,
+    gap: 12,
   },
   escrowBadgeWrap: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
+    alignItems: "flex-start",
+    gap: 8,
+    flex: 1,
+    minWidth: 0,
+  },
+  escrowTitleGroup: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
   },
   escrowCardTitle: {
     fontSize: 13,
+    lineHeight: 19,
     fontFamily: typography.fonts.bold,
+  },
+  escrowCardSubtitle: {
+    fontSize: 12,
+    lineHeight: 18,
+    fontFamily: typography.fonts.medium,
   },
   escrowLearnBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 2,
+    gap: 4,
+    flexShrink: 0,
+    minHeight: 44,
+    paddingHorizontal: 4,
   },
   escrowLearnBtnText: {
     fontSize: 11,
@@ -1527,11 +1575,13 @@ const styles = StyleSheet.create({
   },
   escrowDeadlineRow: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
+    alignItems: "flex-start",
+    gap: 8,
   },
   escrowDeadlineText: {
     fontSize: 11,
+    lineHeight: 17,
+    flex: 1,
     fontFamily: typography.fonts.regular,
   },
   verifyCodeActionBtn: {
@@ -1540,6 +1590,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
     paddingVertical: 10,
+    paddingHorizontal: 12,
+    minHeight: 48,
     borderRadius: radius.md,
     marginTop: 4,
   },
@@ -1547,6 +1599,9 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontSize: 13,
     fontFamily: typography.fonts.bold,
+    flexShrink: 1,
+    textAlign: "center",
+    lineHeight: 19,
   },
   verifyIconWrap: {
     width: 36,

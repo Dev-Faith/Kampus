@@ -14,6 +14,8 @@ export interface EscrowTransaction {
   inspectionCode: string;
   inspectionDeadline: string;
   isInspected: boolean;
+  settlementConfirmed?: boolean;
+  reviewRequired?: boolean;
 }
 
 export interface Booking {
@@ -34,6 +36,8 @@ export interface Booking {
     } | null;
   };
   status:
+    | "PENDING" | "CONFIRMED" | "ACTIVE" | "COMPLETED" | "CANCELLED" | "REJECTED"
+    | "rejected"
     | "pending"
     | "confirmed"
     | "active"
@@ -57,6 +61,7 @@ export interface Booking {
   };
   inspectionExtensionFee?: number | null;
   escrowCheckoutEnabled?: boolean;
+  paymentMode?: "test" | "flutterwave" | "disabled";
   canExtendInspection?: boolean;
   canResumeInspectionExtension?: boolean;
   dispute?: {

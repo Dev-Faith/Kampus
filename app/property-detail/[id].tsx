@@ -1,3 +1,4 @@
+import { unitAvailability, isActiveBooking } from "@/utils/booking-state";
 import { useGetBookingsQuery } from "@/api/bookings.api";
 import {
   useGetLodgeByIdQuery,
@@ -17,7 +18,7 @@ import DateTimePicker, {
 } from "@react-native-community/datetimepicker";
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -82,6 +83,22 @@ const getAmenityDetails = (amenity: Amenity): AmenityStyleInfo => {
       bgDark: "#1E293B",
     };
   }
+  if (raw.includes("fan")) {
+    return {
+      icon: "air",
+      color: "#0284C7",
+      bgLight: "#F0F9FF",
+      bgDark: "#164E63",
+    };
+  }
+  if (raw.includes("cabinet")) {
+    return {
+      icon: "storage",
+      color: "#6366F1",
+      bgLight: "#EEF2FF",
+      bgDark: "#312E81",
+    };
+  }
   if (
     raw.includes("ac") ||
     raw.includes("air condition") ||
@@ -110,6 +127,14 @@ const getAmenityDetails = (amenity: Amenity): AmenityStyleInfo => {
       bgDark: "#451A03",
     };
   }
+  if (raw.includes("toilet") || raw.includes("bathroom") || raw.includes("wc")) {
+    return {
+      icon: "wc",
+      color: "#0D9488",
+      bgLight: "#F0FDFA",
+      bgDark: "#134E4A",
+    };
+  }
   if (raw.includes("pool") || raw.includes("swim")) {
     return {
       icon: "pool",
@@ -128,6 +153,14 @@ const getAmenityDetails = (amenity: Amenity): AmenityStyleInfo => {
       color: "#0284C7",
       bgLight: "#F0F9FF",
       bgDark: "#0C4A6E",
+    };
+  }
+  if (raw.includes("fence")) {
+    return {
+      icon: "fence",
+      color: "#16A34A",
+      bgLight: "#F0FDF4",
+      bgDark: "#14532D",
     };
   }
   if (
@@ -275,12 +308,14 @@ export default function PropertyDetailScreen() {
     data: lodge,
     isLoading,
     error,
+    refetch: refetchLodge,
   } = useGetLodgeByIdQuery(id || "", {
     skip: !id,
+    refetchOnMountOrArgChange: true,
   });
 
-  const { data: bookingsData } = useGetBookingsQuery(
-    { page: 1, pageSize: 20 },
+  const { data: bookingsData, refetch: refetchBookings, isUninitialized: bookingsUninitialized } = useGetBookingsQuery(
+    { page: 1, pageSize: 20, view: "active", lodgeId: id },
     {
       skip:
         !id ||
@@ -290,6 +325,11 @@ export default function PropertyDetailScreen() {
         userRole === "landlord",
     },
   );
+
+  useFocusEffect(React.useCallback(() => {
+    if (id) void refetchLodge();
+    if (!bookingsUninitialized) void refetchBookings();
+  }, [id, refetchLodge, refetchBookings, bookingsUninitialized]));
 
   React.useEffect(() => {
     if (lodge && typeof (lodge as any).saved === "boolean") {
@@ -350,21 +390,12 @@ export default function PropertyDetailScreen() {
       ? occupancyStatusRaw.toLowerCase()
       : undefined;
 
-  const isAvailable = !(occupancyStatus?.includes("unavailable") ?? false);
-  const isBooked =
-    occupancyStatus?.includes("booked") ||
-    occupancyStatus?.includes("occupied") ||
-    occupancyStatus?.includes("unavailable");
-
-  const hasExistingActiveBooking = Boolean(
-    bookingsData?.data?.items?.some(
-      (booking) =>
-        booking.lodgeId === lodge.id &&
-        ["pending", "confirmed", "active", "inspection_pending"].includes(
-          booking.status?.toLowerCase(),
-        ),
-    ),
+  const existingBooking = bookingsData?.data?.items?.find(
+    (booking) => booking.lodgeId === lodge.id && isActiveBooking(booking),
   );
+  const availability = unitAvailability(occupancyStatus, Boolean(existingBooking));
+  const isAvailable = availability.available;
+  const bookingActionDisabled = availability.actionDisabled;
 
   const serviceFee =
     lodge.serviceFee ?? Math.max(15000, Math.round(lodge.rent * 0.05));
@@ -541,7 +572,11 @@ export default function PropertyDetailScreen() {
       return;
     }
 
-    if (isBooked || hasExistingActiveBooking || !isAvailable) {
+    if (existingBooking) {
+      router.push({ pathname: "/booking/[id]", params: { id: existingBooking.id } });
+      return;
+    }
+    if (bookingActionDisabled) {
       Alert.alert("Not available", "This lodge is currently unavailable.");
       return;
     }
@@ -709,7 +744,7 @@ export default function PropertyDetailScreen() {
       {/* Category, Status & Verification Badges */}
       <View style={styles.badgesRow}>
         <Badge
-          label={isAvailable ? "Available Now" : "Currently Occupied"}
+          label={availability.label}
           variant={isAvailable ? "verified" : "error"}
           icon={isAvailable ? "check-circle" : "lock"}
         />
@@ -1217,14 +1252,10 @@ export default function PropertyDetailScreen() {
 
         {/* Proceed to checkout CTA */}
         <Button
-          title={
-            isBooked || !isAvailable
-              ? "Lodge Currently Booked"
-              : "Continue to Secure Checkout"
-          }
-          variant={isBooked || !isAvailable ? "secondary" : "primary"}
+          title={availability.actionLabel}
+          variant={bookingActionDisabled ? "secondary" : "primary"}
           size="lg"
-          disabled={isBooked || !isAvailable}
+          disabled={bookingActionDisabled}
           onPress={handleCreateBooking}
           fullWidth
           style={{ marginTop: 8 }}
@@ -1385,23 +1416,23 @@ export default function PropertyDetailScreen() {
         <TouchableOpacity
           style={[
             styles.bottomPrimaryBtn,
-            isBooked || !isAvailable
+            bookingActionDisabled
               ? styles.bottomPrimaryBtnDisabled
               : { backgroundColor: theme.primary },
             shadows.card,
           ]}
           onPress={handleCreateBooking}
-          disabled={isBooked || !isAvailable}
+          disabled={bookingActionDisabled}
           activeOpacity={0.85}
         >
           <MaterialIcons
-            name={isBooked || !isAvailable ? "lock" : "calendar-today"}
+            name={bookingActionDisabled ? "lock" : "calendar-today"}
             size={18}
-            color={isBooked || !isAvailable ? theme.textSecondary : theme.buttonText}
+            color={bookingActionDisabled ? theme.textSecondary : theme.buttonText}
             style={{ marginRight: 6 }}
           />
-          <Text style={[styles.bottomPrimaryBtnText, { color: isBooked || !isAvailable ? theme.textSecondary : theme.buttonText }]}>
-            {isBooked || !isAvailable ? "Booked" : "Reserve Lodge"}
+          <Text style={[styles.bottomPrimaryBtnText, { color: bookingActionDisabled ? theme.textSecondary : theme.buttonText }]}>
+            {availability.actionLabel}
           </Text>
         </TouchableOpacity>
       </View>
@@ -1591,7 +1622,7 @@ export default function PropertyDetailScreen() {
                     { color: isDark ? "#FDE68A" : "#92400E" },
                   ]}
                 >
-                  Payment & Inspection Process
+                  Kampus Booking Protection
                 </Text>
                 <Text
                   style={[
@@ -1599,7 +1630,7 @@ export default function PropertyDetailScreen() {
                     { color: isDark ? "#FCD34D" : "#B45309" },
                   ]}
                 >
-                  Review payment and inspection status in your Kampus booking. Fund custody and settlement follow the payment provider's arrangement.
+                  Review payment and inspection status in your Kampus booking. Kampus manages the payment and landlord payout. Flutterwave is the payment processor, not an escrow agent.
                 </Text>
               </View>
             </View>

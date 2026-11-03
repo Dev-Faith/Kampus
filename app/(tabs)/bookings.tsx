@@ -1,17 +1,3 @@
-/**
- * Bookings Screen
- *
- * BOOKING STATE MACHINE:
- * - "pending" (🟠 Orange): Booking created, awaiting payment confirmation
- * - "active" (🟢 Green): Payment confirmed, currently occupying property
- * - "completed" (🔵 Blue): Inspection submitted, property handed over
- * - "cancelled" (🔴 Red): Booking cancelled by student
- *
- * TAB FILTERING:
- * - Active: Shows "pending" + "active" bookings (ongoing)
- * - History: Shows "completed" + "cancelled" bookings (historical)
- */
-
 import {
   useCancelBookingMutation,
   useGetBookingsQuery,
@@ -22,7 +8,8 @@ import { radius, typography } from "@/constants/theme";
 import { useAppSelector } from "@/store/hooks";
 import { Booking } from "@/types";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
+import { bookingStatusLabel } from "@/utils/booking-state";
 import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -43,6 +30,7 @@ export default function Channels() {
   const [bookingFilter, setBookingFilter] = useState<"active" | "past">(
     "active",
   );
+  const [page, setPage] = useState(1);
   const [refreshing, setRefreshing] = useState(false);
   const [cancellingBookingId, setCancellingBookingId] = useState<string | null>(
     null,
@@ -54,13 +42,17 @@ export default function Channels() {
   const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
 
   const {
-    data: bookingsData,
+    currentData: bookingsData,
     isLoading,
+    isFetching,
+    isError,
+    isUninitialized,
     refetch,
   } = useGetBookingsQuery(
     {
-      page: 1,
+      page,
       pageSize: 20,
+      view: bookingFilter === "active" ? "active" : "history",
     },
     {
       skip:
@@ -71,46 +63,12 @@ export default function Channels() {
     },
   );
 
-  const bookings = useMemo(() => {
-    // Items can be nested inside data.items (real backend) or top-level items (mock)
-    const items: Booking[] =
-      bookingsData?.data?.items || (bookingsData as any)?.items || [];
+  const bookings = bookingsData?.data?.items ?? [];
+  const totalPages = bookingsData?.data?.pagination?.totalPages ?? 1;
 
-    if (bookingFilter === "active") {
-      // Active bookings: PENDING, CONFIRMED, ACTIVE (waiting for landlord or occupying)
-      return items.filter((booking) =>
-        ["pending", "confirmed", "active"].includes(
-          booking.status?.toLowerCase(),
-        ),
-      );
-    }
-
-    // Past/History: COMPLETED, CANCELLED, REJECTED (terminal states)
-    return items.filter((booking) =>
-      ["completed", "cancelled", "rejected"].includes(
-        booking.status?.toLowerCase(),
-      ),
-    );
-  }, [bookingsData?.data?.items, bookingFilter]);
-
-  React.useEffect(() => {
-    if (!bookingsData) {
-      return;
-    }
-
-    console.log("[BookingsScreen] raw bookings response:", bookingsData);
-    console.log("[BookingsScreen] visible bookings:", bookings);
-
-    // Debug: Log actual structure of booking items
-    if (bookingsData?.data?.items && bookingsData.data.items.length > 0) {
-      console.log(
-        "[BookingsScreen] first booking item:",
-        JSON.stringify(bookingsData.data.items[0], null, 2),
-      );
-      const statuses = bookingsData.data.items.map((b: Booking) => b.status);
-      console.log("[BookingsScreen] all booking statuses:", statuses);
-    }
-  }, [bookingsData, bookings]);
+  useFocusEffect(React.useCallback(() => {
+    if (!isUninitialized) void refetch();
+  }, [isUninitialized, refetch]));
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -183,50 +141,55 @@ export default function Channels() {
     <TouchableOpacity
       style={[styles.bookingCard, dynamicStyles.bookingCard]}
       activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityLabel={`View booking for ${booking.lodge.title}. ${bookingStatusLabel(booking)}`}
       onPress={() =>
         router.push({ pathname: "/booking/[id]", params: { id: booking.id } })
       }
     >
       <View style={styles.cardRow}>
-        <View style={styles.cardLeft}>
-          <Text
-            style={[styles.lodgeTitle, dynamicStyles.lodgeTitle]}
-            numberOfLines={1}
-          >
-            {booking.lodge.title}
-          </Text>
-          {!!booking.lodge.building?.name && (
-            <Text style={[styles.subText, dynamicStyles.subText]} numberOfLines={1}>
-              {booking.lodge.building.name}{booking.lodge.unitLabel ? ` · ${booking.lodge.unitLabel}` : ""}
+        <View style={styles.cardHeading}>
+          <View style={styles.cardLeft}>
+            <Text
+              style={[styles.lodgeTitle, dynamicStyles.lodgeTitle]}
+              numberOfLines={2}
+            >
+              {booking.lodge.title}
             </Text>
-          )}
-          <Text
-            style={[styles.subText, dynamicStyles.subText]}
-            numberOfLines={1}
-          >
-            {formatDate(booking.moveInDate)} • ₦{booking.rent.toLocaleString()}
+            {!!booking.lodge.building?.name && (
+              <Text style={[styles.subText, dynamicStyles.subText]} numberOfLines={2}>
+                {booking.lodge.building.name}{booking.lodge.unitLabel ? ` · ${booking.lodge.unitLabel}` : ""}
+              </Text>
+            )}
+          </View>
+          <MaterialIcons name="chevron-right" size={22} color={theme.textSecondary} />
+        </View>
+
+        <View style={styles.bookingMeta}>
+          <Text style={[styles.subText, dynamicStyles.subText]}>
+            {formatDate(booking.moveInDate)}
+          </Text>
+          <Text style={[styles.rentText, { color: theme.text }]}>
+            ₦{booking.rent.toLocaleString()}
           </Text>
         </View>
 
-        <View style={styles.cardRight}>
-          {/* <View
-            style={[
-              styles.statusBadge,
-              { backgroundColor: getStatusColor(booking.status) },
-            ]}
-          >
-            <Text style={styles.statusText}>
-              {getStatusLabel(booking.status)}
-            </Text>
-          </View> */}
-          <MaterialIcons name="chevron-right" size={20} color="#999" />
+        <View
+          style={[
+            styles.statusBadge,
+            { backgroundColor: getStatusColor(booking.status.toLowerCase()) },
+          ]}
+        >
+          <Text style={styles.statusText}>
+            {bookingStatusLabel(booking)}
+          </Text>
         </View>
       </View>
     </TouchableOpacity>
   );
 
   const renderEmptyState = () => {
-    if (isLoading) {
+    if (isLoading || isFetching) {
       return (
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color={theme.primary} />
@@ -235,6 +198,12 @@ export default function Channels() {
           </Text>
         </View>
       );
+    }
+
+    if (isError) {
+      return <EmptyState icon="error-outline" title="Bookings could not be loaded"
+        description="Your reservations are still saved. Try refreshing to load their latest status."
+        action={{ title: "Try again", onPress: handleRefresh, variant: "primary" }} />;
     }
 
     return (
@@ -288,7 +257,7 @@ export default function Channels() {
           <Text
             style={[styles.guestSubtitle, { color: theme.textSecondary }]}
           >
-            Sign in to view your reservation status, track escrow payments, and
+            Sign in to view your reservation status, track booking payments, and
             schedule lodge inspections.
           </Text>
           <TouchableOpacity
@@ -336,7 +305,7 @@ export default function Channels() {
             dynamicStyles.filterTab,
             bookingFilter === "active" && dynamicStyles.filterTabActive,
           ]}
-          onPress={() => setBookingFilter("active")}
+          onPress={() => { setPage(1); setBookingFilter("active"); }}
           activeOpacity={0.7}
         >
           <Text
@@ -356,7 +325,7 @@ export default function Channels() {
             dynamicStyles.filterTab,
             bookingFilter === "past" && dynamicStyles.filterTabActive,
           ]}
-          onPress={() => setBookingFilter("past")}
+          onPress={() => { setPage(1); setBookingFilter("past"); }}
           activeOpacity={0.7}
         >
           <Text
@@ -382,6 +351,17 @@ export default function Channels() {
           <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
         }
         ListEmptyComponent={renderEmptyState()}
+        ListFooterComponent={totalPages > 1 ? (
+          <View style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 16 }}>
+            <TouchableOpacity disabled={page === 1 || isFetching} onPress={() => setPage(page - 1)}>
+              <Text style={{ color: page === 1 ? theme.textSecondary : theme.primary }}>Previous</Text>
+            </TouchableOpacity>
+            <Text style={{ color: theme.textSecondary }}>Page {page} of {totalPages}</Text>
+            <TouchableOpacity disabled={page >= totalPages || isFetching} onPress={() => setPage(page + 1)}>
+              <Text style={{ color: page >= totalPages ? theme.textSecondary : theme.primary }}>Next</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
       />
     </SafeAreaView>
   );
@@ -497,29 +477,41 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   cardRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+    gap: 12,
     paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingVertical: 16,
+  },
+  cardHeading: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 12,
   },
   cardLeft: {
     flex: 1,
-    marginRight: 12,
+    minWidth: 0,
+    gap: 2,
   },
-  cardRight: {
-    alignItems: "flex-end",
-    justifyContent: "center",
+  bookingMeta: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: 16,
+    rowGap: 4,
+  },
+  rentText: {
+    fontSize: 13,
+    fontFamily: typography.fonts.semiBold,
   },
   lodgeTitle: {
     fontSize: 15,
-    fontFamily: "Atkinson-Bold",
+    fontFamily: typography.fonts.bold,
     color: "#201B17",
     marginBottom: 4,
   },
   subText: {
     fontSize: 13,
-    fontFamily: "Atkinson-Regular",
+    fontFamily: typography.fonts.regular,
     color: "#666",
   },
   bookingId: {
@@ -528,14 +520,16 @@ const styles = StyleSheet.create({
     fontFamily: "Atkinson-Regular",
   },
   statusBadge: {
-    paddingHorizontal: 12,
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+    paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 6,
+    borderRadius: radius.pill,
   },
   statusText: {
     fontSize: 12,
-    fontFamily: "Atkinson-Bold",
-    color: "#FFF",
+    fontFamily: typography.fonts.semiBold,
+    color: "#201B17",
   },
   divider: {
     height: 1,

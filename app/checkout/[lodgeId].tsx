@@ -1,4 +1,4 @@
-import { useCreateBookingMutation, useInitializePaymentMutation } from "@/api/bookings.api";
+import { useCompleteTestPaymentMutation, useCreateBookingMutation, useInitializePaymentMutation } from "@/api/bookings.api";
 import { useGetLodgeByIdQuery } from "@/api/lodges.api";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAppDispatch } from "@/store/hooks";
@@ -78,6 +78,7 @@ export default function CheckoutScreen() {
   const dispatch = useAppDispatch();
   const [createBooking, { isLoading: isCreatingBooking }] = useCreateBookingMutation();
   const [initializePayment, { isLoading: isInitializingPayment }] = useInitializePaymentMutation();
+  const [completeTestPayment] = useCompleteTestPaymentMutation();
   const isLoading = isCreatingBooking || isInitializingPayment;
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date>(() => {
@@ -168,6 +169,28 @@ export default function CheckoutScreen() {
         try {
           const payment = await initializePayment({ bookingId }).unwrap();
           paymentUrl = payment.paymentUrl;
+          if (payment.paymentMode === "test" && payment.paymentReference) {
+            Alert.alert(
+              "Simulate test payment?",
+              `This records a test payment of ${formatCurrency(payment.amount)}. No real money will move.`,
+              [
+                {
+                  text: "Simulate payment",
+                  onPress: async () => {
+                    try {
+                      await completeTestPayment(payment.paymentReference).unwrap();
+                      router.replace(`/booking/${bookingId}`);
+                    } catch (error: any) {
+                      Alert.alert("Could not simulate payment", error?.data?.message || "Please try again from the booking.");
+                      router.replace(`/booking/${bookingId}`);
+                    }
+                  },
+                },
+                { text: "Pay later", onPress: () => router.replace(`/booking/${bookingId}`) },
+              ],
+            );
+            return;
+          }
         } catch (paymentError) {
           if (bookingId) {
             Alert.alert(
@@ -532,7 +555,7 @@ export default function CheckoutScreen() {
                 }}
               >
                 <Text style={{ fontFamily: "Atkinson-Bold" }}>Payment status: </Text>
-                Kampus records payment after the provider confirms it. Fund custody and settlement depend on the payment provider's arrangement.
+                Kampus records payment after the provider confirms it. Kampus receives the payment and manages the landlord payout. Flutterwave does not hold it in escrow.
               </Text>
             </View>
 

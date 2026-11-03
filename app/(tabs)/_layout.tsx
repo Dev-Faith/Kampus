@@ -71,8 +71,9 @@ export default function TabsLayout() {
   );
 
   // Call hooks before any early returns to preserve hook order
-  const { data: bookingsData } = useGetBookingsQuery(
-    shouldFetchBookingsBadge ? { page: 1, pageSize: 1 } : skipToken,
+  const { data: bookingsData, isError: bookingsError } = useGetBookingsQuery(
+    shouldFetchBookingsBadge ? { page: 1, pageSize: 20, view: "active" } : skipToken,
+    { refetchOnMountOrArgChange: true },
   );
 
   if (!isSessionRestored) {
@@ -128,7 +129,7 @@ export default function TabsLayout() {
               color={color}
             />
           ),
-          tabBarBadge: bookingsCount > 0 ? bookingsCount : undefined,
+          tabBarBadge: shouldFetchBookingsBadge && !bookingsError && bookingsCount > 0 ? bookingsCount : undefined,
           tabBarBadgeStyle: {
             backgroundColor: theme.primary,
             color: theme.buttonText,
