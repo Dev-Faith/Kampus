@@ -39,24 +39,50 @@ export const authApi = createApi({
 
     sendOTP: builder.mutation<OTPRequestResponse, OTPRequest>({
       query: (data) => ({
-        url: "/auth/send-otp",
+        url: "/auth/email/send-otp",
         method: "POST",
         body: data,
         headers: {
           "x-skip-auth": "true",
         },
       }),
+      transformResponse: (response: any) => response.data,
+    }),
+
+    registrationStatus: builder.query<
+      { emailVerificationAvailable: boolean; message: string },
+      void
+    >({
+      query: () => ({
+        url: "/auth/registration-status",
+        headers: { "x-skip-auth": "true" },
+      }),
+      transformResponse: (response: any) => response.data,
+    }),
+
+    resendOTP: builder.mutation<
+      OTPRequestResponse,
+      { email: string; requestId: string }
+    >({
+      query: (data) => ({
+        url: "/auth/email/resend-otp",
+        method: "POST",
+        body: data,
+        headers: { "x-skip-auth": "true" },
+      }),
+      transformResponse: (response: any) => response.data,
     }),
 
     verifyOTP: builder.mutation<OTPResponse, OTPVerificationRequest>({
       query: (data) => ({
-        url: "/auth/verify-otp",
+        url: "/auth/email/verify-otp",
         method: "POST",
         body: data,
         headers: {
           "x-skip-auth": "true",
         },
       }),
+      transformResponse: (response: any) => response.data,
     }),
 
     completeProfile: builder.mutation<Student, CompleteProfileMutationRequest>({
@@ -73,12 +99,13 @@ export const authApi = createApi({
       transformResponse: (response: any) => response.data,
     }),
 
-    getCurrentUser: builder.query<CurrentUserResponse, string | void>({
-      query: (accessToken) => ({
+    getCurrentUser: builder.query<CurrentUserResponse, string | { userId: string } | void>({
+      // Scope profile setup caches to the signed-in account, even on a shared device.
+      query: (identity) => ({
         url: "/auth/me",
-        headers: accessToken
+        headers: typeof identity === "string"
           ? {
-              Authorization: `Bearer ${accessToken}`,
+              Authorization: `Bearer ${identity}`,
             }
           : undefined,
       }),
@@ -102,13 +129,14 @@ export const authApi = createApi({
         },
       }),
     }),
-
   }),
 });
 
 export const {
   useLoginMutation,
   useSendOTPMutation,
+  useResendOTPMutation,
+  useRegistrationStatusQuery,
   useVerifyOTPMutation,
   useCompleteProfileMutation,
   useLazyGetCurrentUserQuery,

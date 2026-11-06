@@ -15,22 +15,28 @@ import { StorageService } from "./storage.service";
 export class AuthService {
   static async login(credentials: LoginRequest): Promise<LoginResponse> {
     try {
-      const response = await apiClient.post<LoginResponse>(
+      const response = await apiClient.post<{ data: LoginResponse }>(
         "/auth/login",
         credentials,
       );
-      return response.data;
+      return response.data.data;
     } catch (error) {
       throw error;
     }
   }
 
   static async sendOTP(
-    phone: string,
+    email: string,
+    password: string,
+    userType: "STUDENT" | "LANDLORD",
   ): Promise<{ requestId: string; expiresIn: number }> {
     try {
-      const response = await apiClient.post("/auth/send-otp", { phone });
-      return response.data;
+      const response = await apiClient.post("/auth/email/send-otp", {
+        email,
+        password,
+        userType,
+      });
+      return response.data.data;
     } catch (error) {
       throw error;
     }
@@ -38,11 +44,11 @@ export class AuthService {
 
   static async verifyOTP(data: OTPVerificationRequest): Promise<LoginResponse> {
     try {
-      const response = await apiClient.post<LoginResponse>(
-        "/auth/verify-otp",
+      const response = await apiClient.post<{ data: LoginResponse }>(
+        "/auth/email/verify-otp",
         data,
       );
-      return response.data;
+      return response.data.data;
     } catch (error) {
       throw error;
     }
@@ -50,8 +56,11 @@ export class AuthService {
 
   static async completeProfile(data: ProfileSetupRequest): Promise<Student> {
     try {
-      const response = await apiClient.put<Student>("/auth/profile", data);
-      return response.data;
+      const response = await apiClient.put<{ data: Student }>(
+        "/auth/profile",
+        data,
+      );
+      return response.data.data;
     } catch (error) {
       throw error;
     }
@@ -59,8 +68,8 @@ export class AuthService {
 
   static async getCurrentUser(): Promise<Student> {
     try {
-      const response = await apiClient.get<Student>("/auth/me");
-      return response.data;
+      const response = await apiClient.get<{ data: Student }>("/auth/me");
+      return response.data.data;
     } catch (error) {
       throw error;
     }
@@ -78,7 +87,7 @@ export class AuthService {
   static async refreshToken(refreshToken: string) {
     try {
       const response = await apiClient.post("/auth/refresh", { refreshToken });
-      return response.data;
+      return response.data.data;
     } catch (error) {
       throw error;
     }

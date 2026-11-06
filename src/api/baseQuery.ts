@@ -33,6 +33,8 @@ export const baseQuery = fetchBaseQuery({
       endpoint === "login" ||
       endpoint === "sendOTP" ||
       endpoint === "verifyOTP" ||
+      endpoint === "resendOTP" ||
+      endpoint === "registrationStatus" ||
       endpoint === "refreshToken";
 
     const shouldSkipAuth =
@@ -82,6 +84,8 @@ const isPublicAuthUrl = (rawUrl?: string): boolean => {
     cleanUrl === "/auth/login" ||
     cleanUrl === "/auth/send-otp" ||
     cleanUrl === "/auth/verify-otp" ||
+    cleanUrl.startsWith('/auth/email/') ||
+    cleanUrl === '/auth/registration-status' ||
     cleanUrl === "/auth/refresh"
   );
 };
@@ -231,7 +235,7 @@ export const baseQueryWithReauth: BaseQueryFn<
   } else {
     console.log(`[baseQuery] ${url} success:`, {
       method,
-      data: result.data,
+      data: url.startsWith('/auth/') ? '[authentication response omitted]' : result.data,
     });
   }
 

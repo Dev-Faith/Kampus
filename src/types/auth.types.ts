@@ -5,6 +5,9 @@
 export type ProfileStatus = "UNCOMPLETED" | "COMPLETED";
 
 export interface Student {
+  hasPassword?: boolean;
+  emailVerifiedAt?: string | null;
+  phoneVerifiedAt?: string | null;
   id: string;
   email: string;
   phone: string;
@@ -38,8 +41,11 @@ export interface LandlordProfile {
 }
 
 export interface CurrentUserResponse {
+  hasPassword?: boolean;
+  emailVerifiedAt?: string | null;
+  phoneVerifiedAt?: string | null;
   id: string;
-  phone: string;
+  phone: string | null;
   email: string | null;
   fullName: string;
   profileStatus?: ProfileStatus;
@@ -53,9 +59,13 @@ export interface CurrentUserResponse {
 
 // User object returned after OTP verification (before profile setup)
 export interface AuthUser {
+  role?: "STUDENT" | "LANDLORD" | "ADMIN";
+  hasPassword?: boolean;
+  emailVerifiedAt?: string | null;
+  phoneVerifiedAt?: string | null;
   id: string;
   email?: string;
-  phone: string;
+  phone: string | null;
   fullName?: string;
   profileStatus?: ProfileStatus;
   profilePicture?: string;
@@ -80,7 +90,8 @@ export interface LoginResponse {
 }
 
 export interface OTPVerificationRequest {
-  phone: string;
+  email: string;
+  requestId: string;
   code: string;
 }
 
@@ -91,6 +102,8 @@ export interface OTPResponse {
 }
 
 export interface ProfileSetupRequest {
+  email: string;
+  phone: string;
   fullName: string;
   matricNumber: string;
   department: string;

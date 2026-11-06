@@ -1,16 +1,16 @@
 /**
- * Sign Up Screen - Create a new account by verifying phone and role
+ * Sign Up Screen - Create a new account by verifying email and role
  */
 
-import { useSendOTPMutation } from "@/api/auth.api";
+import { useSendOTPMutation, useRegistrationStatusQuery } from "@/api/auth.api";
 import { useTheme } from "@/contexts/ThemeContext";
 import { StorageService } from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { setUserRole } from "@/store/slices/authSlice";
-import { formatPhoneToInternational, validatePhone } from "@/utils/validators";
+import { validateEmail } from "@/utils/validators";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
   ActivityIndicator,
@@ -27,7 +27,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Toast from "react-native-toast-message";
 
 interface SignupFormData {
-  phone: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
 }
 
 type UserRole = "student" | "landlord";
@@ -35,39 +37,35 @@ type UserRole = "student" | "landlord";
 const SignupScreen: React.FC = () => {
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const storedRole = useAppSelector(
+  const selectedRole = useAppSelector(
     (state): UserRole | null => state.auth.userRole as UserRole | null,
   );
   const { theme } = useTheme();
   const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
-  const [selectedRole, setSelectedRole] = useState<UserRole | null>(storedRole);
 
   const {
     control,
     handleSubmit,
+    getValues,
+    resetField,
     formState: { errors },
   } = useForm<SignupFormData>({
-    defaultValues: { phone: "" },
+    defaultValues: { email: "", password: "", confirmPassword: "" },
   });
 
-  const [sendOTP, { isLoading }] = useSendOTPMutation();
-
-  useEffect(() => {
-    setSelectedRole(storedRole);
-  }, [storedRole]);
+  const [sendOTP, { isLoading, reset: resetRequest }] = useSendOTPMutation();
+  const {
+    data: readiness,
+    isError: readinessFailed,
+    refetch: recheck,
+  } = useRegistrationStatusQuery();
 
   const handleSelectRole = async (role: UserRole) => {
-    setSelectedRole(role);
     dispatch(setUserRole(role));
 
     try {
       await StorageService.setUserRole(role);
-    } catch (error) {
-      console.debug(
-        "[SignupScreen] Storage unavailable while saving role:",
-        error,
-      );
-    }
+    } catch {}
   };
 
   const onSubmit = async (data: SignupFormData) => {
@@ -81,33 +79,25 @@ const SignupScreen: React.FC = () => {
         return;
       }
 
-      const isPhone = validatePhone(data.phone);
-      if (!isPhone) {
-        Toast.show({
-          type: "error",
-          text1: "Invalid Phone Number",
-          text2: "Please enter a valid phone number",
-        });
-        return;
-      }
-
-      const formattedPhone = formatPhoneToInternational(data.phone);
-
-      await sendOTP({
-        phone: formattedPhone,
-        role: selectedRole.toUpperCase() as "STUDENT" | "LANDLORD",
+      const email = data.email.trim().toLowerCase();
+      const result = await sendOTP({
+        email,
+        password: data.password,
+        userType: selectedRole.toUpperCase() as "STUDENT" | "LANDLORD",
       }).unwrap();
-
+      resetField("password");
+      resetField("confirmPassword");
+      resetRequest();
       router.push({
         pathname: "/(auth)/otp",
-        params: { phone: formattedPhone },
+        params: {
+          email,
+          requestId: result.requestId,
+          expiresAt: String(Date.now() + result.expiresIn * 1000),
+          resendAt: String(Date.now() + result.resendAfterSeconds * 1000),
+        },
       });
     } catch (error: any) {
-      console.log(
-        "[SignupScreen] Signup error:",
-        JSON.stringify(error, null, 2),
-      );
-
       const errorMessage =
         error?.data?.message || error?.message || "Please try again";
 
@@ -147,7 +137,7 @@ const SignupScreen: React.FC = () => {
               Create your account
             </Text>
             <Text style={[styles.subtitle, dynamicStyles.subtitle]}>
-              Pick your role and verify your phone number to get started.
+              Choose your account type, then verify your email to get started.
             </Text>
           </View>
 
@@ -166,6 +156,7 @@ const SignupScreen: React.FC = () => {
             <View style={styles.roleGrid}>
               <TouchableOpacity
                 activeOpacity={0.85}
+                disabled={isLoading}
                 onPress={() => handleSelectRole("student")}
                 style={[
                   styles.roleCard,
@@ -198,6 +189,7 @@ const SignupScreen: React.FC = () => {
 
               <TouchableOpacity
                 activeOpacity={0.85}
+                disabled={isLoading}
                 onPress={() => handleSelectRole("landlord")}
                 style={[
                   styles.roleCard,
@@ -229,43 +221,94 @@ const SignupScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
 
-            <Controller
-              control={control}
-              name="phone"
-              rules={{
-                required: "Phone number is required",
-                validate: (value) =>
-                  validatePhone(value) || "Invalid phone number",
-              }}
-              render={({ field: { onChange, value } }) => (
-                <View style={styles.inputGroup}>
-                  <Text style={[styles.label, dynamicStyles.label]}>
-                    Phone Number
-                  </Text>
-                  <TextInput
-                    style={[
-                      styles.input,
-                      dynamicStyles.input,
-                      errors.phone && styles.inputError,
-                    ]}
-                    placeholder="Enter your phone number"
-                    placeholderTextColor={theme.inputPlaceholder}
-                    value={value}
-                    onChangeText={onChange}
-                    keyboardType="phone-pad"
-                    editable={!isLoading}
-                  />
-                  {errors.phone && (
-                    <Text style={styles.errorText}>{errors.phone.message}</Text>
-                  )}
-                </View>
-              )}
-            />
+            {(["email", "password", "confirmPassword"] as const).map((name) => (
+              <Controller
+                key={name}
+                control={control}
+                name={name}
+                rules={{
+                  required: "This field is required",
+                  validate: (value) =>
+                    name === "email"
+                      ? validateEmail(value.trim()) ||
+                        "Enter a valid email address"
+                      : name === "confirmPassword"
+                        ? value === getValues("password") ||
+                          "Passwords do not match"
+                        : value.length >= 8 || "Use at least 8 characters",
+                }}
+                render={({ field: { onChange, value } }) => (
+                  <View style={styles.inputGroup}>
+                    <Text style={[styles.label, dynamicStyles.label]}>
+                      {name === "email"
+                        ? "Email address"
+                        : name === "password"
+                          ? "Create a password"
+                          : "Confirm password"}
+                    </Text>
+                    <TextInput
+                      style={[
+                        styles.input,
+                        dynamicStyles.input,
+                        errors[name] && styles.inputError,
+                      ]}
+                      placeholder={
+                        name === "email"
+                          ? "you@example.com"
+                          : "At least 8 characters"
+                      }
+                      placeholderTextColor={theme.inputPlaceholder}
+                      value={value}
+                      onChangeText={onChange}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      autoComplete={name === "email" ? "email" : "new-password"}
+                      secureTextEntry={name !== "email"}
+                      keyboardType={
+                        name === "email" ? "email-address" : "default"
+                      }
+                      maxLength={name === "email" ? 255 : 72}
+                      editable={!isLoading}
+                    />
+                    {errors[name] && (
+                      <Text style={styles.errorText}>
+                        {errors[name]?.message}
+                      </Text>
+                    )}
+                  </View>
+                )}
+              />
+            ))}
+            {!readiness?.emailVerificationAvailable && (
+              <View accessibilityLiveRegion="polite" style={styles.inputGroup}>
+                <Text style={[styles.helperText, dynamicStyles.helperText]}>
+                  {readiness?.message ||
+                    (readinessFailed
+                      ? "Could not check email registration availability."
+                      : "Checking email registration…")}
+                </Text>
+                {readinessFailed && (
+                  <TouchableOpacity onPress={() => recheck()}>
+                    <Text style={[styles.footerLink, dynamicStyles.footerLink]}>
+                      Try again
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
 
             <TouchableOpacity
-              style={[styles.actionButton, dynamicStyles.actionButton]}
-              onPress={handleSubmit(onSubmit)}
-              disabled={isLoading}
+              onPress={() => {
+                void handleSubmit(onSubmit)();
+              }}
+              disabled={isLoading || !readiness?.emailVerificationAvailable}
+              style={[
+                styles.actionButton,
+                dynamicStyles.actionButton,
+                (!readiness?.emailVerificationAvailable || isLoading) && {
+                  opacity: 0.5,
+                },
+              ]}
             >
               {isLoading ? (
                 <ActivityIndicator color="#FFF" />
@@ -276,7 +319,7 @@ const SignupScreen: React.FC = () => {
                     dynamicStyles.actionButtonText,
                   ]}
                 >
-                  Create Account
+                  Send verification email
                 </Text>
               )}
             </TouchableOpacity>
@@ -288,7 +331,8 @@ const SignupScreen: React.FC = () => {
                 color={theme.textSecondary}
               />
               <Text style={[styles.helperText, dynamicStyles.helperText]}>
-                We’ll send a verification code to your phone to finish setup.
+                We’ll email a six-digit code. Student and landlord accounts use
+                separate emails and contact numbers.
               </Text>
             </View>
           </View>

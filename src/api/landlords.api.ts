@@ -31,7 +31,7 @@ export const landlordApi = createApi({
       LandlordCompleteProfileRequest
     >({
       query: ({ profileData, accessToken }) => ({
-        url: "/landlords/profile",
+        url: "/auth/landlord/profile",
         method: "PUT",
         body: profileData,
         headers: accessToken

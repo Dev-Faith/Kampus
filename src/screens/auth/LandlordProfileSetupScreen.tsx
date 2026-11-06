@@ -1,3 +1,4 @@
+import { formatPhoneToInternational, validatePhone } from "@/utils/validators";
 /**
  * Landlord Profile Setup Screen - Complete landlord profile after authentication
  */
@@ -5,11 +6,8 @@
 import { useGetCurrentUserQuery } from "@/api/auth.api";
 import { useCompleteProfileMutation } from "@/api/landlords.api";
 import { useTheme } from "@/contexts/ThemeContext";
-import {
-  getAuthAccessTokenCache,
-  setAuthTokenCache,
-} from "@/services/authTokenCache";
-import CloudinaryService from "@/services/cloudinary.service";
+import { getAuthAccessTokenCache } from "@/services/authTokenCache";
+import { CloudinaryService } from "@/services/cloudinary.service";
 import { StorageService } from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { setProfileCompleted, setUser } from "@/store/slices/authSlice";
@@ -37,6 +35,7 @@ import Toast from "react-native-toast-message";
 interface LandlordProfileFormData {
   fullName: string;
   email: string;
+  phone: string;
   password: string;
   businessName?: string;
   bankName: string;
@@ -53,14 +52,18 @@ const LandlordProfileSetupScreen: React.FC = () => {
   const user = useAppSelector((state) => state.auth.user);
   const accessToken = useAppSelector((state) => state.auth.accessToken);
   const loginMethod = useAppSelector((state) => state.auth.loginMethod);
-  const { data: currentUser } = useGetCurrentUserQuery(undefined, {
-    skip: !accessToken,
-  });
+  const { currentData: currentUser, refetch: reloadProfile } = useGetCurrentUserQuery(
+    { userId: user?.id ?? "" },
+    {
+      skip: !accessToken || !user?.id,
+    },
+  );
   const { theme, isDark } = useTheme();
   const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
   const landlordProfile = currentUser?.landlord ?? null;
   const profileRoot = currentUser ?? user;
-  const hasExistingPassword = loginMethod === "password";
+  const hasExistingPassword =
+    Boolean(profileRoot?.hasPassword) || loginMethod === "password";
   const [currentStep, setCurrentStep] = useState(0);
   const [showImagePickerSheet, setShowImagePickerSheet] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -89,6 +92,7 @@ const LandlordProfileSetupScreen: React.FC = () => {
     defaultValues: {
       fullName: profileRoot?.fullName || "",
       email: profileRoot?.email || "",
+      phone: profileRoot?.phone || "",
       password: "",
       businessName: landlordProfile?.businessName || "",
       bankName: landlordProfile?.bankName || "",
@@ -105,6 +109,7 @@ const LandlordProfileSetupScreen: React.FC = () => {
     reset({
       fullName: profileRoot?.fullName || "",
       email: profileRoot?.email || "",
+      phone: profileRoot?.phone || "",
       password: "",
       businessName: landlordProfile?.businessName || "",
       bankName: landlordProfile?.bankName || "",
@@ -121,13 +126,17 @@ const LandlordProfileSetupScreen: React.FC = () => {
   );
   const [uploadingImage, setUploadingImage] = React.useState(false);
 
+  const visibleStepCount = STEPS.length - (hasExistingPassword ? 1 : 0);
+  const visibleStepNumber =
+    currentStep + 1 - (hasExistingPassword && currentStep > 1 ? 1 : 0);
+
   // Validation for current step
   const validateStep = async (): Promise<boolean> => {
     const fields = {
-      0: ["fullName", "email"],
+      0: ["fullName", "email", "phone"],
       1: ["password"],
       2: [], // Business info is optional for individual private landlords
-      3: ["bankName", "bankAccountNumber", "bankAccountName"],
+      3: ["bankName", "bankAccountNumber", "bankAccountName", "bvn"],
       4: [],
       5: [],
     };
@@ -146,22 +155,23 @@ const LandlordProfileSetupScreen: React.FC = () => {
     return await trigger(fieldsToValidate as any);
   };
 
-  const handleSkipBanking = () => {
-    setCurrentStep(4);
-  };
 
   const handleNext = async () => {
     if (currentStep < STEPS.length - 1) {
       const isValid = await validateStep();
       if (isValid) {
-        setCurrentStep((prev) => prev + 1);
+        setCurrentStep((prev) =>
+          prev === 0 && hasExistingPassword ? 2 : prev + 1,
+        );
       }
     }
   };
 
   const handlePrevious = () => {
     if (currentStep > 0) {
-      setCurrentStep((prev) => prev - 1);
+      setCurrentStep((prev) =>
+        prev === 2 && hasExistingPassword ? 0 : prev - 1,
+      );
     }
   };
 
@@ -186,14 +196,6 @@ const LandlordProfileSetupScreen: React.FC = () => {
 
       const token = accessToken || (await waitForToken());
 
-      console.log(
-        "[LandlordProfileSetup] Token available before profile submit:",
-        {
-          hasToken: Boolean(token),
-          tokenSource: token ? "present" : "missing",
-        },
-      );
-
       if (!token) {
         throw new Error("Missing auth token. Please login again.");
       }
@@ -213,25 +215,11 @@ const LandlordProfileSetupScreen: React.FC = () => {
         if (!isRemote || !isSameAsExisting) {
           setUploadingImage(true);
           try {
-            console.log(
-              "[LandlordProfileSetup] Uploading image to Cloudinary...",
-            );
             profilePictureUrl = await CloudinaryService.uploadFromUri(
               selectedImage,
               "kampus/landlord-profiles",
             );
-            console.log(
-              "[LandlordProfileSetup] Image uploaded successfully:",
-              profilePictureUrl,
-            );
           } catch (uploadError: any) {
-            console.error("[LandlordProfileSetup] Image upload failed:", {
-              message: uploadError?.message,
-              name: uploadError?.name,
-              stack: uploadError?.stack,
-              selectedImage,
-              uploadError,
-            });
             Toast.show({
               type: "error",
               text1: "Image Upload Failed",
@@ -243,17 +231,10 @@ const LandlordProfileSetupScreen: React.FC = () => {
           setUploadingImage(false);
         } else {
           profilePictureUrl = existingProfileUrl;
-          console.log(
-            "[LandlordProfileSetup] Skipping Cloudinary upload — selected image matches existing remote URL",
-          );
         }
       } else {
         profilePictureUrl = existingProfileUrl ?? undefined;
         if (existingProfileUrl) {
-          console.log(
-            "[LandlordProfileSetup] No new image selected — reusing existing profilePicture",
-            existingProfileUrl,
-          );
         }
       }
 
@@ -305,6 +286,9 @@ const LandlordProfileSetupScreen: React.FC = () => {
         profilePictureUrl ?? existingProfileUrl ?? "";
       const requiredFieldsFilled = Boolean(
         resolvedFullName &&
+        resolvedEmail &&
+        validatePhone(data.phone) &&
+        (hasExistingPassword || passwordToSubmit) &&
         resolvedBankName &&
         resolvedBankAccountName &&
         resolvedBankAccountNumber &&
@@ -318,6 +302,7 @@ const LandlordProfileSetupScreen: React.FC = () => {
       const profilePayload: any = {
         fullName: resolvedFullName,
         email: resolvedEmail,
+        phone: formatPhoneToInternational(data.phone),
         ...(passwordToSubmit ? { password: passwordToSubmit } : {}),
         businessName: resolvedBusinessName,
         bankName: resolvedBankName,
@@ -330,6 +315,7 @@ const LandlordProfileSetupScreen: React.FC = () => {
       };
 
       const noTextChanges =
+        formatPhoneToInternational(data.phone) === (profileRoot?.phone || "") &&
         resolvedFullName === (profileRoot?.fullName ?? "").trim() &&
         resolvedEmail === (profileRoot?.email ?? "").trim() &&
         !passwordInputValue &&
@@ -347,12 +333,15 @@ const LandlordProfileSetupScreen: React.FC = () => {
       const noStatusChange = currentProfileStatus === desiredProfileStatus;
 
       // If nothing changed, skip the API call
-      if (noTextChanges && noImageChange && noStatusChange) {
+      if (
+        noTextChanges &&
+        noImageChange &&
+        noStatusChange &&
+        currentProfileStatus === "COMPLETED"
+      ) {
         dispatch(setProfileCompleted(requiredFieldsFilled));
         await StorageService.setProfileCompleted(requiredFieldsFilled);
-        console.log(
-          "[LandlordProfileSetup] No fields changed, skipping profile update",
-        );
+
         Toast.show({
           type: "info",
           text1: "No Changes",
@@ -362,54 +351,36 @@ const LandlordProfileSetupScreen: React.FC = () => {
         return;
       }
 
-      console.log(
-        "[LandlordProfileSetup] Submitting profile payload:",
-        profilePayload,
-      );
-
-      const result = await completeProfile({
+      await completeProfile({
         profileData: profilePayload,
         accessToken: token,
       }).unwrap();
 
-      // Update Redux state and storage
-      // Update Redux state and storage
-      const completedUser = {
-        ...profileRoot,
-        ...result,
-        fullName: resolvedFullName,
-        email: resolvedEmail,
-        businessName: resolvedBusinessName,
-        bankName: resolvedBankName,
-        bankAccountNumber: resolvedBankAccountNumber,
-        bankAccountName: resolvedBankAccountName,
-        bvn: resolvedBvn,
-        businessRegistration: resolvedBusinessRegistration,
-        profilePicture: resolvedProfilePicture,
-        profileStatus: desiredProfileStatus,
-      };
+      // Persist only the server-confirmed profile.
+      const completedUser = await reloadProfile().unwrap();
+      const confirmedComplete = completedUser.profileStatus === "COMPLETED";
 
       dispatch(setUser(completedUser as any));
-      dispatch(setProfileCompleted(requiredFieldsFilled));
-      setAuthTokenCache({
-        accessToken: (result as any)?.accessToken,
-        refreshToken: (result as any)?.refreshToken,
-      });
+      dispatch(setProfileCompleted(confirmedComplete));
 
       // Try to save to storage with retry for AsyncStorage race condition
       try {
         await Promise.all([
           StorageService.setUser(completedUser as any),
-          StorageService.setProfileCompleted(requiredFieldsFilled),
+          StorageService.setProfileCompleted(confirmedComplete),
         ]);
-      } catch (storageError) {
-        console.warn(
-          "[LandlordProfileSetup] Storage error (continuing):",
-          storageError,
-        );
+      } catch {
         // Continue anyway - user is logged in via Redux even if storage fails
       }
 
+      if (!confirmedComplete) {
+        Toast.show({
+          type: "info",
+          text1: "Details saved",
+          text2: "Please complete the remaining profile fields.",
+        });
+        return;
+      }
       Toast.show({
         type: "success",
         text1: "Profile Complete",
@@ -420,16 +391,6 @@ const LandlordProfileSetupScreen: React.FC = () => {
       // After biometric setup screen, they'll be routed to landlord dashboard
       router.push("/(auth)/biometric-setup");
     } catch (error: any) {
-      console.error("[LandlordProfileSetup] Error:", error);
-
-      // Log detailed validation errors if present
-      if (error?.data?.errors) {
-        console.error(
-          "[LandlordProfileSetup] Validation errors:",
-          JSON.stringify(error.data.errors, null, 2),
-        );
-      }
-
       const errorMessage =
         error?.data?.message ||
         error?.message ||
@@ -474,8 +435,7 @@ const LandlordProfileSetupScreen: React.FC = () => {
       (window as any).__cameraAvailable = cameraAvailable;
       (window as any).__libraryAvailable = libraryAvailable;
       setShowImagePickerSheet(true);
-    } catch (error) {
-      console.error("[LandlordProfileSetup] Image picker error:", error);
+    } catch {
       Toast.show({
         type: "error",
         text1: "Error",
@@ -498,10 +458,8 @@ const LandlordProfileSetupScreen: React.FC = () => {
         convertImageToBase64(imageUri);
       } else {
         // User cancelled the picker, reset sheet visibility if needed
-        console.log("[LandlordProfileSetup] Camera cancelled by user");
       }
-    } catch (error) {
-      console.error("[LandlordProfileSetup] Camera error:", error);
+    } catch {
       Toast.show({
         type: "error",
         text1: "Camera Error",
@@ -524,10 +482,8 @@ const LandlordProfileSetupScreen: React.FC = () => {
         convertImageToBase64(imageUri);
       } else {
         // User cancelled the picker, reset sheet visibility if needed
-        console.log("[LandlordProfileSetup] Gallery cancelled by user");
       }
-    } catch (error) {
-      console.error("[LandlordProfileSetup] Gallery error:", error);
+    } catch {
       Toast.show({
         type: "error",
         text1: "Gallery Error",
@@ -547,8 +503,7 @@ const LandlordProfileSetupScreen: React.FC = () => {
         text1: "Photo Selected",
         text2: "Your profile photo has been added",
       });
-    } catch (error) {
-      console.error("[LandlordProfileSetup] Image selection error:", error);
+    } catch {
       Toast.show({
         type: "error",
         text1: "Error",
@@ -579,13 +534,13 @@ const LandlordProfileSetupScreen: React.FC = () => {
                   styles.progressBar,
                   dynamicStyles.progressBar,
                   {
-                    width: `${((currentStep + 1) / STEPS.length) * 100}%`,
+                    width: `${(visibleStepNumber / visibleStepCount) * 100}%`,
                   },
                 ]}
               />
             </View>
             <Text style={[styles.stepCounter, dynamicStyles.stepCounter]}>
-              Step {currentStep + 1} of {STEPS.length}
+              Step {visibleStepNumber} of {visibleStepCount}
             </Text>
           </View>
 
@@ -649,6 +604,7 @@ const LandlordProfileSetupScreen: React.FC = () => {
                         value={value}
                         onChangeText={onChange}
                         keyboardType="email-address"
+                        editable={!profileRoot?.emailVerifiedAt}
                         autoCapitalize="none"
                         placeholderTextColor={theme.textSecondary}
                       />
@@ -659,6 +615,48 @@ const LandlordProfileSetupScreen: React.FC = () => {
                   )}
                 </View>
               </>
+            )}
+
+            {currentStep === 0 && (
+              <View style={{ marginTop: 16, marginBottom: 20 }}>
+                <Text style={[styles.label, dynamicStyles.label]}>
+                  Contact phone number
+                </Text>
+                <Controller
+                  control={control}
+                  name="phone"
+                  rules={{
+                    required: "A contact number is required",
+                    validate: (value) =>
+                      validatePhone(value) ||
+                      "Enter a valid Nigerian phone number",
+                  }}
+                  render={({ field: { value, onChange } }) => (
+                    <TextInput
+                      style={[styles.input, dynamicStyles.input]}
+                      placeholder="0801 234 5678"
+                      placeholderTextColor={theme.textSecondary}
+                      value={value}
+                      onChangeText={onChange}
+                      keyboardType="phone-pad"
+                      autoComplete="tel"
+                      maxLength={24}
+                    />
+                  )}
+                />
+                {errors.phone && (
+                  <Text style={styles.errorText}>{errors.phone.message}</Text>
+                )}
+                <Text
+                  style={{
+                    color: theme.textSecondary,
+                    fontSize: 12,
+                    marginTop: 8,
+                  }}
+                >
+                  For booking communication. This number is not yet verified.
+                </Text>
+              </View>
             )}
 
             {/* Step 1: Password */}
@@ -775,7 +773,9 @@ const LandlordProfileSetupScreen: React.FC = () => {
                     alignItems: "flex-start",
                     padding: 12,
                     borderRadius: 10,
-                    backgroundColor: isDark ? theme.primarySubtle : theme.infoLight,
+                    backgroundColor: isDark
+                      ? theme.primarySubtle
+                      : theme.infoLight,
                     borderColor: isDark ? "#2A342D" : "#D3ECFA",
                     borderWidth: 1,
                     gap: 10,
@@ -807,7 +807,9 @@ const LandlordProfileSetupScreen: React.FC = () => {
                         lineHeight: 16,
                       }}
                     >
-                      Your payout details are used to set up future transfers. Transfer availability and timing depend on the configured payment provider.
+                      Your payout details are used to set up future transfers.
+                      Transfer availability and timing depend on the configured
+                      payment provider.
                     </Text>
                   </View>
                 </View>
@@ -869,7 +871,7 @@ const LandlordProfileSetupScreen: React.FC = () => {
                   <Controller
                     control={control}
                     name="bankAccountNumber"
-                    rules={{ required: "Account number is required" }}
+                    rules={{ required: "Account number is required", pattern: { value: /^\d{10}$/, message: "Enter a 10-digit bank account number" } }}
                     render={({ field: { value, onChange } }) => (
                       <TextInput
                         style={[styles.input, dynamicStyles.input]}
@@ -891,11 +893,12 @@ const LandlordProfileSetupScreen: React.FC = () => {
 
                 <View style={styles.fieldContainer}>
                   <Text style={[styles.label, dynamicStyles.label]}>
-                    BVN (Optional for initial setup)
+                    Bank Verification Number (BVN) *
                   </Text>
                   <Controller
                     control={control}
                     name="bvn"
+                    rules={{ required: "BVN is required to complete your profile", pattern: { value: /^\d{11}$/, message: "Enter an 11-digit BVN" } }}
                     render={({ field: { value, onChange } }) => (
                       <TextInput
                         style={[styles.input, dynamicStyles.input]}
@@ -910,24 +913,7 @@ const LandlordProfileSetupScreen: React.FC = () => {
                   />
                 </View>
 
-                <TouchableOpacity
-                  style={{
-                    paddingVertical: 12,
-                    alignItems: "center",
-                    marginTop: 6,
-                  }}
-                  onPress={handleSkipBanking}
-                >
-                  <Text
-                    style={{
-                      color: theme.primary,
-                      fontSize: 13,
-                      fontFamily: "Jakarta-SemiBold",
-                    }}
-                  >
-                    Skip for now — Set up in Profile before first payout
-                  </Text>
-                </TouchableOpacity>
+                {errors.bvn && <Text style={styles.errorText}>{errors.bvn.message}</Text>}
               </>
             )}
 
@@ -1026,7 +1012,7 @@ const LandlordProfileSetupScreen: React.FC = () => {
                 <View style={styles.reviewItem}>
                   <Text style={styles.reviewLabel}>BVN</Text>
                   <Text style={[styles.reviewValue, dynamicStyles.reviewValue]}>
-                    {getValues("bvn")}
+                    {`•••••••${getValues("bvn").slice(-4)}`}
                   </Text>
                 </View>
               </View>

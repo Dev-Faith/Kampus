@@ -2,14 +2,10 @@
  * Login Screen - Phone/Email and password authentication
  */
 
-import {
-  useLazyGetCurrentUserQuery,
-  useLoginMutation,
-  useSendOTPMutation,
-} from "@/api/auth.api";
+import { useLazyGetCurrentUserQuery, useLoginMutation } from "@/api/auth.api";
 import { useTheme } from "@/contexts/ThemeContext";
 import { setAuthTokenCache } from "@/services/authTokenCache";
-import BiometricService from "@/services/biometric.service";
+import { BiometricService } from "@/services/biometric.service";
 import { StorageService } from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { loginSuccess, setUserRole } from "@/store/slices/authSlice";
@@ -24,7 +20,6 @@ import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -81,14 +76,12 @@ const LoginScreen: React.FC = () => {
     defaultValues: { emailOrPhone: "", password: "" },
   });
 
-  const [usePasswordless, setUsePasswordless] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [selectedPasswordRole, setSelectedPasswordRole] = useState<
     "student" | "landlord" | null
   >(userRole);
-  const [sendOTP, { isLoading: isSendingOTP }] = useSendOTPMutation();
   const [login, { isLoading: isLoggingIn }] = useLoginMutation();
-  const isLoading = isSendingOTP || isLoggingIn;
+  const isLoading = isLoggingIn;
 
   const onSubmit = async (data: LoginFormData) => {
     try {
@@ -104,37 +97,7 @@ const LoginScreen: React.FC = () => {
         return;
       }
 
-      if (usePasswordless) {
-        // Passwordless OTP flow
-        if (!isPhone) {
-          Toast.show({
-            type: "error",
-            text1: "Phone Only",
-            text2: "Passwordless login requires a phone number",
-          });
-          return;
-        }
-
-        // userRole must be set before sending OTP
-        if (!userRole) {
-          Toast.show({
-            type: "error",
-            text1: "Select Role First",
-            text2: "Please select student or landlord before logging in",
-          });
-          return;
-        }
-
-        await sendOTP({
-          phone: formatPhoneToInternational(data.emailOrPhone),
-          role: userRole.toUpperCase() as "STUDENT" | "LANDLORD",
-        }).unwrap();
-        const formattedPhone = formatPhoneToInternational(data.emailOrPhone);
-        router.push({
-          pathname: "/(auth)/otp",
-          params: { phone: formattedPhone },
-        });
-      } else {
+      {
         // Password-based login
         const loginIdentifier = isPhone
           ? formatPhoneToInternational(data.emailOrPhone)
@@ -153,11 +116,6 @@ const LoginScreen: React.FC = () => {
         await performPasswordLogin(data, loginIdentifier, selectedPasswordRole);
       }
     } catch (error: any) {
-      console.log(
-        "[LoginScreen] OTP/Login error:",
-        JSON.stringify(error, null, 2),
-      );
-
       // Extract error message from different possible error structures
       let errorMessage = "Please try again";
       if (error?.data?.message) {
@@ -184,11 +142,6 @@ const LoginScreen: React.FC = () => {
     loginIdentifier: string,
     role: "student" | "landlord",
   ) => {
-    console.log("[LoginScreen] Password login payload:", {
-      emailOrPhone: loginIdentifier,
-      password: data.password || "",
-    });
-
     const result = await login({
       emailOrPhone: loginIdentifier,
       password: data.password || "",
@@ -199,8 +152,6 @@ const LoginScreen: React.FC = () => {
     if (!accessToken) {
       throw new Error("Login did not return an access token");
     }
-
-    console.log("[LoginScreen] Password login successful, userRole:", role);
 
     dispatch(
       loginSuccess({
@@ -219,7 +170,6 @@ const LoginScreen: React.FC = () => {
 
     // Save auth data to storage
     try {
-      console.log("[LoginScreen] Saving auth data to storage...");
       await Promise.all([
         StorageService.setAccessToken(accessToken),
         StorageService.setRefreshToken(result.refreshToken),
@@ -229,10 +179,7 @@ const LoginScreen: React.FC = () => {
         ),
         StorageService.setUserRole(role),
       ]);
-      console.log("[LoginScreen] Auth data saved");
-    } catch (error) {
-      console.debug("Storage save error (continuing anyway):", error);
-    }
+    } catch {}
 
     const currentUserResult = await fetchCurrentUser(accessToken).unwrap();
     const profileIsComplete = isProfileComplete(currentUserResult, role);
@@ -260,60 +207,30 @@ const LoginScreen: React.FC = () => {
           currentUserResult.id,
           role as "student" | "landlord",
         );
-        console.log(
-          "[LoginScreen] Saved per-user role to storage for user:",
-          currentUserResult.id,
-        );
       }
-    } catch (err) {
-      console.debug("Failed to save per-user role:", err);
-    }
+    } catch {}
 
     // Check if logged-in user is the same as the one who set up biometric
-    console.log("[LoginScreen] Checking biometric user consistency...");
+
     const storedBiometricUserId = await StorageService.getBiometricUserId();
     const currentUserId = currentUserResult?.id;
     const biometricEnabled = await BiometricService.isBiometricEnabled();
 
     if (biometricEnabled && storedBiometricUserId && currentUserId) {
       if (storedBiometricUserId !== currentUserId) {
-        console.log(
-          "[LoginScreen] Different user logged in, disabling biometric. Previous user:",
-          storedBiometricUserId,
-          "Current user:",
-          currentUserId,
-        );
         // Disable biometric for this device since a different user logged in
         await StorageService.disableBiometric();
         await StorageService.clearBiometricUserId();
-      } else {
-        console.log(
-          "[LoginScreen] Same user logged in, biometric remains enabled",
-        );
       }
     } else if (biometricEnabled && !storedBiometricUserId && currentUserId) {
       // Store the current user ID as the biometric user ID if not already set
-      console.log(
-        "[LoginScreen] Setting biometric user ID for first time:",
-        currentUserId,
-      );
+
       await StorageService.setBiometricUserId(currentUserId);
     }
 
-    console.log(
-      "[LoginScreen] Checking if profile is complete for backend user:",
-      currentUserResult,
-    );
-    const profileStatus =
-      currentUserResult?.profileStatus ??
-      (profileIsComplete ? "completed" : "uncompleted");
-    console.log("[LoginScreen] Backend profileStatus:", profileStatus);
     if (profileIsComplete) {
       const isBiometricEnabled = await BiometricService.isBiometricEnabled();
-      console.log(
-        "[LoginScreen] Profile already complete, biometric enabled:",
-        isBiometricEnabled,
-      );
+
       if (isBiometricEnabled) {
         router.replace(
           role === "landlord" ? "/(landlord)/dashboard" : "/(tabs)",
@@ -323,14 +240,8 @@ const LoginScreen: React.FC = () => {
       }
     } else {
       if (role === "landlord") {
-        console.log(
-          "[LoginScreen] Profile incomplete, routing to landlord-profile-setup",
-        );
         router.push("/(auth)/landlord-profile-setup");
       } else {
-        console.log(
-          "[LoginScreen] Profile incomplete, routing to student profile-setup",
-        );
         router.push("/(auth)/profile-setup");
       }
     }
@@ -340,8 +251,6 @@ const LoginScreen: React.FC = () => {
    * Handle role selection for password login
    */
   const handleRoleSelection = async (selectedRole: "student" | "landlord") => {
-    console.log("[LoginScreen] Role selected:", selectedRole);
-
     setSelectedPasswordRole(selectedRole);
     dispatch(setUserRole(selectedRole));
   };
@@ -370,94 +279,92 @@ const LoginScreen: React.FC = () => {
           </View>
 
           <View style={[styles.formContainer, dynamicStyles.formContainer]}>
-            {!usePasswordless && (
-              <View style={styles.inputGroup}>
-                <Text style={[styles.label, dynamicStyles.label]}>
-                  Select Role
-                </Text>
-                <Text style={[styles.roleHint, dynamicStyles.subtitle]}>
-                  Required for password login and saved for this account.
-                </Text>
+            <View style={styles.inputGroup}>
+              <Text style={[styles.label, dynamicStyles.label]}>
+                Select Role
+              </Text>
+              <Text style={[styles.roleHint, dynamicStyles.subtitle]}>
+                Required for password login and saved for this account.
+              </Text>
 
-                <View style={styles.roleRow}>
-                  <TouchableOpacity
+              <View style={styles.roleRow}>
+                <TouchableOpacity
+                  style={[
+                    styles.roleOption,
+                    dynamicStyles.roleOption,
+                    selectedPasswordRole === "student" &&
+                      styles.roleOptionActive,
+                    selectedPasswordRole === "student" &&
+                      dynamicStyles.roleOptionActive,
+                  ]}
+                  onPress={() => handleRoleSelection("student")}
+                  activeOpacity={0.8}
+                  disabled={isLoading}
+                >
+                  <MaterialIcons
+                    name="school"
+                    size={24}
+                    color={
+                      selectedPasswordRole === "student"
+                        ? theme.textOn
+                        : theme.text
+                    }
+                  />
+                  <Text
                     style={[
-                      styles.roleOption,
-                      dynamicStyles.roleOption,
+                      styles.roleOptionText,
                       selectedPasswordRole === "student" &&
-                        styles.roleOptionActive,
+                        styles.roleOptionTextActive,
                       selectedPasswordRole === "student" &&
-                        dynamicStyles.roleOptionActive,
+                        dynamicStyles.roleOptionTextActive,
                     ]}
-                    onPress={() => handleRoleSelection("student")}
-                    activeOpacity={0.8}
-                    disabled={isLoading}
                   >
-                    <MaterialIcons
-                      name="school"
-                      size={24}
-                      color={
-                        selectedPasswordRole === "student"
-                          ? theme.textOn
-                          : theme.text
-                      }
-                    />
-                    <Text
-                      style={[
-                        styles.roleOptionText,
-                        selectedPasswordRole === "student" &&
-                          styles.roleOptionTextActive,
-                        selectedPasswordRole === "student" &&
-                          dynamicStyles.roleOptionTextActive,
-                      ]}
-                    >
-                      Student
-                    </Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={[
-                      styles.roleOption,
-                      dynamicStyles.roleOption,
-                      selectedPasswordRole === "landlord" &&
-                        styles.roleOptionActive,
-                      selectedPasswordRole === "landlord" &&
-                        dynamicStyles.roleOptionActive,
-                    ]}
-                    onPress={() => handleRoleSelection("landlord")}
-                    activeOpacity={0.8}
-                    disabled={isLoading}
-                  >
-                    <MaterialIcons
-                      name="home"
-                      size={24}
-                      color={
-                        selectedPasswordRole === "landlord"
-                          ? theme.textOn
-                          : theme.text
-                      }
-                    />
-                    <Text
-                      style={[
-                        styles.roleOptionText,
-                        selectedPasswordRole === "landlord" &&
-                          styles.roleOptionTextActive,
-                        selectedPasswordRole === "landlord" &&
-                          dynamicStyles.roleOptionTextActive,
-                      ]}
-                    >
-                      Landlord
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                {!selectedPasswordRole && (
-                  <Text style={styles.roleRequiredError}>
-                    Please choose a role before logging in.
+                    Student
                   </Text>
-                )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.roleOption,
+                    dynamicStyles.roleOption,
+                    selectedPasswordRole === "landlord" &&
+                      styles.roleOptionActive,
+                    selectedPasswordRole === "landlord" &&
+                      dynamicStyles.roleOptionActive,
+                  ]}
+                  onPress={() => handleRoleSelection("landlord")}
+                  activeOpacity={0.8}
+                  disabled={isLoading}
+                >
+                  <MaterialIcons
+                    name="home"
+                    size={24}
+                    color={
+                      selectedPasswordRole === "landlord"
+                        ? theme.textOn
+                        : theme.text
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.roleOptionText,
+                      selectedPasswordRole === "landlord" &&
+                        styles.roleOptionTextActive,
+                      selectedPasswordRole === "landlord" &&
+                        dynamicStyles.roleOptionTextActive,
+                    ]}
+                  >
+                    Landlord
+                  </Text>
+                </TouchableOpacity>
               </View>
-            )}
+
+              {!selectedPasswordRole && (
+                <Text style={styles.roleRequiredError}>
+                  Please choose a role before logging in.
+                </Text>
+              )}
+            </View>
 
             <Controller
               control={control}
@@ -496,56 +403,54 @@ const LoginScreen: React.FC = () => {
               )}
             />
 
-            {!usePasswordless && (
-              <Controller
-                control={control}
-                name="password"
-                rules={{ required: "Password is required" }}
-                render={({ field: { onChange, value } }) => (
-                  <View style={styles.inputGroup}>
-                    <Text style={[styles.label, dynamicStyles.label]}>
-                      Password
-                    </Text>
-                    <View style={styles.passwordInputContainer}>
-                      <TextInput
-                        style={[
-                          styles.input,
-                          dynamicStyles.input,
-                          errors.password && styles.inputError,
-                          styles.passwordInput,
-                        ]}
-                        placeholder="Enter your password"
-                        placeholderTextColor={theme.inputPlaceholder}
-                        value={value}
-                        onChangeText={onChange}
-                        secureTextEntry={!showPassword}
-                        editable={!isLoading}
+            <Controller
+              control={control}
+              name="password"
+              rules={{ required: "Password is required" }}
+              render={({ field: { onChange, value } }) => (
+                <View style={styles.inputGroup}>
+                  <Text style={[styles.label, dynamicStyles.label]}>
+                    Password
+                  </Text>
+                  <View style={styles.passwordInputContainer}>
+                    <TextInput
+                      style={[
+                        styles.input,
+                        dynamicStyles.input,
+                        errors.password && styles.inputError,
+                        styles.passwordInput,
+                      ]}
+                      placeholder="Enter your password"
+                      placeholderTextColor={theme.inputPlaceholder}
+                      value={value}
+                      onChangeText={onChange}
+                      secureTextEntry={!showPassword}
+                      editable={!isLoading}
+                    />
+                    <TouchableOpacity
+                      onPress={() => setShowPassword((prev) => !prev)}
+                      style={styles.passwordToggleBtn}
+                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    >
+                      <MaterialIcons
+                        name={showPassword ? "visibility" : "visibility-off"}
+                        size={22}
+                        color={theme.textSecondary}
                       />
-                      <TouchableOpacity
-                        onPress={() => setShowPassword((prev) => !prev)}
-                        style={styles.passwordToggleBtn}
-                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                      >
-                        <MaterialIcons
-                          name={showPassword ? "visibility" : "visibility-off"}
-                          size={22}
-                          color={theme.textSecondary}
-                        />
-                      </TouchableOpacity>
-                    </View>
-                    {errors.password && (
-                      <Text style={styles.errorText}>
-                        {errors.password.message}
-                      </Text>
-                    )}
+                    </TouchableOpacity>
                   </View>
-                )}
-              />
-            )}
+                  {errors.password && (
+                    <Text style={styles.errorText}>
+                      {errors.password.message}
+                    </Text>
+                  )}
+                </View>
+              )}
+            />
 
             <View style={{ marginTop: 12 }}>
               <Button
-                title={usePasswordless ? "Send OTP" : "Login"}
+                title="Sign in"
                 variant="primary"
                 size="lg"
                 loading={isLoading}
@@ -554,34 +459,11 @@ const LoginScreen: React.FC = () => {
                 fullWidth
               />
             </View>
-
-            <View style={styles.toggleContainer}>
-              <Text style={[styles.toggleLabel, dynamicStyles.toggleLabel]}>
-                {!usePasswordless
-                  ? "Don't have a password? "
-                  : "Have a password? "}
-              </Text>
-              <TouchableOpacity
-                onPress={() => setUsePasswordless(!usePasswordless)}
-              >
-                <Text style={[styles.toggleLink, dynamicStyles.toggleLink]}>
-                  {usePasswordless
-                    ? "Use password instead"
-                    : "Sign in with OTP"}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          <View style={styles.socialContainer}>
-            <Text style={[styles.socialLabel, dynamicStyles.socialLabel]}>
-              Or continue with
-            </Text>
           </View>
 
           <View style={styles.signupContainer}>
             <Text style={[styles.signupText, dynamicStyles.signupText]}>
-              Don't have an account?
+              Don’t have an account?
             </Text>
             <TouchableOpacity
               onPress={() => router.push("/(auth)/signup" as any)}

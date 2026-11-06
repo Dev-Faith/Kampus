@@ -24,13 +24,15 @@ export interface PaginatedResponse<T> {
 }
 
 export interface OTPRequest {
-  phone: string;
-  role: "STUDENT" | "LANDLORD" | "ADMIN";
+  email: string;
+  password: string;
+  userType: "STUDENT" | "LANDLORD";
 }
 
 export interface OTPRequestResponse {
   requestId: string;
   expiresIn: number; // seconds
+  resendAfterSeconds: number;
 }
 
 export interface PaymentInitRequest {

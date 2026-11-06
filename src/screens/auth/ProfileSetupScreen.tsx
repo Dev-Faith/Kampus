@@ -1,3 +1,4 @@
+import { formatPhoneToInternational, validatePhone } from "@/utils/validators";
 /**
  * Profile Setup Screen - Complete student profile after authentication
  */
@@ -8,8 +9,8 @@ import {
 } from "@/api/auth.api";
 import { useTheme } from "@/contexts/ThemeContext";
 import { getAuthAccessTokenCache } from "@/services/authTokenCache";
-import BiometricService from "@/services/biometric.service";
-import CloudinaryService from "@/services/cloudinary.service";
+import { BiometricService } from "@/services/biometric.service";
+import { CloudinaryService } from "@/services/cloudinary.service";
 import { StorageService } from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { setProfileCompleted, setUser } from "@/store/slices/authSlice";
@@ -37,6 +38,7 @@ import Toast from "react-native-toast-message";
 interface ProfileFormData {
   fullName: string;
   email: string;
+  phone: string;
   password: string;
   matricNumber: string;
   department: string;
@@ -52,9 +54,12 @@ const ProfileSetupScreen: React.FC = () => {
   const loginMethod = useAppSelector((state) => state.auth.loginMethod);
   const accessToken = useAppSelector((state) => state.auth.accessToken);
   const refreshToken = useAppSelector((state) => state.auth.refreshToken);
-  const { data: currentUser } = useGetCurrentUserQuery(undefined, {
-    skip: !accessToken,
-  });
+  const { currentData: currentUser, refetch: reloadProfile } = useGetCurrentUserQuery(
+    { userId: user?.id ?? "" },
+    {
+      skip: !accessToken || !user?.id,
+    },
+  );
   const [showImagePickerSheet, setShowImagePickerSheet] = useState(false);
   const [currentStep, setCurrentStep] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
@@ -70,42 +75,14 @@ const ProfileSetupScreen: React.FC = () => {
 
   const studentProfile = currentUser?.student ?? null;
   const profileRoot = currentUser ?? user;
-  const hasExistingPassword = loginMethod === "password";
-
-  // Debug logging for backend response
-  React.useEffect(() => {
-    console.log("[ProfileSetupScreen] Backend response from /auth/me:", {
-      currentUser,
-      studentProfile,
-      profileRoot,
-      fullName: profileRoot?.fullName,
-      matricNumber: studentProfile?.matricNumber,
-      department: studentProfile?.department,
-      university: studentProfile?.university,
-    });
-  }, [currentUser, studentProfile, profileRoot]);
+  const hasExistingPassword =
+    Boolean(profileRoot?.hasPassword) || loginMethod === "password";
 
   React.useEffect(() => {
     if (showImagePickerSheet) {
       bottomSheetRef.current?.expand();
     }
   }, [showImagePickerSheet]);
-  React.useEffect(() => {
-    // Debug: log tokens on mount to trace disappearance
-    (async () => {
-      try {
-        const cacheToken = getAuthAccessTokenCache();
-        const storedToken = await StorageService.getAccessToken();
-        console.log("[ProfileSetupScreen] mount tokens:", {
-          reduxAccessToken: accessToken,
-          cacheToken,
-          storedToken,
-        });
-      } catch (err) {
-        console.warn("[ProfileSetupScreen] mount token read failed:", err);
-      }
-    })();
-  }, []);
   const { theme } = useTheme();
   const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
   const {
@@ -119,6 +96,7 @@ const ProfileSetupScreen: React.FC = () => {
     defaultValues: {
       fullName: profileRoot?.fullName || "",
       email: profileRoot?.email || "",
+      phone: profileRoot?.phone || "",
       password: "",
       matricNumber: studentProfile?.matricNumber || "",
       department: studentProfile?.department || "",
@@ -132,16 +110,12 @@ const ProfileSetupScreen: React.FC = () => {
     const resetValues = {
       fullName: profileRoot?.fullName || "",
       email: profileRoot?.email || "",
+      phone: profileRoot?.phone || "",
       password: "",
       matricNumber: studentProfile?.matricNumber || "",
       department: studentProfile?.department || "",
       university: studentProfile?.university || "",
     };
-
-    console.log(
-      "[ProfileSetupScreen] Resetting form with values:",
-      resetValues,
-    );
 
     reset(resetValues);
   }, [profileRoot, studentProfile, reset]);
@@ -152,10 +126,14 @@ const ProfileSetupScreen: React.FC = () => {
   );
   const [uploadingImage, setUploadingImage] = React.useState(false);
 
+  const visibleStepCount = STEPS.length - (hasExistingPassword ? 1 : 0);
+  const visibleStepNumber =
+    currentStep + 1 - (hasExistingPassword && currentStep > 1 ? 1 : 0);
+
   // Validation for current step
   const validateStep = async (): Promise<boolean> => {
     const fields = {
-      0: ["fullName", "email"],
+      0: ["fullName", "email", "phone"],
       1: ["password"],
       2: ["matricNumber", "department"],
       3: [],
@@ -180,14 +158,18 @@ const ProfileSetupScreen: React.FC = () => {
     if (currentStep < STEPS.length - 1) {
       const isValid = await validateStep();
       if (isValid) {
-        setCurrentStep((prev) => prev + 1);
+        setCurrentStep((prev) =>
+          prev === 0 && hasExistingPassword ? 2 : prev + 1,
+        );
       }
     }
   };
 
   const handlePrevious = () => {
     if (currentStep > 0) {
-      setCurrentStep((prev) => prev - 1);
+      setCurrentStep((prev) =>
+        prev === 2 && hasExistingPassword ? 0 : prev - 1,
+      );
     }
   };
 
@@ -205,14 +187,6 @@ const ProfileSetupScreen: React.FC = () => {
       };
 
       const token = accessToken || (await waitForToken());
-
-      console.log(
-        "[ProfileSetupScreen] Token available before profile submit:",
-        {
-          hasToken: Boolean(token),
-          tokenSource: token ? "present" : "missing",
-        },
-      );
 
       if (!token) {
         throw new Error("Missing auth token. Please login again.");
@@ -234,25 +208,11 @@ const ProfileSetupScreen: React.FC = () => {
         if (!isRemote || !isSameAsExisting) {
           setUploadingImage(true);
           try {
-            console.log(
-              "[ProfileSetupScreen] Uploading image to Cloudinary...",
-            );
             profilePictureUrl = await CloudinaryService.uploadFromUri(
               selectedImage,
               "kampus/student-profiles",
             );
-            console.log(
-              "[ProfileSetupScreen] Image uploaded successfully:",
-              profilePictureUrl,
-            );
           } catch (uploadError: any) {
-            console.error("[ProfileSetupScreen] Image upload failed:", {
-              message: uploadError?.message,
-              name: uploadError?.name,
-              stack: uploadError?.stack,
-              selectedImage,
-              uploadError,
-            });
             Toast.show({
               type: "error",
               text1: "Image Upload Failed",
@@ -265,18 +225,11 @@ const ProfileSetupScreen: React.FC = () => {
         } else {
           // Use existing remote url when user didn't change image
           profilePictureUrl = existingProfileUrl;
-          console.log(
-            "[ProfileSetupScreen] Skipping Cloudinary upload — selected image matches existing remote URL",
-          );
         }
       } else {
         // No selection made this session; keep existing URL if present
         profilePictureUrl = existingProfileUrl ?? undefined;
         if (existingProfileUrl) {
-          console.log(
-            "[ProfileSetupScreen] No new image selected — reusing existing profilePicture",
-            existingProfileUrl,
-          );
         }
       }
 
@@ -312,7 +265,12 @@ const ProfileSetupScreen: React.FC = () => {
       const resolvedProfilePicture =
         profilePictureUrl ?? existingProfileUrl ?? "";
       const requiredFieldsFilled = Boolean(
-        resolvedFullName && resolvedMatricNumber && resolvedDepartment,
+        resolvedFullName &&
+        resolvedEmail &&
+        validatePhone(data.phone) &&
+        (hasExistingPassword || passwordToSubmit) &&
+        resolvedMatricNumber &&
+        resolvedDepartment,
       );
       const desiredProfileStatus = requiredFieldsFilled
         ? "COMPLETED"
@@ -322,6 +280,7 @@ const ProfileSetupScreen: React.FC = () => {
       const profilePayload: any = {
         fullName: resolvedFullName,
         email: resolvedEmail,
+        phone: formatPhoneToInternational(data.phone),
         ...(passwordToSubmit ? { password: passwordToSubmit } : {}),
         matricNumber: resolvedMatricNumber,
         department: resolvedDepartment,
@@ -331,6 +290,7 @@ const ProfileSetupScreen: React.FC = () => {
       };
 
       const noTextChanges =
+        formatPhoneToInternational(data.phone) === (profileRoot?.phone || "") &&
         resolvedFullName === (profileRoot?.fullName ?? "").trim() &&
         resolvedEmail === (profileRoot?.email ?? "").trim() &&
         !passwordInputValue &&
@@ -342,7 +302,12 @@ const ProfileSetupScreen: React.FC = () => {
       const noStatusChange = currentProfileStatus === desiredProfileStatus;
 
       // If nothing changed, skip the API call
-      if (noTextChanges && noImageChange && noStatusChange) {
+      if (
+        noTextChanges &&
+        noImageChange &&
+        noStatusChange &&
+        currentProfileStatus === "COMPLETED"
+      ) {
         dispatch(setProfileCompleted(requiredFieldsFilled));
         await Promise.all([
           StorageService.setProfileCompleted(requiredFieldsFilled),
@@ -350,9 +315,7 @@ const ProfileSetupScreen: React.FC = () => {
           StorageService.setAccessToken(token),
           StorageService.setRefreshToken(refreshToken || ""),
         ]);
-        console.log(
-          "[ProfileSetupScreen] No fields changed, skipping profile update",
-        );
+
         Toast.show({
           type: "info",
           text1: "No Changes",
@@ -369,58 +332,33 @@ const ProfileSetupScreen: React.FC = () => {
         return;
       }
 
-      console.log(
-        "[ProfileSetupScreen] Submitting profile payload:",
-        profilePayload,
-      );
-
-      // Log field values for debugging
-      console.log("[ProfileSetupScreen] Form field values:", {
-        fullName: data.fullName,
-        email: data.email,
-        matricNumber: data.matricNumber,
-        department: data.department,
-        university: data.university,
-        profilePictureUrl,
-      });
-
-      try {
-        console.log(
-          "[ProfileSetupScreen] Submitting with token preview:",
-          token ? `${String(token).slice(0, 8)}...` : "<no-token>",
-        );
-      } catch (tokErr) {
-        // ignore
-      }
-
-      const result = await completeProfile({
+      await completeProfile({
         profileData: profilePayload,
         accessToken: token,
       }).unwrap();
 
       // Update Redux state and storage
-      const completedUser = {
-        ...profileRoot,
-        ...result,
-        fullName: resolvedFullName,
-        email: resolvedEmail,
-        matricNumber: resolvedMatricNumber,
-        department: resolvedDepartment,
-        university: resolvedUniversity,
-        profilePicture: resolvedProfilePicture,
-        profileStatus: desiredProfileStatus,
-      };
+      const completedUser = await reloadProfile().unwrap();
+      const confirmedComplete = completedUser.profileStatus === "COMPLETED";
 
       dispatch(setUser(completedUser as any));
-      dispatch(setProfileCompleted(requiredFieldsFilled));
+      dispatch(setProfileCompleted(confirmedComplete));
       await Promise.all([
         StorageService.setUser(completedUser as any),
-        StorageService.setProfileCompleted(requiredFieldsFilled),
+        StorageService.setProfileCompleted(confirmedComplete),
         // Ensure tokens are persisted to storage
         StorageService.setAccessToken(token),
         StorageService.setRefreshToken(refreshToken || ""),
       ]);
 
+      if (!confirmedComplete) {
+        Toast.show({
+          type: "info",
+          text1: "Details saved",
+          text2: "Please complete the remaining profile fields.",
+        });
+        return;
+      }
       Toast.show({
         type: "success",
         text1: "Profile Complete",
@@ -440,20 +378,6 @@ const ProfileSetupScreen: React.FC = () => {
         router.push("/(auth)/biometric-setup");
       }
     } catch (err: any) {
-      // Log raw error for debugging
-      console.error(
-        "[ProfileSetupScreen] Error completing profile - raw:",
-        err,
-      );
-
-      // Log detailed validation errors if present
-      if (err?.data?.errors) {
-        console.error(
-          "[ProfileSetupScreen] Validation errors:",
-          JSON.stringify(err.data.errors, null, 2),
-        );
-      }
-
       // Normalize common RTK Query / fetch error shapes
       const status = err?.status ?? err?.originalStatus ?? null;
       const serverData = err?.data ?? err?.response ?? null;
@@ -462,15 +386,8 @@ const ProfileSetupScreen: React.FC = () => {
       let userMessage = "Please try again";
 
       if (status === "FETCH_ERROR" || fetchErrorMsg) {
-        console.error(
-          "[ProfileSetupScreen] Network/fetch error:",
-          fetchErrorMsg,
-        );
         userMessage = "Network error. Check your connection and try again.";
       } else if (status === 401 || status === 403) {
-        console.error(
-          "[ProfileSetupScreen] Unauthorized /auth/profile request (missing or invalid token)",
-        );
         userMessage = "Session expired or unauthorized. Please login again.";
       } else if (serverData) {
         // Prefer server-provided message when available
@@ -485,7 +402,6 @@ const ProfileSetupScreen: React.FC = () => {
 
       // Include requestId if present for easier backend correlation
       if (serverData?.requestId) {
-        console.error("[ProfileSetupScreen] RequestId:", serverData.requestId);
       }
 
       Toast.show({
@@ -528,8 +444,7 @@ const ProfileSetupScreen: React.FC = () => {
       (window as any).__cameraAvailable = cameraAvailable;
       (window as any).__libraryAvailable = libraryAvailable;
       setShowImagePickerSheet(true);
-    } catch (error) {
-      console.error("[ProfileSetupScreen] Image picker error:", error);
+    } catch {
       Toast.show({
         type: "error",
         text1: "Error",
@@ -552,10 +467,8 @@ const ProfileSetupScreen: React.FC = () => {
         convertImageToBase64(imageUri);
       } else {
         // User cancelled the picker, reset sheet visibility if needed
-        console.log("[ProfileSetupScreen] Camera cancelled by user");
       }
-    } catch (error) {
-      console.error("[ProfileSetupScreen] Camera error:", error);
+    } catch {
       Toast.show({
         type: "error",
         text1: "Camera Error",
@@ -578,10 +491,8 @@ const ProfileSetupScreen: React.FC = () => {
         convertImageToBase64(imageUri);
       } else {
         // User cancelled the picker, reset sheet visibility if needed
-        console.log("[ProfileSetupScreen] Gallery cancelled by user");
       }
-    } catch (error) {
-      console.error("[ProfileSetupScreen] Gallery error:", error);
+    } catch {
       Toast.show({
         type: "error",
         text1: "Gallery Error",
@@ -601,8 +512,7 @@ const ProfileSetupScreen: React.FC = () => {
         text1: "Photo Selected",
         text2: "Your profile photo has been added",
       });
-    } catch (error) {
-      console.error("[ProfileSetupScreen] Image selection error:", error);
+    } catch {
       Toast.show({
         type: "error",
         text1: "Error",
@@ -633,13 +543,13 @@ const ProfileSetupScreen: React.FC = () => {
                   styles.progressBar,
                   dynamicStyles.progressBar,
                   {
-                    width: `${((currentStep + 1) / STEPS.length) * 100}%`,
+                    width: `${(visibleStepNumber / visibleStepCount) * 100}%`,
                   },
                 ]}
               />
             </View>
             <Text style={[styles.stepCounter, dynamicStyles.stepCounter]}>
-              Step {currentStep + 1} of {STEPS.length}
+              Step {visibleStepNumber} of {visibleStepCount}
             </Text>
           </View>
 
@@ -715,8 +625,8 @@ const ProfileSetupScreen: React.FC = () => {
                         value={value}
                         onChangeText={onChange}
                         keyboardType="email-address"
+                        editable={!profileRoot?.emailVerifiedAt && !isLoading}
                         autoCapitalize="none"
-                        editable={!isLoading}
                       />
                       {errors.email && (
                         <Text style={styles.errorText}>
@@ -727,6 +637,48 @@ const ProfileSetupScreen: React.FC = () => {
                   )}
                 />
               </>
+            )}
+
+            {currentStep === 0 && (
+              <View style={{ marginTop: 16, marginBottom: 20 }}>
+                <Text style={[styles.label, { color: theme.text }]}>
+                  Contact phone number
+                </Text>
+                <Controller
+                  control={control}
+                  name="phone"
+                  rules={{
+                    required: "A contact number is required",
+                    validate: (value) =>
+                      validatePhone(value) ||
+                      "Enter a valid Nigerian phone number",
+                  }}
+                  render={({ field: { value, onChange } }) => (
+                    <TextInput
+                      style={[styles.input, dynamicStyles.input]}
+                      placeholder="0801 234 5678"
+                      placeholderTextColor={theme.textSecondary}
+                      value={value}
+                      onChangeText={onChange}
+                      keyboardType="phone-pad"
+                      autoComplete="tel"
+                      maxLength={24}
+                    />
+                  )}
+                />
+                {errors.phone && (
+                  <Text style={styles.errorText}>{errors.phone.message}</Text>
+                )}
+                <Text
+                  style={{
+                    color: theme.textSecondary,
+                    fontSize: 12,
+                    marginTop: 8,
+                  }}
+                >
+                  For booking communication. This number is not yet verified.
+                </Text>
+              </View>
             )}
 
             {/* Step 1: Password */}
