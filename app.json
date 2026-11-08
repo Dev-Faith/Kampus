@@ -2,7 +2,7 @@
   "expo": {
     "name": "Kampus",
     "slug": "KampusMobile",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/img/logo.png",
     "scheme": "kampusmobile",
@@ -13,6 +13,7 @@
     },
     "android": {
       "package": "com.faithadebayo.kampusmobile",
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#111A14",
         "foregroundImage": "./assets/img/logo.png"

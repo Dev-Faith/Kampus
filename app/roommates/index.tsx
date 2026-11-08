@@ -1,292 +1,865 @@
+import { useState, type ReactNode } from "react";
 import {
-  useConnectRoommateMutation,
-  useGetMyRoommateListingQuery,
-  useGetRoommatesQuery,
-  useHideRoommateListingMutation,
-  useSaveRoommateListingMutation,
-} from "@/api/roommates.api";
-import { radius, spacing, typography } from "@/constants/theme";
+  Alert,
+  Modal,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+  RefreshControl,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAppSelector } from "@/store/hooks";
-import { MaterialIcons } from "@expo/vector-icons";
-import { Image } from "expo-image";
-import { useRouter } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { FUTMINNA_AREAS } from "@/utils/constants";
+import {
+  INTENTS,
+  postLabel,
+  requestLabel,
+  rentShare,
+  type RoommateListing,
+  type HousingIntent,
+  type Introduction,
+} from "@/types/roommate.types";
+import {
+  useGetRoommatesQuery,
+  useGetMyRoommateListingQuery,
+  useRoommateInboxQuery,
+  useDecideRoommateMutation,
+  useRoommateMessagesQuery,
+  useSendRoommateMessageMutation,
+  useHideRoommateListingMutation,
+  useConnectRoommateMutation,
+  useSaveRoommateListingMutation,
+} from "@/api/roommates.api";
 
-const CAMPUSES = [
-  { label: "FUTMINNA", value: "FUTMINNA", comingSoon: false },
-  { label: "UNILAG", value: "UNILAG", comingSoon: true },
-  { label: "FUTA", value: "FUTA", comingSoon: true },
-  { label: "UI", value: "University of Ibadan", comingSoon: true },
-  { label: "UNIBEN", value: "UNIBEN", comingSoon: true },
-  { label: "OAU", value: "OAU", comingSoon: true },
-];
-
-const INITIAL_FORM = {
-  university: "FUTMINNA",
-  department: "",
-  level: "",
-  budgetMax: "",
-  sleepSchedule: "",
-  cleanliness: "",
-  cookingHabits: "",
-  bio: "",
-};
-
-export default function RoommatesScreen() {
-  const router = useRouter();
+function Copy({
+  children,
+  title = false,
+}: {
+  children: ReactNode;
+  title?: boolean;
+}) {
   const { theme } = useTheme();
-  const { user, isAuthenticated } = useAppSelector((state) => state.auth);
-  const [selectedCampus, setSelectedCampus] = useState("FUTMINNA");
-  const [isFormOpen, setIsFormOpen] = useState(false);
-  const [form, setForm] = useState(INITIAL_FORM);
-  const universityFilter = useMemo(() => selectedCampus, [selectedCampus]);
-  const { data, isLoading, isFetching, error, refetch } = useGetRoommatesQuery({ university: universityFilter, page: 1, pageSize: 50 });
-  const { data: myListing } = useGetMyRoommateListingQuery(undefined, { skip: !isAuthenticated });
-  const [saveListing, { isLoading: isSaving }] = useSaveRoommateListingMutation();
-  const [hideListing, { isLoading: isHiding }] = useHideRoommateListingMutation();
-  const [connect, { isLoading: isConnecting }] = useConnectRoommateMutation();
-
-  useEffect(() => {
-    if (!myListing) return;
-    setForm({
-      university: myListing.university,
-      department: myListing.department,
-      level: myListing.level,
-      budgetMax: String(myListing.budgetMax),
-      sleepSchedule: myListing.sleepSchedule,
-      cleanliness: myListing.cleanliness,
-      cookingHabits: myListing.cookingHabits,
-      bio: myListing.bio,
-    });
-  }, [myListing]);
-
-  const changeField = (field: keyof typeof INITIAL_FORM, value: string) => {
-    setForm((current) => ({ ...current, [field]: value }));
-  };
-
-  const openForm = () => {
-    if (!isAuthenticated) {
-      router.push("/(auth)/login");
-      return;
-    }
-    setIsFormOpen(true);
-  };
-
-  const submitListing = async () => {
-    const budget = Number(form.budgetMax);
-    if (!form.university.trim() || !form.department.trim() || !form.level.trim() || !Number.isFinite(budget) || budget <= 0) {
-      Alert.alert("Complete your profile", "Add your campus, department, level, and a valid budget to publish a listing.");
-      return;
-    }
-    try {
-      await saveListing({ ...form, budgetMax: budget }).unwrap();
-      setIsFormOpen(false);
-      Alert.alert("Listing published", "Students at your campus can now find and contact you.");
-    } catch (err: any) {
-      Alert.alert("Couldn’t publish listing", err?.data?.message || "Please try again.");
-    }
-  };
-
-  const handleConnect = async (id: string, name: string) => {
-    if (!isAuthenticated) {
-      router.push("/(auth)/login");
-      return;
-    }
-    try {
-      await connect({ id }).unwrap();
-      Alert.alert("Interest sent", `${name} has been notified. They can follow up through Kampus.`);
-    } catch (err: any) {
-      Alert.alert("Couldn’t send request", err?.data?.message || "Please try again.");
-    }
-  };
-
-  const hideMine = async () => {
-    try {
-      await hideListing().unwrap();
-      Alert.alert("Listing hidden", "Your roommate listing is no longer visible.");
-    } catch (err: any) {
-      Alert.alert("Couldn’t hide listing", err?.data?.message || "Please try again.");
-    }
-  };
-
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]} edges={["top"]}>
-      <View style={styles.header}>
-        <TouchableOpacity style={[styles.iconButton, { backgroundColor: theme.surface, borderColor: theme.border }]} onPress={() => router.back()} accessibilityLabel="Back">
-          <MaterialIcons name="chevron-left" size={24} color={theme.text} />
-        </TouchableOpacity>
-        <View style={styles.headerCopy}>
-          <Text style={[styles.eyebrow, { color: theme.accentDark }]}>KAMPUS COMMUNITY</Text>
-          <Text style={[styles.title, { color: theme.text }]}>Find a roommate</Text>
-        </View>
-        <TouchableOpacity style={[styles.iconButton, { backgroundColor: theme.surface, borderColor: theme.border }]} onPress={() => refetch()} accessibilityLabel="Refresh listings">
-          <MaterialIcons name="refresh" size={21} color={theme.text} />
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.content} refreshControl={undefined}>
-        <Text style={[styles.intro, { color: theme.textSecondary }]}>Meet students looking to share a place near campus. Contact details stay private until you choose to share them.</Text>
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.campusList}>
-          {CAMPUSES.map((campus) => {
-            const active = selectedCampus === campus.value;
-            return (
-              <TouchableOpacity key={campus.label} onPress={() => { if (!campus.comingSoon) setSelectedCampus(campus.value); }} disabled={campus.comingSoon} style={[styles.campusChip, { backgroundColor: active ? theme.primary : theme.surface, borderColor: active ? theme.primary : theme.border, opacity: campus.comingSoon ? 0.55 : 1 }]}>
-                <Text style={[styles.campusText, { color: active ? theme.buttonText : theme.text }]}>{campus.label}{campus.comingSoon ? " · Coming Soon" : ""}</Text>
-              </TouchableOpacity>
-            );
-          })}
+    <Text
+      style={{
+        color: title ? theme.text : theme.textSecondary,
+        fontFamily: title ? "Jakarta-Bold" : "Jakarta-Regular",
+        fontSize: title ? 18 : 14,
+        lineHeight: title ? 25 : 21,
+      }}
+    >
+      {children}
+    </Text>
+  );
+}
+function Action({
+  label,
+  onPress,
+  active = false,
+  disabled = false,
+}: {
+  label: string;
+  onPress: () => void;
+  active?: boolean;
+  disabled?: boolean;
+}) {
+  const { theme } = useTheme();
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityState={{ disabled, selected: active }}
+      disabled={disabled}
+      onPress={onPress}
+      style={{
+        alignSelf: "flex-start",
+        borderRadius: 22,
+        borderWidth: 1,
+        borderColor: theme.border,
+        backgroundColor: active ? theme.primary : theme.surface,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        opacity: disabled ? 0.55 : 1,
+      }}
+    >
+      <Text
+        style={{
+          color: active ? theme.buttonText : theme.text,
+          fontFamily: "Jakarta-SemiBold",
+        }}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+function Field({
+  label,
+  value,
+  change,
+  numeric = false,
+  maxLength = 1000,
+  multi = false,
+}: {
+  label: string;
+  value: string;
+  change: (s: string) => void;
+  numeric?: boolean;
+  maxLength?: number;
+  multi?: boolean;
+}) {
+  const { theme } = useTheme();
+  return (
+    <View style={{ gap: 5 }}>
+      <Copy>{label}</Copy>
+      <TextInput
+        accessibilityLabel={label}
+        value={value}
+        onChangeText={change}
+        keyboardType={numeric ? "decimal-pad" : "default"}
+        maxLength={maxLength}
+        multiline={multi}
+        style={{
+          color: theme.text,
+          backgroundColor: theme.surface,
+          borderColor: theme.border,
+          borderWidth: 1,
+          borderRadius: 12,
+          padding: 12,
+          minHeight: multi ? 75 : 44,
+        }}
+      />
+    </View>
+  );
+}
+function Card({ children }: { children: ReactNode }) {
+  const { theme } = useTheme();
+  return (
+    <View
+      style={{
+        borderWidth: 1,
+        borderColor: theme.border,
+        backgroundColor: theme.surface,
+        borderRadius: 18,
+        padding: 16,
+        gap: 10,
+      }}
+    >
+      {children}
+    </View>
+  );
+}
+const row = { flexDirection: "row", flexWrap: "wrap", gap: 8 } as const;
+function Options({
+  items,
+  value,
+  select,
+}: {
+  items: [string, string][];
+  value: string;
+  select: (s: string) => void;
+}) {
+  return (
+    <View style={row}>
+      {items.map(([id, label]) => (
+        <Action
+          key={id}
+          active={value === id}
+          label={label}
+          onPress={() => select(id)}
+        />
+      ))}
+    </View>
+  );
+}
+const areaOptions: [string, string][] = FUTMINNA_AREAS.map((a) => [
+  a.id,
+  a.campusGroup === "bosso" ? "Bosso · " + a.name : a.name,
+]);
+function problem(e: unknown) {
+  const msg = (e as { data?: { message?: unknown } })?.data?.message;
+  Alert.alert(
+    "Couldn’t complete the request",
+    typeof msg === "string" ? msg : "Please try again.",
+  );
+}
+function Sheet({
+  title,
+  close,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  children: ReactNode;
+}) {
+  const { theme } = useTheme();
+  return (
+    <Modal visible animationType="slide" onRequestClose={close}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ gap: 16, padding: 20 }}
+        >
+          <View
+            style={{
+              ...row,
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <Copy title>{title}</Copy>
+            <Action label="Back" onPress={close} />
+          </View>
+          {children}
         </ScrollView>
-
-        <View style={styles.sectionHeading}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>Students looking to share</Text>
-            <Text style={[styles.sectionSubtitle, { color: theme.textSecondary }]}>{data?.pagination.total ?? 0} listings</Text>
-          </View>
-          <TouchableOpacity style={[styles.createButton, { backgroundColor: theme.primary }]} onPress={openForm}>
-            <MaterialIcons name="add" size={18} color={theme.buttonText} />
-            <Text style={[styles.createLabel, { color: theme.buttonText }]}>{myListing ? "Edit listing" : "Post listing"}</Text>
-          </TouchableOpacity>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+export default function RoommatesScreen() {
+  const { user, isAuthenticated, userRole } = useAppSelector((s) => s.auth);
+  const params = useLocalSearchParams<{ connectionId?: string }>();
+  const serverRole = user && "role" in user ? user.role : undefined;
+  const student =
+    isAuthenticated &&
+    (serverRole ? serverRole === "STUDENT" : userRole === "student");
+  const department =
+    user && "student" in user
+      ? user.student?.department
+      : user && "department" in user
+        ? user.department
+        : "";
+  return (
+    <Roommates
+      key={(user?.id ?? "guest") + ":" + (params.connectionId ?? "")}
+      userId={student ? user?.id : undefined}
+      guest={!isAuthenticated}
+      initialRequest={params.connectionId}
+      department={department ?? ""}
+    />
+  );
+}
+function Roommates({
+  userId,
+  guest,
+  initialRequest,
+  department,
+}: {
+  userId?: string;
+  guest: boolean;
+  initialRequest?: string;
+  department: string;
+}) {
+  const router = useRouter(),
+    { theme } = useTheme();
+  const [tab, setTab] = useState(initialRequest ? "requests" : "browse"),
+    [filters, setFilters] = useState(false),
+    [intent, setIntent] = useState(""),
+    [area, setArea] = useState(""),
+    [budget, setBudget] = useState(""),
+    [max, setMax] = useState<number>(),
+    [page, setPage] = useState(1);
+  const [edit, setEdit] = useState(false),
+    [target, setTarget] = useState<RoommateListing | null>(null),
+    [note, setNote] = useState("");
+  const feed = useGetRoommatesQuery(
+    {
+      university: "FUTMINNA",
+      page,
+      pageSize: 12,
+      housingIntent: intent || undefined,
+      area: area || undefined,
+      maxAnnualShare: max,
+    },
+    { refetchOnMountOrArgChange: true },
+  );
+  const own = useGetMyRoommateListingQuery(userId || "", {
+    skip: !userId,
+    refetchOnMountOrArgChange: true,
+  });
+  const inbox = useRoommateInboxQuery(userId || "", {
+    skip: !userId,
+    refetchOnMountOrArgChange: true,
+    pollingInterval: tab === "requests" ? 30000 : 0,
+  });
+  const [pause, { isLoading: pausing }] = useHideRoommateListingMutation(),
+    [connect, { isLoading: sending }] = useConnectRoommateMutation();
+  const p = own.currentData,
+    items = feed.currentData?.items || [],
+    requests = inbox.currentData || [];
+  const start = (action: () => void) => {
+    if (guest) router.push("/(auth)/login");
+    else if (userId) action();
+  };
+  const refresh = () => {
+    void feed.refetch();
+    if (userId) {
+      void inbox.refetch();
+      void own.refetch();
+    }
+  };
+  return (
+    <SafeAreaView
+      style={{ flex: 1, backgroundColor: theme.background }}
+      edges={["top", "bottom"]}
+    >
+      <ScrollView
+        contentContainerStyle={{ padding: 18, gap: 16 }}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={feed.isFetching && !feed.isLoading}
+            onRefresh={refresh}
+          />
+        }
+      >
+        <Action label="Back" onPress={() => router.back()} />
+        <Copy title>Find a roommate</Copy>
+        <Copy>
+          Share a room near FUTMINNA or find someone to house-hunt with.
+        </Copy>
+        <View style={row}>
+          <Action
+            label="Browse posts"
+            active={tab === "browse"}
+            onPress={() => setTab("browse")}
+          />
+          {userId && (
+            <Action
+              label={
+                "My requests" +
+                (requests.some(
+                  (r) => r.direction === "RECEIVED" && r.status === "PENDING",
+                )
+                  ? " · New"
+                  : "")
+              }
+              active={tab === "requests"}
+              onPress={() => setTab("requests")}
+            />
+          )}
         </View>
-
-        {myListing && (
-          <View style={[styles.ownListing, { backgroundColor: theme.primaryLight, borderColor: theme.primarySubtle }]}>
-            <Text style={[styles.ownText, { color: theme.text }]}>Your listing is visible to other students.</Text>
-            <TouchableOpacity onPress={hideMine} disabled={isHiding}>
-              <Text style={[styles.hideText, { color: theme.accentDark }]}>{isHiding ? "Hiding…" : "Hide it"}</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {isLoading || (isFetching && !data) ? (
-          <View style={styles.state}><ActivityIndicator size="large" color={theme.primary} /><Text style={[styles.stateText, { color: theme.textSecondary }]}>Loading roommate listings</Text></View>
-        ) : error ? (
-          <View style={styles.state}><MaterialIcons name="cloud-off" size={34} color={theme.textTertiary} /><Text style={[styles.stateTitle, { color: theme.text }]}>Couldn’t load listings</Text><TouchableOpacity onPress={() => refetch()}><Text style={[styles.hideText, { color: theme.accentDark }]}>Try again</Text></TouchableOpacity></View>
-        ) : !data?.items.length ? (
-          <View style={[styles.empty, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <MaterialIcons name="groups" size={28} color={theme.textTertiary} />
-            <Text style={[styles.stateTitle, { color: theme.text }]}>No listings for this campus yet</Text>
-            <Text style={[styles.stateText, { color: theme.textSecondary }]}>Post a listing to let nearby students know what you’re looking for.</Text>
-            <TouchableOpacity style={[styles.createButton, { backgroundColor: theme.primary }]} onPress={openForm}><Text style={[styles.createLabel, { color: theme.buttonText }]}>Post a listing</Text></TouchableOpacity>
-          </View>
-        ) : (
-          <View style={styles.cards}>
-            {data.items.filter((item) => item.id !== myListing?.id).map((item) => (
-              <View key={item.id} style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                <View style={styles.personRow}>
-                  {item.avatar ? <Image source={{ uri: item.avatar }} style={styles.avatar} contentFit="cover" /> : <View style={[styles.avatarFallback, { backgroundColor: theme.surfaceVariant }]}><MaterialIcons name="person-outline" size={23} color={theme.textSecondary} /></View>}
-                  <View style={styles.personCopy}>
-                    <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>{item.name}</Text>
-                    <Text style={[styles.meta, { color: theme.textSecondary }]} numberOfLines={1}>{item.department} · {item.level}</Text>
-                  </View>
-                  <MaterialIcons name="school" size={19} color={theme.accentDark} />
-                </View>
-                <Text style={[styles.campusName, { color: theme.accentDark }]}>{item.university}</Text>
-                {!!item.bio && <Text style={[styles.bio, { color: theme.textSecondary }]}>{item.bio}</Text>}
-                <View style={[styles.preferences, { borderTopColor: theme.border }]}>
-                  <Text style={[styles.preference, { color: theme.textSecondary }]}><Text style={{ color: theme.text }}>Sleep</Text> · {item.sleepSchedule}</Text>
-                  <Text style={[styles.preference, { color: theme.textSecondary }]}><Text style={{ color: theme.text }}>Cleanliness</Text> · {item.cleanliness}</Text>
-                  <Text style={[styles.preference, { color: theme.textSecondary }]}><Text style={{ color: theme.text }}>Cooking</Text> · {item.cookingHabits}</Text>
-                </View>
-                <View style={styles.cardFooter}>
-                  <View><Text style={[styles.budgetLabel, { color: theme.textTertiary }]}>MONTHLY BUDGET</Text><Text style={[styles.budget, { color: theme.text }]}>Up to ₦{item.budgetMax.toLocaleString("en-NG")}</Text></View>
-                  <TouchableOpacity style={[styles.connectButton, { backgroundColor: theme.primary }]} onPress={() => handleConnect(item.id, item.name)} disabled={isConnecting}>
-                    <MaterialIcons name="chat-bubble-outline" size={16} color={theme.buttonText} /><Text style={[styles.connectLabel, { color: theme.buttonText }]}>{isConnecting ? "Sending…" : "Connect"}</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ))}
-          </View>
-        )}
-      </ScrollView>
-
-      <Modal visible={isFormOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setIsFormOpen(false)}>
-        <SafeAreaView style={[styles.modal, { backgroundColor: theme.background }]} edges={["top", "bottom"]}>
-          <View style={[styles.modalHeader, { borderBottomColor: theme.border }]}>
-            <TouchableOpacity onPress={() => setIsFormOpen(false)}><Text style={[styles.hideText, { color: theme.textSecondary }]}>Cancel</Text></TouchableOpacity>
-            <Text style={[styles.modalTitle, { color: theme.text }]}>{myListing ? "Edit roommate listing" : "Your roommate listing"}</Text>
-            <TouchableOpacity onPress={submitListing} disabled={isSaving}><Text style={[styles.hideText, { color: theme.accentDark }]}>{isSaving ? "Saving…" : "Save"}</Text></TouchableOpacity>
-          </View>
-          <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
-            <Text style={[styles.stateText, { color: theme.textSecondary }]}>Your name and photo come from your Kampus profile. Only your public listing details appear here.</Text>
-            {([
-              ["university", "Campus / university"], ["department", "Department"], ["level", "Study level"], ["budgetMax", "Monthly budget (₦)"], ["sleepSchedule", "Sleep schedule"], ["cleanliness", "Cleanliness"], ["cookingHabits", "Cooking habits"], ["bio", "About the kind of place you want"],
-            ] as const).map(([field, label]) => (
-              <View key={field} style={styles.field}>
-                <Text style={[styles.fieldLabel, { color: theme.text }]}>{field === "university" ? "Campus / university (FUTMINNA currently supported)" : label}</Text>
-                <TextInput
-                  value={form[field]}
-                  onChangeText={(value) => changeField(field, value)}
-                  placeholder={field === "bio" ? "Share what matters to you in a shared home" : label}
-                  placeholderTextColor={theme.inputPlaceholder}
-                  keyboardType={field === "budgetMax" ? "numeric" : "default"}
-                  multiline={field === "bio"}
-                  editable={field !== "university"}
-                  style={[styles.input, { color: theme.text, borderColor: theme.border, backgroundColor: theme.surface }, field === "bio" && styles.bioInput]}
+        {tab === "browse" ? (
+          <>
+            {(guest || userId) && (
+              <Action
+                label={p ? "Edit my post" : "Create a post"}
+                active
+                disabled={!!userId && (own.isLoading || own.isError)}
+                onPress={() => start(() => setEdit(true))}
+              />
+            )}
+            {userId && (own.isError || inbox.isError) && (
+              <Action
+                label="Couldn’t load your post or requests · Retry"
+                onPress={refresh}
+              />
+            )}
+            {p && (
+              <Card>
+                <Copy>
+                  {p.isHidden
+                    ? "Your post is under moderation"
+                    : p.isActive
+                      ? "Your post is visible"
+                      : "Your post is paused"}
+                </Copy>
+                {p.isActive && !p.isHidden && (
+                  <Action
+                    label="Pause post"
+                    disabled={pausing}
+                    onPress={() => {
+                      void pause().unwrap().catch(problem);
+                    }}
+                  />
+                )}
+              </Card>
+            )}
+            <Action
+              label={
+                (filters ? "Hide filters" : "Filter posts") +
+                (area || intent || max ? " · Active" : "")
+              }
+              onPress={() => setFilters(!filters)}
+            />
+            {filters && (
+              <Card>
+                <Copy>Housing situation</Copy>
+                <Options
+                  value={intent}
+                  select={(v) => {
+                    setIntent(v);
+                    setPage(1);
+                  }}
+                  items={[
+                    ["", "Either"],
+                    ["HAS_ROOM", "Has a room"],
+                    ["SEARCH_TOGETHER", "Searching together"],
+                  ]}
+                />
+                <Copy>FUTMINNA area</Copy>
+                <Options
+                  items={[["", "All areas"], ...areaOptions]}
+                  value={area}
+                  select={(v) => {
+                    setArea(v);
+                    setPage(1);
+                  }}
+                />
+                <Field
+                  label="Maximum yearly share (₦)"
+                  value={budget}
+                  change={setBudget}
+                  numeric
+                />
+                <Action
+                  label="Apply budget"
+                  onPress={() => {
+                    const n = Number(budget);
+                    if (
+                      budget &&
+                      (!Number.isFinite(n) || n < 1 || n > 9999999999999)
+                    )
+                      return Alert.alert("Enter a valid yearly amount.");
+                    setMax(budget ? n : undefined);
+                    setPage(1);
+                  }}
+                />
+              </Card>
+            )}
+            {feed.isError ? (
+              <Action label="Couldn’t load posts · Retry" onPress={refresh} />
+            ) : !feed.currentData ? (
+              <Copy>Loading posts…</Copy>
+            ) : !items.length ? (
+              <Card>
+                <Copy title>No posts for this search</Copy>
+                <Copy>Try another area or post what you’re looking for.</Copy>
+                {area || intent || max ? (
+                  <Action
+                    label="Clear filters"
+                    onPress={() => {
+                      setIntent("");
+                      setArea("");
+                      setMax(undefined);
+                      setBudget("");
+                      setPage(1);
+                    }}
+                  />
+                ) : null}
+              </Card>
+            ) : (
+              items.map((post) => {
+                const existing = requests.find(
+                  (r) => r.direction === "SENT" && r.listingId === post.id,
+                );
+                return (
+                  <Card key={post.id}>
+                    <Copy>{postLabel(post.housingIntent)}</Copy>
+                    <Copy title>{post.name}</Copy>
+                    <Copy>
+                      {areaOptions.find(([id]) => id === post.area)?.[1] ||
+                        "Area not specified"}{" "}
+                      · {post.university}
+                    </Copy>
+                    <Copy>
+                      {rentShare(post)} ·{" "}
+                      {post.housingIntent === "HAS_ROOM"
+                        ? "per roommate"
+                        : "personal budget"}
+                    </Copy>
+                    {[
+                      post.department,
+                      post.level,
+                      post.sleepSchedule,
+                      post.cleanliness,
+                      post.cookingHabits,
+                    ].filter(Boolean).length > 0 && (
+                      <Copy>
+                        {[
+                          post.department,
+                          post.level,
+                          post.sleepSchedule,
+                          post.cleanliness,
+                          post.cookingHabits,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </Copy>
+                    )}
+                    {!!post.bio && <Copy>{post.bio}</Copy>}
+                    {post.id === p?.id ? (
+                      <Copy>Your post</Copy>
+                    ) : existing ? (
+                      <Action
+                        label={
+                          requestLabel(existing.status) + " · View request"
+                        }
+                        onPress={() => setTab("requests")}
+                      />
+                    ) : guest || userId ? (
+                      <Action
+                        label="Introduce myself"
+                        disabled={
+                          !!userId &&
+                          (own.isLoading ||
+                            own.isError ||
+                            !inbox.currentData ||
+                            inbox.isError)
+                        }
+                        onPress={() =>
+                          start(() => {
+                            setNote("");
+                            setTarget(post);
+                          })
+                        }
+                      />
+                    ) : null}
+                  </Card>
+                );
+              })
+            )}
+            {feed.currentData && feed.currentData.pagination.totalPages > 1 && (
+              <View style={row}>
+                <Action
+                  label="Previous"
+                  disabled={page === 1}
+                  onPress={() => setPage(page - 1)}
+                />
+                <Copy>
+                  Page {page} of {feed.currentData.pagination.totalPages}
+                </Copy>
+                <Action
+                  label="Next"
+                  disabled={page >= feed.currentData.pagination.totalPages}
+                  onPress={() => setPage(page + 1)}
                 />
               </View>
-            ))}
-            <TouchableOpacity style={[styles.saveButton, { backgroundColor: theme.primary }]} onPress={submitListing} disabled={isSaving}>
-              <Text style={[styles.createLabel, { color: theme.buttonText }]}>{isSaving ? "Saving…" : "Publish listing"}</Text>
-            </TouchableOpacity>
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
+            )}
+          </>
+        ) : (
+          <>
+            {inbox.isError ? (
+              <Action
+                label="Couldn’t load requests · Retry"
+                onPress={refresh}
+              />
+            ) : !inbox.currentData ? (
+              <Copy>Loading requests…</Copy>
+            ) : requests.length ? (
+              requests
+                .slice()
+                .sort(
+                  (a, b) =>
+                    Number(b.id === initialRequest) -
+                    Number(a.id === initialRequest),
+                )
+                .map((r) => (
+                  <Request
+                    key={r.id}
+                    r={r}
+                    userId={userId!}
+                    initial={r.id === initialRequest}
+                  />
+                ))
+            ) : (
+              <Copy>Your introductions and replies will appear here.</Copy>
+            )}
+          </>
+        )}
+      </ScrollView>
+      {target && (
+        <Sheet
+          title={"Introduce yourself to " + target.name}
+          close={() => {
+            if (!sending) setTarget(null);
+          }}
+        >
+          <Field
+            label="Private introduction"
+            value={note}
+            change={setNote}
+            multi
+            maxLength={500}
+          />
+          <Copy>They can accept to start a private conversation.</Copy>
+          <Action
+            label="Send introduction"
+            active
+            disabled={sending || !note.trim()}
+            onPress={async () => {
+              try {
+                await connect({ id: target.id, message: note.trim() }).unwrap();
+                setTarget(null);
+                setTab("requests");
+              } catch (e) {
+                problem(e);
+              }
+            }}
+          />
+        </Sheet>
+      )}
+      {edit && (
+        <PostForm
+          post={p}
+          department={department}
+          close={() => setEdit(false)}
+        />
+      )}
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.md },
-  iconButton: { width: 40, height: 40, borderRadius: radius.pill, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  headerCopy: { flex: 1 },
-  eyebrow: { fontFamily: typography.fonts.semiBold, fontSize: 10, letterSpacing: 1.1 },
-  title: { fontFamily: typography.fonts.bold, fontSize: 22, marginTop: 2 },
-  content: { paddingHorizontal: spacing.lg, paddingBottom: 36, gap: spacing.lg },
-  intro: { fontFamily: typography.fonts.regular, fontSize: 13, lineHeight: 19 },
-  campusList: { gap: spacing.sm, paddingVertical: 2 },
-  campusChip: { paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderRadius: radius.pill },
-  campusText: { fontFamily: typography.fonts.semiBold, fontSize: 12 },
-  sectionHeading: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginTop: spacing.sm },
-  sectionTitle: { fontFamily: typography.fonts.bold, fontSize: 17 },
-  sectionSubtitle: { fontFamily: typography.fonts.regular, fontSize: 12, marginTop: 3 },
-  createButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 3, paddingHorizontal: 13, minHeight: 38, borderRadius: radius.pill },
-  createLabel: { fontFamily: typography.fonts.semiBold, fontSize: 12 },
-  ownListing: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: spacing.md, borderWidth: 1, borderRadius: radius.md },
-  ownText: { fontFamily: typography.fonts.medium, fontSize: 12, flex: 1 },
-  hideText: { fontFamily: typography.fonts.semiBold, fontSize: 12 },
-  state: { alignItems: "center", justifyContent: "center", paddingVertical: spacing.xxxl, gap: spacing.sm },
-  stateTitle: { fontFamily: typography.fonts.semiBold, fontSize: 15, textAlign: "center" },
-  stateText: { fontFamily: typography.fonts.regular, fontSize: 12, lineHeight: 18, textAlign: "center" },
-  empty: { alignItems: "center", gap: spacing.md, padding: spacing.xl, borderWidth: 1, borderRadius: radius.lg },
-  cards: { gap: spacing.md },
-  card: { borderWidth: 1, borderRadius: radius.lg, padding: spacing.lg, gap: spacing.md },
-  personRow: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-  avatar: { height: 48, width: 48, borderRadius: radius.pill },
-  avatarFallback: { height: 48, width: 48, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
-  personCopy: { flex: 1 },
-  name: { fontFamily: typography.fonts.semiBold, fontSize: 15 },
-  meta: { fontFamily: typography.fonts.regular, fontSize: 12, marginTop: 3 },
-  campusName: { fontFamily: typography.fonts.semiBold, fontSize: 12 },
-  bio: { fontFamily: typography.fonts.regular, fontSize: 13, lineHeight: 19 },
-  preferences: { borderTopWidth: 1, paddingTop: spacing.md, gap: 5 },
-  preference: { fontFamily: typography.fonts.regular, fontSize: 12 },
-  cardFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  budgetLabel: { fontFamily: typography.fonts.semiBold, fontSize: 9, letterSpacing: 0.6 },
-  budget: { fontFamily: typography.fonts.bold, fontSize: 14, marginTop: 3 },
-  connectButton: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 9 },
-  connectLabel: { fontFamily: typography.fonts.semiBold, fontSize: 12 },
-  modal: { flex: 1 },
-  modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: spacing.lg, paddingVertical: spacing.md, borderBottomWidth: 1 },
-  modalTitle: { fontFamily: typography.fonts.bold, fontSize: 16 },
-  form: { padding: spacing.lg, gap: spacing.md },
-  field: { gap: 6 },
-  fieldLabel: { fontFamily: typography.fonts.semiBold, fontSize: 12 },
-  input: { minHeight: 44, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: spacing.md, fontFamily: typography.fonts.regular, fontSize: 14 },
-  bioInput: { minHeight: 88, paddingTop: spacing.md, textAlignVertical: "top" },
-  saveButton: { alignItems: "center", justifyContent: "center", minHeight: 48, borderRadius: radius.pill, marginTop: spacing.sm },
-});
+function Request({
+  r,
+  userId,
+  initial,
+}: {
+  r: Introduction;
+  userId: string;
+  initial: boolean;
+}) {
+  const [open, setOpen] = useState(initial && r.status === "ACCEPTED"),
+    [body, setBody] = useState("");
+  const [decide, { isLoading }] = useDecideRoommateMutation(),
+    [send, { isLoading: sending }] = useSendRoommateMessageMutation();
+  const chat = useRoommateMessagesQuery(
+    { id: r.id, userId },
+    {
+      skip: !open,
+      refetchOnMountOrArgChange: true,
+      pollingInterval: open ? 30000 : 0,
+    },
+  );
+  const change = (status: string) => {
+    void decide({ id: r.id, status }).unwrap().catch(problem);
+  };
+  return (
+    <Card>
+      <Copy title>
+        {r.direction === "SENT" ? "To" : "From"} {r.otherName}
+      </Copy>
+      <Copy>{requestLabel(r.status)}</Copy>
+      {r.status === "PENDING" && !r.listingActive && (
+        <Copy>
+          {r.direction === "RECEIVED"
+            ? "Your post is paused. Publish it again before accepting."
+            : "This post is paused. You can withdraw this request."}
+        </Copy>
+      )}
+      {!!r.message && <Copy>{r.message}</Copy>}
+      <View style={row}>
+        {r.status === "PENDING" &&
+          (r.direction === "RECEIVED" ? (
+            <>
+              <Action
+                label="Accept"
+                active
+                disabled={isLoading || !r.listingActive}
+                onPress={() => change("ACCEPTED")}
+              />
+              <Action
+                label="Decline"
+                disabled={isLoading}
+                onPress={() => change("DECLINED")}
+              />
+            </>
+          ) : (
+            <Action
+              label="Withdraw"
+              disabled={isLoading}
+              onPress={() => change("CLOSED")}
+            />
+          ))}
+        {(r.status === "ACCEPTED" || r.status === "CLOSED") && (
+          <Action
+            label={open ? "Hide conversation" : "View conversation"}
+            onPress={() => setOpen(!open)}
+          />
+        )}
+        {r.status === "ACCEPTED" && (
+          <Action
+            label="Close conversation"
+            disabled={isLoading}
+            onPress={() =>
+              Alert.alert("Close this conversation for both students?", "", [
+                { text: "Keep open", style: "cancel" },
+                { text: "Close", onPress: () => change("CLOSED") },
+              ])
+            }
+          />
+        )}
+      </View>
+      {open && (
+        <>
+          <Copy>Latest 50 private messages</Copy>
+          {chat.isError ? (
+            <Action
+              label="Couldn’t load messages · Retry"
+              onPress={() => chat.refetch()}
+            />
+          ) : !chat.currentData ? (
+            <Copy>Loading…</Copy>
+          ) : chat.currentData.length ? (
+            chat.currentData.map((m) => (
+              <Copy key={m.id}>
+                {m.mine ? "You" : r.otherName} · {m.body}
+              </Copy>
+            ))
+          ) : (
+            <Copy>No messages yet.</Copy>
+          )}
+          {r.status === "ACCEPTED" && (
+            <>
+              <Field label="Message" value={body} change={setBody} multi />
+              <Action
+                label="Send message"
+                active
+                disabled={!body.trim() || sending}
+                onPress={async () => {
+                  try {
+                    await send({ id: r.id, body: body.trim() }).unwrap();
+                    setBody("");
+                  } catch (e) {
+                    problem(e);
+                  }
+                }}
+              />
+            </>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+function PostForm({
+  post,
+  department,
+  close,
+}: {
+  post?: RoommateListing | null;
+  department: string;
+  close: () => void;
+}) {
+  const [intent, setIntent] = useState<HousingIntent | "">(
+      post?.housingIntent || "",
+    ),
+    [area, setArea] = useState(post?.area || ""),
+    [amount, setAmount] = useState(post?.annualShare?.toString() || ""),
+    [bio, setBio] = useState(post?.bio || ""),
+    [more, setMore] = useState(false);
+  const [extra, setExtra] = useState({
+    department: post?.department || department,
+    level: post?.level || "",
+    sleepSchedule: post?.sleepSchedule || "",
+    cleanliness: post?.cleanliness || "",
+    cookingHabits: post?.cookingHabits || "",
+  });
+  const [save, { isLoading }] = useSaveRoommateListingMutation();
+  const labels = {
+    department: "Department",
+    level: "Study level",
+    sleepSchedule: "Sleep schedule",
+    cleanliness: "Cleaning routine",
+    cookingHabits: "Cooking habits",
+  };
+  return (
+    <Sheet
+      title={post ? "Edit your post" : "Create a roommate post"}
+      close={() => {
+        if (!isLoading) close();
+      }}
+    >
+      <Copy>What’s your situation?</Copy>
+      <Options
+        items={Object.entries(INTENTS)}
+        value={intent}
+        select={(s) => setIntent(s as HousingIntent)}
+      />
+      <Copy>
+        {intent === "HAS_ROOM"
+          ? "Where is the room?"
+          : "Where would you like to live?"}
+      </Copy>
+      <Options items={areaOptions} value={area} select={setArea} />
+      <Field
+        label={
+          (intent === "HAS_ROOM"
+            ? "Roommate’s yearly rent share"
+            : "Your maximum yearly rent share") + " (₦)"
+        }
+        numeric
+        value={amount}
+        change={setAmount}
+      />
+      {post && post.annualShare == null && (
+        <Copy>
+          Your old post lists {rentShare(post)}. Enter the yearly amount you
+          want to publish.
+        </Copy>
+      )}
+      <Field
+        label="What should a roommate know?"
+        value={bio}
+        change={setBio}
+        multi
+      />
+      <Copy>Leave private contact details out of your public post.</Copy>
+      <Action
+        label={
+          more ? "Hide optional details" : "Add study and living preferences"
+        }
+        onPress={() => setMore(!more)}
+      />
+      {more &&
+        (Object.keys(labels) as (keyof typeof labels)[]).map((k) => (
+          <Field
+            key={k}
+            label={labels[k]}
+            value={extra[k]}
+            change={(v) => setExtra({ ...extra, [k]: v })}
+            maxLength={k === "department" ? 255 : 100}
+          />
+        ))}
+      <Action
+        active
+        disabled={isLoading}
+        label={
+          post?.isHidden
+            ? "Save changes"
+            : post && !post.isActive
+              ? "Publish again"
+              : "Publish post"
+        }
+        onPress={async () => {
+          const n = Number(amount);
+          if (
+            !intent ||
+            !area ||
+            !Number.isFinite(n) ||
+            n < 1 ||
+            n > 9999999999999
+          )
+            return Alert.alert(
+              "Choose a housing situation, area and valid yearly rent share.",
+            );
+          try {
+            await save({
+              university: "FUTMINNA",
+              housingIntent: intent,
+              area,
+              annualShare: n,
+              bio,
+              ...extra,
+            }).unwrap();
+            close();
+          } catch (e) {
+            problem(e);
+          }
+        }}
+      />
+    </Sheet>
+  );
+}

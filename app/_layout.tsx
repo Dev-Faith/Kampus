@@ -1,5 +1,6 @@
 import { getTheme } from "@/constants/colors";
 import RootProvider from "@/RootProvider";
+import { UpdateNotice } from "@/updates/UpdateNotice";
 import { useAppSelector } from "@/store/hooks";
 import {
   PlusJakartaSans_400Regular,
@@ -99,6 +100,8 @@ function RootLayoutContent() {
   }
 
   return (
+    <>
+    <UpdateNotice />
     <Stack
       screenOptions={{
         headerShown: false,
@@ -139,6 +142,7 @@ function RootLayoutContent() {
         }}
       />
     </Stack>
+    </>
   );
 }
 

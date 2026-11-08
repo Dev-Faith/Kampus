@@ -235,7 +235,7 @@ export const baseQueryWithReauth: BaseQueryFn<
   } else {
     console.log(`[baseQuery] ${url} success:`, {
       method,
-      data: url.startsWith('/auth/') ? '[authentication response omitted]' : result.data,
+      data: url.startsWith('/auth/') || url.startsWith('/roommates/connections') ? '[private response omitted]' : result.data,
     });
   }
 

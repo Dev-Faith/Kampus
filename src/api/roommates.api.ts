@@ -1,50 +1,99 @@
-import type { RoommateListing, RoommateListingInput } from "@/types";
 import { createApi } from "@reduxjs/toolkit/query/react";
+import type {
+  RoommateListing,
+  RoommateListingInput,
+  Introduction,
+  RoommateChatLine,
+} from "@/types/roommate.types";
 import { baseQueryWithReauth } from "./baseQuery";
-
-const unwrapResponse = (response: any) => response?.data?.data ?? response?.data ?? response;
-
+type Page = {
+  items: RoommateListing[];
+  pagination: { page: number; total: number; totalPages: number };
+};
+const unpack = <T>(response: { data: T }) => response.data;
 export const roommatesApi = createApi({
   reducerPath: "roommatesApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["Roommates", "MyRoommateListing"],
-  endpoints: (builder) => ({
-    getRoommates: builder.query<
-      { items: RoommateListing[]; pagination: { page: number; pageSize: number; total: number; totalPages: number } },
-      { university?: string; page?: number; pageSize?: number }
+  tagTypes: ["Posts", "Requests", "Chat"],
+  endpoints: (b) => ({
+    getRoommates: b.query<
+      Page,
+      {
+        university: string;
+        page: number;
+        pageSize: number;
+        area?: string;
+        housingIntent?: string;
+        maxAnnualShare?: number;
+      }
     >({
-      query: ({ university, page = 1, pageSize = 20 }) => ({
-        url: "/roommates",
-        params: { university, page, pageSize },
-      }),
-      transformResponse: unwrapResponse,
-      providesTags: ["Roommates"],
+      query: (params) => ({ url: "/roommates", params }),
+      transformResponse: unpack<Page>,
+      providesTags: ["Posts"],
     }),
-    getMyRoommateListing: builder.query<RoommateListing | null, void>({
+    getMyRoommateListing: b.query<RoommateListing | null, string>({
       query: () => "/roommates/me",
-      transformResponse: unwrapResponse,
-      providesTags: ["MyRoommateListing"],
+      transformResponse: unpack<RoommateListing | null>,
+      providesTags: ["Posts"],
     }),
-    saveRoommateListing: builder.mutation<RoommateListing, RoommateListingInput>({
+    saveRoommateListing: b.mutation<RoommateListing, RoommateListingInput>({
       query: (body) => ({ url: "/roommates/me", method: "PUT", body }),
-      transformResponse: unwrapResponse,
-      invalidatesTags: ["Roommates", "MyRoommateListing"],
+      transformResponse: unpack<RoommateListing>,
+      invalidatesTags: ["Posts"],
     }),
-    hideRoommateListing: builder.mutation<void, void>({
+    hideRoommateListing: b.mutation<void, void>({
       query: () => ({ url: "/roommates/me", method: "DELETE" }),
-      invalidatesTags: ["Roommates", "MyRoommateListing"],
+      invalidatesTags: ["Posts", "Requests"],
     }),
-    connectRoommate: builder.mutation<{ id: string; status: string }, { id: string; message?: string }>({
-      query: ({ id, message }) => ({ url: `/roommates/${id}/connect`, method: "POST", body: { message } }),
-      transformResponse: unwrapResponse,
+    connectRoommate: b.mutation<unknown, { id: string; message: string }>({
+      query: ({ id, message }) => ({
+        url: "/roommates/" + id + "/connect",
+        method: "POST",
+        body: { message },
+      }),
+      invalidatesTags: ["Requests"],
+    }),
+    roommateInbox: b.query<Introduction[], string>({
+      query: () => "/roommates/connections",
+      transformResponse: unpack<Introduction[]>,
+      providesTags: ["Requests"],
+      keepUnusedDataFor: 0,
+    }),
+    decideRoommate: b.mutation<unknown, { id: string; status: string }>({
+      query: ({ id, status }) => ({
+        url: "/roommates/connections/" + id,
+        method: "PUT",
+        body: { status },
+      }),
+      invalidatesTags: ["Requests", "Chat"],
+    }),
+    roommateMessages: b.query<
+      RoommateChatLine[],
+      { id: string; userId: string }
+    >({
+      query: ({ id }) => "/roommates/connections/" + id + "/messages",
+      transformResponse: unpack<RoommateChatLine[]>,
+      providesTags: ["Chat"],
+      keepUnusedDataFor: 0,
+    }),
+    sendRoommateMessage: b.mutation<unknown, { id: string; body: string }>({
+      query: ({ id, body }) => ({
+        url: "/roommates/connections/" + id + "/messages",
+        method: "POST",
+        body: { body },
+      }),
+      invalidatesTags: ["Chat"],
     }),
   }),
 });
-
 export const {
   useGetRoommatesQuery,
   useGetMyRoommateListingQuery,
   useSaveRoommateListingMutation,
   useHideRoommateListingMutation,
   useConnectRoommateMutation,
+  useRoommateInboxQuery,
+  useDecideRoommateMutation,
+  useRoommateMessagesQuery,
+  useSendRoommateMessageMutation,
 } = roommatesApi;

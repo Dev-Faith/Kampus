@@ -1,3 +1,4 @@
+import { AppUpdatesRow } from "@/updates/UpdateNotice";
 import {
   useGetLandlordProfileQuery,
   useUpdateProfileMutation,
@@ -672,6 +673,7 @@ export default function LandlordProfileScreen() {
             />
 
             {/* Instant Push Notifications */}
+            <AppUpdatesRow />
             <View style={styles.switchRow}>
               <View style={styles.switchLabelGroup}>
                 <MaterialIcons

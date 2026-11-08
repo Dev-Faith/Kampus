@@ -1,3 +1,4 @@
+import { AppUpdatesRow } from "@/updates/UpdateNotice";
 /**
  * Profile Screen - Modern, Production-grade Prop-Tech Account Hub
  * Designed with luxury aesthetics: Hero Profile Card, Quick Stat Tiles,
@@ -18,6 +19,7 @@ import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { logout, setUserRole } from "@/store/slices/authSlice";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import Constants from "expo-constants";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
@@ -925,6 +927,7 @@ export default function Profile() {
               />
 
               {/* Push Notifications */}
+              <AppUpdatesRow />
               <TouchableOpacity
                 style={styles.menuItem}
                 onPress={handleNotificationSettings}
@@ -1405,7 +1408,7 @@ export default function Profile() {
                 },
               ]}
             >
-              Version 1.0.0 • Booking payment and inspection tracking
+              Version {Constants.expoConfig?.version}
             </Text>
           </View>
         </ScrollView>

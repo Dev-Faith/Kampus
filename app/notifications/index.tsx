@@ -30,9 +30,10 @@ export default function NotificationsScreen() {
   const [markRead] = useMarkNotificationAsReadMutation();
   const [markAllRead, { isLoading: isMarkingAll }] = useMarkAllNotificationsAsReadMutation();
 
-  const openNotification = async (id: string, bookingId?: string) => {
+  const openNotification = async (id: string, bookingId?: string, connectionId?: string) => {
     await markRead({ id });
-    if (bookingId) router.push(`/booking/${bookingId}`);
+    if (connectionId) router.push({pathname:"/roommates",params:{connectionId}});
+    else if (bookingId) router.push(`/booking/${bookingId}`);
   };
 
   return (
@@ -83,7 +84,7 @@ export default function NotificationsScreen() {
           renderItem={({ item }) => (
             <TouchableOpacity
               activeOpacity={0.75}
-              onPress={() => openNotification(item.id, item.data?.bookingId)}
+              onPress={() => openNotification(item.id, item.data?.bookingId, item.type==="roommate"?item.data?.connectionId:undefined)}
               style={[styles.row, { backgroundColor: theme.surface, borderColor: theme.border }, !item.isRead && { borderLeftColor: theme.accentCoral, borderLeftWidth: 3 }]}
             >
               <View style={[styles.rowIcon, { backgroundColor: theme.surfaceVariant }]}>
