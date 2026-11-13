@@ -28,6 +28,14 @@
     "plugins": [
       "expo-router",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a photo for your Kampus profile or listing.",
+          "cameraPermission": "Take a photo for your Kampus profile or listing.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/img/logo.png",

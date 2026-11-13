@@ -1,3 +1,4 @@
+import { profileErrorMessage } from "@/utils/profile-error";
 import { formatPhoneToInternational, validatePhone } from "@/utils/validators";
 /**
  * Landlord Profile Setup Screen - Complete landlord profile after authentication
@@ -12,10 +13,9 @@ import { StorageService } from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { setProfileCompleted, setUser } from "@/store/slices/authSlice";
 import { MaterialIcons } from "@expo/vector-icons";
-import BottomSheet, { BottomSheetView } from "@gorhom/bottom-sheet";
-import * as ImagePicker from "expo-image-picker";
+import { pickProfilePhoto } from "@/services/profile-photo";
 import { useRouter } from "expo-router";
-import React, { useMemo, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
   ActivityIndicator,
@@ -52,12 +52,13 @@ const LandlordProfileSetupScreen: React.FC = () => {
   const user = useAppSelector((state) => state.auth.user);
   const accessToken = useAppSelector((state) => state.auth.accessToken);
   const loginMethod = useAppSelector((state) => state.auth.loginMethod);
-  const { currentData: currentUser, refetch: reloadProfile } = useGetCurrentUserQuery(
-    { userId: user?.id ?? "" },
-    {
-      skip: !accessToken || !user?.id,
-    },
-  );
+  const { currentData: currentUser, refetch: reloadProfile } =
+    useGetCurrentUserQuery(
+      { userId: user?.id ?? "" },
+      {
+        skip: !accessToken || !user?.id,
+      },
+    );
   const { theme, isDark } = useTheme();
   const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
   const landlordProfile = currentUser?.landlord ?? null;
@@ -65,9 +66,7 @@ const LandlordProfileSetupScreen: React.FC = () => {
   const hasExistingPassword =
     Boolean(profileRoot?.hasPassword) || loginMethod === "password";
   const [currentStep, setCurrentStep] = useState(0);
-  const [showImagePickerSheet, setShowImagePickerSheet] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const bottomSheetRef = useRef<any>(null);
 
   const STEPS = [
     { title: "Personal Info", description: "Your name and email" },
@@ -121,10 +120,12 @@ const LandlordProfileSetupScreen: React.FC = () => {
   }, [profileRoot, landlordProfile, reset]);
 
   const [completeProfile, { isLoading }] = useCompleteProfileMutation();
-  const [selectedImage, setSelectedImage] = React.useState<string | null>(
-    currentUser?.profilePicture || user?.profilePicture || null,
-  );
+  const [photoDraft, setSelectedImage] = React.useState<string | null>(null);
+  const selectedImage =
+    photoDraft ?? currentUser?.profilePicture ?? user?.profilePicture ?? null;
+  const [pickingImage, setPickingImage] = React.useState(false);
   const [uploadingImage, setUploadingImage] = React.useState(false);
+  const [submitError, setSubmitError] = React.useState("");
 
   const visibleStepCount = STEPS.length - (hasExistingPassword ? 1 : 0);
   const visibleStepNumber =
@@ -155,7 +156,6 @@ const LandlordProfileSetupScreen: React.FC = () => {
     return await trigger(fieldsToValidate as any);
   };
 
-
   const handleNext = async () => {
     if (currentStep < STEPS.length - 1) {
       const isValid = await validateStep();
@@ -175,13 +175,9 @@ const LandlordProfileSetupScreen: React.FC = () => {
     }
   };
 
-  React.useEffect(() => {
-    if (showImagePickerSheet) {
-      bottomSheetRef.current?.expand();
-    }
-  }, [showImagePickerSheet]);
-
   const onSubmit = async (data: LandlordProfileFormData) => {
+    if (isLoading || uploadingImage || pickingImage) return;
+    setSubmitError("");
     try {
       const waitForToken = async (attempts = 6, delayMs = 250) => {
         for (let i = 0; i < attempts; i++) {
@@ -209,17 +205,17 @@ const LandlordProfileSetupScreen: React.FC = () => {
 
       if (selectedImage) {
         const isRemote = /^https?:\/\//i.test(selectedImage);
-        const isSameAsExisting =
-          existingProfileUrl && selectedImage === existingProfileUrl;
 
-        if (!isRemote || !isSameAsExisting) {
+        if (!isRemote) {
           setUploadingImage(true);
           try {
             profilePictureUrl = await CloudinaryService.uploadFromUri(
               selectedImage,
               "kampus/landlord-profiles",
             );
+            setSelectedImage(profilePictureUrl);
           } catch (uploadError: any) {
+            setSubmitError(profileErrorMessage(uploadError));
             Toast.show({
               type: "error",
               text1: "Image Upload Failed",
@@ -230,7 +226,7 @@ const LandlordProfileSetupScreen: React.FC = () => {
           }
           setUploadingImage(false);
         } else {
-          profilePictureUrl = existingProfileUrl;
+          profilePictureUrl = selectedImage;
         }
       } else {
         profilePictureUrl = existingProfileUrl ?? undefined;
@@ -390,125 +386,34 @@ const LandlordProfileSetupScreen: React.FC = () => {
       // Navigate to biometric setup (user can optionally enable fingerprint)
       // After biometric setup screen, they'll be routed to landlord dashboard
       router.push("/(auth)/biometric-setup");
-    } catch (error: any) {
-      const errorMessage =
-        error?.data?.message ||
-        error?.message ||
-        "Failed to complete profile. Please try again.";
-      Toast.show({
-        type: "error",
-        text1: "Profile Setup Failed",
-        text2: errorMessage,
-      });
+    } catch (error: unknown) {
+      const message = profileErrorMessage(error);
+      setSubmitError(message);
+      Toast.show({ type: "error", text1: "Profile not saved", text2: message });
     }
   };
 
-  const handleImagePick = async () => {
+  const handleImagePick = async (source: "gallery" | "camera" = "gallery") => {
+    if (pickingImage || uploadingImage || isLoading) return;
+    setPickingImage(true);
     try {
-      const { status: libraryStatus } =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
-      const { status: cameraStatus } =
-        await ImagePicker.requestCameraPermissionsAsync();
-
-      if (libraryStatus !== "granted" && cameraStatus !== "granted") {
+      const uri = await pickProfilePhoto(source);
+      if (uri) {
+        setSelectedImage(uri);
         Toast.show({
-          type: "error",
-          text1: "Permission Denied",
-          text2: "Camera and gallery permissions are required",
+          type: "success",
+          text1: "Photo selected",
+          text2: "Finish saving your profile to apply it.",
         });
-        return;
-      }
-
-      const cameraAvailable = cameraStatus === "granted";
-      const libraryAvailable = libraryStatus === "granted";
-
-      if (!cameraAvailable && !libraryAvailable) {
-        Toast.show({
-          type: "error",
-          text1: "No Permissions",
-          text2: "Please enable camera or gallery permissions",
-        });
-        return;
-      }
-
-      // Store availability status and open bottom sheet
-      (window as any).__cameraAvailable = cameraAvailable;
-      (window as any).__libraryAvailable = libraryAvailable;
-      setShowImagePickerSheet(true);
-    } catch {
-      Toast.show({
-        type: "error",
-        text1: "Error",
-        text2: "Failed to open image picker",
-      });
-    }
-  };
-
-  const launchCamera = async () => {
-    try {
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ["images"],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.8,
-      });
-
-      if (!result.canceled && result.assets?.[0]) {
-        const imageUri = result.assets[0].uri;
-        convertImageToBase64(imageUri);
-      } else {
-        // User cancelled the picker, reset sheet visibility if needed
       }
     } catch {
       Toast.show({
         type: "error",
-        text1: "Camera Error",
-        text2: "Failed to capture photo",
+        text1: "Couldn’t open this photo",
+        text2: "Try another photo, or take a new one with your camera.",
       });
-    }
-  };
-
-  const launchGallery = async () => {
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.8,
-      });
-
-      if (!result.canceled && result.assets?.[0]) {
-        const imageUri = result.assets[0].uri;
-        convertImageToBase64(imageUri);
-      } else {
-        // User cancelled the picker, reset sheet visibility if needed
-      }
-    } catch {
-      Toast.show({
-        type: "error",
-        text1: "Gallery Error",
-        text2: "Failed to select photo",
-      });
-    }
-  };
-
-  const convertImageToBase64 = async (imageUri: string) => {
-    try {
-      // Just store the URI - let Cloudinary handle the conversion
-      setSelectedImage(imageUri);
-      // Ensure sheet is closed after image selection
-      setShowImagePickerSheet(false);
-      Toast.show({
-        type: "success",
-        text1: "Photo Selected",
-        text2: "Your profile photo has been added",
-      });
-    } catch {
-      Toast.show({
-        type: "error",
-        text1: "Error",
-        text2: "Failed to select image",
-      });
+    } finally {
+      setPickingImage(false);
     }
   };
 
@@ -871,7 +776,13 @@ const LandlordProfileSetupScreen: React.FC = () => {
                   <Controller
                     control={control}
                     name="bankAccountNumber"
-                    rules={{ required: "Account number is required", pattern: { value: /^\d{10}$/, message: "Enter a 10-digit bank account number" } }}
+                    rules={{
+                      required: "Account number is required",
+                      pattern: {
+                        value: /^\d{10}$/,
+                        message: "Enter a 10-digit bank account number",
+                      },
+                    }}
                     render={({ field: { value, onChange } }) => (
                       <TextInput
                         style={[styles.input, dynamicStyles.input]}
@@ -898,7 +809,13 @@ const LandlordProfileSetupScreen: React.FC = () => {
                   <Controller
                     control={control}
                     name="bvn"
-                    rules={{ required: "BVN is required to complete your profile", pattern: { value: /^\d{11}$/, message: "Enter an 11-digit BVN" } }}
+                    rules={{
+                      required: "BVN is required to complete your profile",
+                      pattern: {
+                        value: /^\d{11}$/,
+                        message: "Enter an 11-digit BVN",
+                      },
+                    }}
                     render={({ field: { value, onChange } }) => (
                       <TextInput
                         style={[styles.input, dynamicStyles.input]}
@@ -913,7 +830,9 @@ const LandlordProfileSetupScreen: React.FC = () => {
                   />
                 </View>
 
-                {errors.bvn && <Text style={styles.errorText}>{errors.bvn.message}</Text>}
+                {errors.bvn && (
+                  <Text style={styles.errorText}>{errors.bvn.message}</Text>
+                )}
               </>
             )}
 
@@ -922,7 +841,8 @@ const LandlordProfileSetupScreen: React.FC = () => {
               <>
                 <TouchableOpacity
                   style={[styles.imageContainer, dynamicStyles.card]}
-                  onPress={handleImagePick}
+                  disabled={pickingImage || uploadingImage || isLoading}
+                  onPress={() => void handleImagePick("gallery")}
                 >
                   {selectedImage ? (
                     <>
@@ -962,6 +882,27 @@ const LandlordProfileSetupScreen: React.FC = () => {
                       </Text>
                     </View>
                   )}
+                </TouchableOpacity>
+                <Text
+                  style={{
+                    color: theme.textSecondary,
+                    textAlign: "center",
+                    marginTop: 12,
+                  }}
+                >
+                  {pickingImage
+                    ? "Preparing photo…"
+                    : "Tap the photo to choose from your gallery."}
+                </Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  disabled={pickingImage || uploadingImage || isLoading}
+                  onPress={() => void handleImagePick("camera")}
+                  style={{ padding: 16, alignItems: "center" }}
+                >
+                  <Text style={{ color: theme.primary, fontWeight: "600" }}>
+                    Take a photo instead
+                  </Text>
                 </TouchableOpacity>
               </>
             )}
@@ -1018,6 +959,11 @@ const LandlordProfileSetupScreen: React.FC = () => {
               </View>
             )}
 
+            {!!submitError && (
+              <Text accessibilityRole="alert" style={{ color: theme.error, paddingVertical: 12 }}>
+                {submitError}
+              </Text>
+            )}
             {/* Navigation Buttons */}
             <View style={styles.buttonContainer}>
               <TouchableOpacity
@@ -1043,7 +989,7 @@ const LandlordProfileSetupScreen: React.FC = () => {
                 <TouchableOpacity
                   style={[styles.submitButton, dynamicStyles.submitButton]}
                   onPress={handleSubmit(onSubmit)}
-                  disabled={isLoading || uploadingImage}
+                  disabled={isLoading || uploadingImage || pickingImage}
                 >
                   {isLoading || uploadingImage ? (
                     <ActivityIndicator color={theme.buttonText} />
@@ -1062,7 +1008,7 @@ const LandlordProfileSetupScreen: React.FC = () => {
                 <TouchableOpacity
                   style={[styles.submitButton, dynamicStyles.submitButton]}
                   onPress={handleNext}
-                  disabled={isLoading || uploadingImage}
+                  disabled={isLoading || uploadingImage || pickingImage}
                 >
                   <Text
                     style={[
@@ -1078,93 +1024,6 @@ const LandlordProfileSetupScreen: React.FC = () => {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-
-      {/* Image Picker Bottom Sheet - Only render when visible */}
-      {showImagePickerSheet && (
-        <BottomSheet
-          ref={bottomSheetRef}
-          snapPoints={[300]}
-          enablePanDownToClose={true}
-          onClose={() => setShowImagePickerSheet(false)}
-          backgroundStyle={{ backgroundColor: theme.surface }}
-          handleIndicatorStyle={{ backgroundColor: theme.textTertiary }}
-        >
-          <BottomSheetView
-            style={[styles.sheetContainer, { backgroundColor: theme.surface }]}
-          >
-            <Text style={[styles.sheetTitle, { color: theme.text }]}>
-              Select Photo
-            </Text>
-
-            {(window as any).__cameraAvailable && (
-              <TouchableOpacity
-                style={[
-                  styles.sheetOption,
-                  { borderBottomColor: theme.divider },
-                ]}
-                onPress={() => {
-                  setShowImagePickerSheet(false);
-                  launchCamera();
-                }}
-              >
-                <MaterialIcons
-                  name="camera-alt"
-                  size={24}
-                  color={theme.primary}
-                />
-                <View style={styles.optionContent}>
-                  <Text style={[styles.optionTitle, { color: theme.text }]}>
-                    Take Photo
-                  </Text>
-                  <Text
-                    style={[
-                      styles.optionDescription,
-                      { color: theme.textSecondary },
-                    ]}
-                  >
-                    Use your camera
-                  </Text>
-                </View>
-                <MaterialIcons
-                  name="chevron-right"
-                  size={24}
-                  color={theme.textTertiary}
-                />
-              </TouchableOpacity>
-            )}
-
-            {(window as any).__libraryAvailable && (
-              <TouchableOpacity
-                style={styles.sheetOption}
-                onPress={() => {
-                  setShowImagePickerSheet(false);
-                  launchGallery();
-                }}
-              >
-                <MaterialIcons name="image" size={24} color={theme.primary} />
-                <View style={styles.optionContent}>
-                  <Text style={[styles.optionTitle, { color: theme.text }]}>
-                    Choose from Gallery
-                  </Text>
-                  <Text
-                    style={[
-                      styles.optionDescription,
-                      { color: theme.textSecondary },
-                    ]}
-                  >
-                    Select from your device
-                  </Text>
-                </View>
-                <MaterialIcons
-                  name="chevron-right"
-                  size={24}
-                  color={theme.textTertiary}
-                />
-              </TouchableOpacity>
-            )}
-          </BottomSheetView>
-        </BottomSheet>
-      )}
     </SafeAreaView>
   );
 };

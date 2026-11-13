@@ -2,6 +2,8 @@
  * App-wide constants
  */
 
+export const WEBSITE_URL = "https://www.kampus.homes";
+
 export const AMENITIES = [
   { id: "prepaid_meter", name: "Prepaid Meter", icon: "flash" },
   { id: "borehole", name: "Borehole", icon: "water" },

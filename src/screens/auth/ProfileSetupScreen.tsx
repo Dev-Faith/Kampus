@@ -1,3 +1,4 @@
+import { profileErrorMessage } from "@/utils/profile-error";
 import { formatPhoneToInternational, validatePhone } from "@/utils/validators";
 /**
  * Profile Setup Screen - Complete student profile after authentication
@@ -15,10 +16,9 @@ import { StorageService } from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { setProfileCompleted, setUser } from "@/store/slices/authSlice";
 import { MaterialIcons } from "@expo/vector-icons";
-import BottomSheet, { BottomSheetView } from "@gorhom/bottom-sheet";
-import * as ImagePicker from "expo-image-picker";
+import { pickProfilePhoto } from "@/services/profile-photo";
 import { useRouter } from "expo-router";
-import React, { useMemo, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
   ActivityIndicator,
@@ -54,16 +54,15 @@ const ProfileSetupScreen: React.FC = () => {
   const loginMethod = useAppSelector((state) => state.auth.loginMethod);
   const accessToken = useAppSelector((state) => state.auth.accessToken);
   const refreshToken = useAppSelector((state) => state.auth.refreshToken);
-  const { currentData: currentUser, refetch: reloadProfile } = useGetCurrentUserQuery(
-    { userId: user?.id ?? "" },
-    {
-      skip: !accessToken || !user?.id,
-    },
-  );
-  const [showImagePickerSheet, setShowImagePickerSheet] = useState(false);
+  const { currentData: currentUser, refetch: reloadProfile } =
+    useGetCurrentUserQuery(
+      { userId: user?.id ?? "" },
+      {
+        skip: !accessToken || !user?.id,
+      },
+    );
   const [currentStep, setCurrentStep] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
-  const bottomSheetRef = useRef<any>(null);
 
   const STEPS = [
     { title: "Personal Info", description: "Your name and email" },
@@ -78,11 +77,6 @@ const ProfileSetupScreen: React.FC = () => {
   const hasExistingPassword =
     Boolean(profileRoot?.hasPassword) || loginMethod === "password";
 
-  React.useEffect(() => {
-    if (showImagePickerSheet) {
-      bottomSheetRef.current?.expand();
-    }
-  }, [showImagePickerSheet]);
   const { theme } = useTheme();
   const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
   const {
@@ -121,10 +115,12 @@ const ProfileSetupScreen: React.FC = () => {
   }, [profileRoot, studentProfile, reset]);
 
   const [completeProfile, { isLoading }] = useCompleteProfileMutation();
-  const [selectedImage, setSelectedImage] = React.useState<string | null>(
-    currentUser?.profilePicture || user?.profilePicture || null,
-  );
+  const [photoDraft, setSelectedImage] = React.useState<string | null>(null);
+  const selectedImage =
+    photoDraft ?? currentUser?.profilePicture ?? user?.profilePicture ?? null;
+  const [pickingImage, setPickingImage] = React.useState(false);
   const [uploadingImage, setUploadingImage] = React.useState(false);
+  const [submitError, setSubmitError] = React.useState("");
 
   const visibleStepCount = STEPS.length - (hasExistingPassword ? 1 : 0);
   const visibleStepNumber =
@@ -174,6 +170,8 @@ const ProfileSetupScreen: React.FC = () => {
   };
 
   const onSubmit = async (data: ProfileFormData) => {
+    if (isLoading || uploadingImage || pickingImage) return;
+    setSubmitError("");
     try {
       const waitForToken = async (attempts = 6, delayMs = 250) => {
         for (let i = 0; i < attempts; i++) {
@@ -201,18 +199,18 @@ const ProfileSetupScreen: React.FC = () => {
 
       if (selectedImage) {
         const isRemote = /^https?:\/\//i.test(selectedImage);
-        const isSameAsExisting =
-          existingProfileUrl && selectedImage === existingProfileUrl;
 
         // Upload only when local or different from existing remote URL
-        if (!isRemote || !isSameAsExisting) {
+        if (!isRemote) {
           setUploadingImage(true);
           try {
             profilePictureUrl = await CloudinaryService.uploadFromUri(
               selectedImage,
               "kampus/student-profiles",
             );
+            setSelectedImage(profilePictureUrl);
           } catch (uploadError: any) {
+            setSubmitError(profileErrorMessage(uploadError));
             Toast.show({
               type: "error",
               text1: "Image Upload Failed",
@@ -224,7 +222,7 @@ const ProfileSetupScreen: React.FC = () => {
           setUploadingImage(false);
         } else {
           // Use existing remote url when user didn't change image
-          profilePictureUrl = existingProfileUrl;
+          profilePictureUrl = selectedImage;
         }
       } else {
         // No selection made this session; keep existing URL if present
@@ -377,147 +375,34 @@ const ProfileSetupScreen: React.FC = () => {
         // After biometric setup screen, they'll be routed to home
         router.push("/(auth)/biometric-setup");
       }
-    } catch (err: any) {
-      // Normalize common RTK Query / fetch error shapes
-      const status = err?.status ?? err?.originalStatus ?? null;
-      const serverData = err?.data ?? err?.response ?? null;
-      const fetchErrorMsg =
-        err?.error || err?.fetchError || err?.message || null;
-      let userMessage = "Please try again";
-
-      if (status === "FETCH_ERROR" || fetchErrorMsg) {
-        userMessage = "Network error. Check your connection and try again.";
-      } else if (status === 401 || status === 403) {
-        userMessage = "Session expired or unauthorized. Please login again.";
-      } else if (serverData) {
-        // Prefer server-provided message when available
-        userMessage =
-          serverData.message ||
-          serverData.error ||
-          JSON.stringify(serverData) ||
-          userMessage;
-      } else if (err?.message) {
-        userMessage = err.message;
-      }
-
-      // Include requestId if present for easier backend correlation
-      if (serverData?.requestId) {
-      }
-
-      Toast.show({
-        type: "error",
-        text1: "Profile Setup Failed",
-        text2: userMessage,
-      });
+    } catch (error: unknown) {
+      const message = profileErrorMessage(error);
+      setSubmitError(message);
+      Toast.show({ type: "error", text1: "Profile not saved", text2: message });
     }
   };
 
-  const handleImagePick = async () => {
+  const handleImagePick = async (source: "gallery" | "camera" = "gallery") => {
+    if (pickingImage || uploadingImage || isLoading) return;
+    setPickingImage(true);
     try {
-      const { status: libraryStatus } =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
-      const { status: cameraStatus } =
-        await ImagePicker.requestCameraPermissionsAsync();
-
-      if (libraryStatus !== "granted" && cameraStatus !== "granted") {
+      const uri = await pickProfilePhoto(source);
+      if (uri) {
+        setSelectedImage(uri);
         Toast.show({
-          type: "error",
-          text1: "Permission Denied",
-          text2: "Camera and gallery permissions are required",
+          type: "success",
+          text1: "Photo selected",
+          text2: "Finish saving your profile to apply it.",
         });
-        return;
-      }
-
-      const cameraAvailable = cameraStatus === "granted";
-      const libraryAvailable = libraryStatus === "granted";
-
-      if (!cameraAvailable && !libraryAvailable) {
-        Toast.show({
-          type: "error",
-          text1: "No Permissions",
-          text2: "Please enable camera or gallery permissions",
-        });
-        return;
-      }
-
-      // Store availability status and open bottom sheet
-      (window as any).__cameraAvailable = cameraAvailable;
-      (window as any).__libraryAvailable = libraryAvailable;
-      setShowImagePickerSheet(true);
-    } catch {
-      Toast.show({
-        type: "error",
-        text1: "Error",
-        text2: "Failed to open image picker",
-      });
-    }
-  };
-
-  const launchCamera = async () => {
-    try {
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ["images"],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.8,
-      });
-
-      if (!result.canceled && result.assets?.[0]) {
-        const imageUri = result.assets[0].uri;
-        convertImageToBase64(imageUri);
-      } else {
-        // User cancelled the picker, reset sheet visibility if needed
       }
     } catch {
       Toast.show({
         type: "error",
-        text1: "Camera Error",
-        text2: "Failed to capture photo",
+        text1: "Couldn’t open this photo",
+        text2: "Try another photo, or take a new one with your camera.",
       });
-    }
-  };
-
-  const launchGallery = async () => {
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.8,
-      });
-
-      if (!result.canceled && result.assets?.[0]) {
-        const imageUri = result.assets[0].uri;
-        convertImageToBase64(imageUri);
-      } else {
-        // User cancelled the picker, reset sheet visibility if needed
-      }
-    } catch {
-      Toast.show({
-        type: "error",
-        text1: "Gallery Error",
-        text2: "Failed to select photo",
-      });
-    }
-  };
-
-  const convertImageToBase64 = async (imageUri: string) => {
-    try {
-      // Just store the URI - let Cloudinary handle the conversion
-      setSelectedImage(imageUri);
-      // Ensure sheet is closed after image selection
-      setShowImagePickerSheet(false);
-      Toast.show({
-        type: "success",
-        text1: "Photo Selected",
-        text2: "Your profile photo has been added",
-      });
-    } catch {
-      Toast.show({
-        type: "error",
-        text1: "Error",
-        text2: "Failed to select image",
-      });
+    } finally {
+      setPickingImage(false);
     }
   };
 
@@ -855,7 +740,8 @@ const ProfileSetupScreen: React.FC = () => {
                     styles.imageUploadContainer,
                     dynamicStyles.imageUploadContainer,
                   ]}
-                  onPress={handleImagePick}
+                  disabled={pickingImage || uploadingImage || isLoading}
+                  onPress={() => void handleImagePick("gallery")}
                 >
                   {selectedImage ? (
                     <>
@@ -900,6 +786,27 @@ const ProfileSetupScreen: React.FC = () => {
                       </Text>
                     </View>
                   )}
+                </TouchableOpacity>
+                <Text
+                  style={{
+                    color: theme.textSecondary,
+                    textAlign: "center",
+                    marginTop: 12,
+                  }}
+                >
+                  {pickingImage
+                    ? "Preparing photo…"
+                    : "Tap the photo to choose from your gallery."}
+                </Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  disabled={pickingImage || uploadingImage || isLoading}
+                  onPress={() => void handleImagePick("camera")}
+                  style={{ padding: 16, alignItems: "center" }}
+                >
+                  <Text style={{ color: theme.primary, fontWeight: "600" }}>
+                    Take a photo instead
+                  </Text>
                 </TouchableOpacity>
               </>
             )}
@@ -950,6 +857,11 @@ const ProfileSetupScreen: React.FC = () => {
               </View>
             )}
 
+            {!!submitError && (
+              <Text accessibilityRole="alert" style={{ color: theme.error, paddingVertical: 12 }}>
+                {submitError}
+              </Text>
+            )}
             {/* Navigation Buttons */}
             <View style={styles.buttonContainer}>
               <TouchableOpacity
@@ -975,7 +887,7 @@ const ProfileSetupScreen: React.FC = () => {
                 <TouchableOpacity
                   style={[styles.submitButton, dynamicStyles.submitButton]}
                   onPress={handleSubmit(onSubmit)}
-                  disabled={isLoading || uploadingImage}
+                  disabled={isLoading || uploadingImage || pickingImage}
                 >
                   {isLoading || uploadingImage ? (
                     <ActivityIndicator color={theme.buttonText} />
@@ -994,7 +906,7 @@ const ProfileSetupScreen: React.FC = () => {
                 <TouchableOpacity
                   style={[styles.submitButton, dynamicStyles.submitButton]}
                   onPress={handleNext}
-                  disabled={isLoading || uploadingImage}
+                  disabled={isLoading || uploadingImage || pickingImage}
                 >
                   <Text
                     style={[
@@ -1010,93 +922,6 @@ const ProfileSetupScreen: React.FC = () => {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-
-      {/* Image Picker Bottom Sheet - Only render when visible */}
-      {showImagePickerSheet && (
-        <BottomSheet
-          ref={bottomSheetRef}
-          snapPoints={[300]}
-          enablePanDownToClose={true}
-          onClose={() => setShowImagePickerSheet(false)}
-          backgroundStyle={{ backgroundColor: theme.surface }}
-          handleIndicatorStyle={{ backgroundColor: theme.textTertiary }}
-        >
-          <BottomSheetView
-            style={[styles.sheetContainer, { backgroundColor: theme.surface }]}
-          >
-            <Text style={[styles.sheetTitle, { color: theme.text }]}>
-              Select Photo
-            </Text>
-
-            {(window as any).__cameraAvailable && (
-              <TouchableOpacity
-                style={[
-                  styles.sheetOption,
-                  { borderBottomColor: theme.divider },
-                ]}
-                onPress={() => {
-                  setShowImagePickerSheet(false);
-                  launchCamera();
-                }}
-              >
-                <MaterialIcons
-                  name="camera-alt"
-                  size={24}
-                  color={theme.primary}
-                />
-                <View style={styles.optionContent}>
-                  <Text style={[styles.optionTitle, { color: theme.text }]}>
-                    Take Photo
-                  </Text>
-                  <Text
-                    style={[
-                      styles.optionDescription,
-                      { color: theme.textSecondary },
-                    ]}
-                  >
-                    Use your camera
-                  </Text>
-                </View>
-                <MaterialIcons
-                  name="chevron-right"
-                  size={24}
-                  color={theme.textTertiary}
-                />
-              </TouchableOpacity>
-            )}
-
-            {(window as any).__libraryAvailable && (
-              <TouchableOpacity
-                style={styles.sheetOption}
-                onPress={() => {
-                  setShowImagePickerSheet(false);
-                  launchGallery();
-                }}
-              >
-                <MaterialIcons name="image" size={24} color={theme.primary} />
-                <View style={styles.optionContent}>
-                  <Text style={[styles.optionTitle, { color: theme.text }]}>
-                    Choose from Gallery
-                  </Text>
-                  <Text
-                    style={[
-                      styles.optionDescription,
-                      { color: theme.textSecondary },
-                    ]}
-                  >
-                    Select from your device
-                  </Text>
-                </View>
-                <MaterialIcons
-                  name="chevron-right"
-                  size={24}
-                  color={theme.textTertiary}
-                />
-              </TouchableOpacity>
-            )}
-          </BottomSheetView>
-        </BottomSheet>
-      )}
     </SafeAreaView>
   );
 };

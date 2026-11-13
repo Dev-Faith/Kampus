@@ -128,7 +128,7 @@ export default function PropertiesScreen() {
   const handleDeleteProperty = (propertyId: string, propertyTitle: string) => {
     Alert.alert(
       "Delete Property",
-      `Are you sure you want to delete "${propertyTitle}"? This will permanently remove the listing and active student reservations.`,
+      `Are you sure you want to delete "${propertyTitle}"? Only listings without booking history can be deleted.`,
       [
         { text: "Cancel", onPress: () => {}, style: "cancel" },
         {
@@ -171,8 +171,8 @@ export default function PropertiesScreen() {
         "Status Live",
         `Lodge marked as ${newStatus.toUpperCase()}. Students will see this live immediately.`,
       );
-    } catch {
-      Alert.alert("Update Failed", "Could not update property status.");
+    } catch (error: any) {
+      Alert.alert("Update Failed", error?.data?.message || "Could not update property status.");
     } finally {
       setTargetProperty(null);
     }
@@ -833,7 +833,7 @@ export default function PropertiesScreen() {
                     { color: theme.textSecondary },
                   ]}
                 >
-                  Temporarily hidden while repairs are ongoing
+                  Unavailable for booking while repairs are ongoing
                 </Text>
               </View>
             </TouchableOpacity>

@@ -11,7 +11,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useAppSelector } from "@/store/hooks";
 import { Amenity, LodgeImage } from "@/types";
 import { formatCurrency } from "@/utils/formatters";
-import { accommodationCategoryLabel, FUTMINNA_AREAS } from "@/utils/constants";
+import { accommodationCategoryLabel, FUTMINNA_AREAS, WEBSITE_URL } from "@/utils/constants";
 import { MaterialIcons } from "@expo/vector-icons";
 import DateTimePicker, {
   DateTimePickerEvent,
@@ -441,7 +441,7 @@ export default function PropertyDetailScreen() {
       const priceText = lodge.rent ? `${formatCurrency(lodge.rent)}/yr` : "";
       await Share.share({
         title: lodge.title,
-        message: `Check out ${lodge.title} in ${lodge.city}, ${lodge.state} (${priceText}) on Kampus! http://kampus.ng/lodge/${lodge.id}`,
+        message: `Check out ${lodge.title} in ${lodge.city}, ${lodge.state} (${priceText}) on Kampus! ${WEBSITE_URL}/lodges/${encodeURIComponent(lodge.id)}`,
       });
     } catch {
       // Ignored

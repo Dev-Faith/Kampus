@@ -10,7 +10,7 @@ const canonical = {
   downloadUrl: "/kampus-v1.0.1.apk",
 };
 
-function serve(release, origin = "https://kampus.muyiwa.dev") {
+function serve(release, origin = "https://www.kampus.homes") {
   return async (url) => {
     if (url === api + "/app/update-source")
       return Response.json({
@@ -29,7 +29,7 @@ test("a newer installed build wins even if the published version label looks new
   const update = await findAndroidUpdate(api, 1, serve(canonical));
   assert.equal(
     update.downloadUrl,
-    "https://kampus.muyiwa.dev/kampus-v1.0.1.apk",
+    "https://www.kampus.homes/kampus-v1.0.1.apk",
   );
 });
 test("a rebuilt APK with the same version label and a changed publisher both work", async () => {
@@ -46,11 +46,11 @@ test("a rebuilt APK with the same version label and a changed publisher both wor
 });
 test("rejects a downgrade transport, external APK, malformed release or wrong application", async () => {
   for (const downloadUrl of [
-    "http://kampus.muyiwa.dev/a.apk",
+    "http://www.kampus.homes/a.apk",
     "//elsewhere.test/a.apk",
     "intent://a.apk",
     "/some-page",
-    "https://name:pass@kampus.muyiwa.dev/a.apk",
+    "https://name:pass@www.kampus.homes/a.apk",
   ]) {
     await assert.rejects(
       findAndroidUpdate(api, 1, serve({ ...canonical, downloadUrl })),
