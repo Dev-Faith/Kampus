@@ -22,7 +22,7 @@ import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, TextInput, useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import Toast from "react-native-toast-message";
+import { AppToast } from "@/components/ui/AppToast";
 import { Provider } from "react-redux";
 
 const defaultTextProps = (Text as any).defaultProps || {};
@@ -43,16 +43,17 @@ interface RootProviderProps {
 
 export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
   const systemColorScheme = useColorScheme();
-  const [isDarkTheme, setIsDarkTheme] = useState(false);
-  const [hasStoredTheme, setHasStoredTheme] = useState(false);
+  const [themePreference, setThemePreference] = useState<
+    "light" | "dark" | null
+  >(null);
+  const isDarkTheme =
+    themePreference === null
+      ? systemColorScheme === "dark"
+      : themePreference === "dark";
 
   useEffect(() => {
-    if (!hasStoredTheme) {
-      const isDark = systemColorScheme === "dark";
-      setIsDarkTheme(isDark);
-      store.dispatch(setDarkTheme(isDark));
-    }
-  }, [hasStoredTheme, systemColorScheme]);
+    store.dispatch(setDarkTheme(isDarkTheme));
+  }, [isDarkTheme]);
 
   useEffect(() => {
     // Delay session restoration to allow AsyncStorage native module to initialize
@@ -68,15 +69,7 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
         // Restore theme preference
         const storedTheme = await StorageService.getThemePreference();
         if (storedTheme === "dark" || storedTheme === "light") {
-          const isDark = storedTheme === "dark";
-          setHasStoredTheme(true);
-          setIsDarkTheme(isDark);
-          store.dispatch(setDarkTheme(isDark));
-        } else {
-          setHasStoredTheme(false);
-          const isDark = systemColorScheme === "dark";
-          setIsDarkTheme(isDark);
-          store.dispatch(setDarkTheme(isDark));
+          setThemePreference(storedTheme);
         }
 
         const tokens = await StorageService.getTokens();
@@ -112,10 +105,7 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
             refreshToken: tokens.refreshToken,
           });
 
-          const rawRole =
-            userRole ||
-            (user as any)?.role ||
-            "student";
+          const rawRole = userRole || (user as any)?.role || "student";
           const resolvedRole: "student" | "landlord" =
             String(rawRole).toLowerCase() === "landlord"
               ? "landlord"
@@ -160,9 +150,7 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
 
   const handleToggleTheme = () => {
     const newTheme = !isDarkTheme;
-    setIsDarkTheme(newTheme);
-    setHasStoredTheme(true);
-    store.dispatch(setDarkTheme(newTheme));
+    setThemePreference(newTheme ? "dark" : "light");
     StorageService.setThemePreference(newTheme ? "dark" : "light").catch(
       (err) =>
         console.warn("[RootProvider] Failed to persist theme preference:", err),
@@ -170,12 +158,9 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
   };
 
   const handleSetTheme = (isDark: boolean) => {
-    setIsDarkTheme(isDark);
-    setHasStoredTheme(true);
-    store.dispatch(setDarkTheme(isDark));
-    StorageService.setThemePreference(isDark ? "dark" : "light").catch(
-      (err) =>
-        console.warn("[RootProvider] Failed to persist theme preference:", err),
+    setThemePreference(isDark ? "dark" : "light");
+    StorageService.setThemePreference(isDark ? "dark" : "light").catch((err) =>
+      console.warn("[RootProvider] Failed to persist theme preference:", err),
     );
   };
 
@@ -191,7 +176,7 @@ export const RootProvider: React.FC<RootProviderProps> = ({ children }) => {
           <SafeAreaProvider>
             <BottomSheetModalProvider>
               {children}
-              <Toast />
+              <AppToast />
             </BottomSheetModalProvider>
           </SafeAreaProvider>
         </ThemeProvider>

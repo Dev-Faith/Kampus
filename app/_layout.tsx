@@ -101,7 +101,6 @@ function RootLayoutContent() {
 
   return (
     <>
-    <UpdateNotice />
     <Stack
       screenOptions={{
         headerShown: false,
@@ -142,6 +141,7 @@ function RootLayoutContent() {
         }}
       />
     </Stack>
+    <UpdateNotice />
     </>
   );
 }

@@ -5,6 +5,7 @@ import React from "react";
 import {
   Pressable,
   StyleSheet,
+  Text,
   TextInput,
   TouchableOpacity,
   View,
@@ -49,6 +50,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
             },
           ]}
           onChangeText={onSearch}
+          accessibilityLabel="Search homes"
           placeholder={placeholder}
           placeholderTextColor={theme.inputPlaceholder}
           value={searchQuery}
@@ -57,6 +59,8 @@ export const SearchBar: React.FC<SearchBarProps> = ({
         {searchQuery.length > 0 && (
           <TouchableOpacity
             onPress={() => onSearch("")}
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
             hitSlop={8}
             style={styles.clearButton}
           >
@@ -72,22 +76,31 @@ export const SearchBar: React.FC<SearchBarProps> = ({
       {onOpenFilters && (
         <Pressable
           onPress={onOpenFilters}
+          accessibilityRole="button"
+          accessibilityLabel={
+            activeFilterCount
+              ? `Filters, ${activeFilterCount} active`
+              : "Open filters"
+          }
           hitSlop={8}
           style={[
             styles.filterButton,
             {
               backgroundColor:
-                activeFilterCount > 0
-                  ? theme.accentCoral
-                  : theme.primary,
+                activeFilterCount > 0 ? theme.accentCoral : theme.primary,
             },
           ]}
         >
           <Ionicons
             name="options-outline"
             size={18}
-            color={theme.buttonText}
+            color={activeFilterCount > 0 ? theme.textOn : theme.buttonText}
           />
+          {activeFilterCount > 0 && (
+            <View style={styles.filterCount}>
+              <Text style={styles.filterCountText}>{activeFilterCount}</Text>
+            </View>
+          )}
         </Pressable>
       )}
     </View>
@@ -103,8 +116,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 14,
     paddingVertical: 6,
-    borderRadius: radius.lg,
-    minHeight: 54,
+    borderRadius: 18,
+    minHeight: 58,
     borderWidth: 1,
   },
   leftItems: {
@@ -123,11 +136,27 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   filterButton: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
     marginLeft: 8,
+  },
+  filterCount: {
+    position: "absolute",
+    right: -3,
+    top: -3,
+    backgroundColor: "#201B17",
+    borderRadius: 9,
+    minWidth: 17,
+    height: 17,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  filterCountText: {
+    color: "#FFFFFF",
+    fontSize: 9,
+    fontFamily: typography.fonts.bold,
   },
 });

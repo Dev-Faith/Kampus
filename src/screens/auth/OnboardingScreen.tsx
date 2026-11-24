@@ -18,6 +18,7 @@ import React, { useRef, useState } from "react";
 import {
   Dimensions,
   FlatList,
+  type FlatListInstance,
   NativeScrollEvent,
   NativeSyntheticEvent,
   StyleSheet,
@@ -79,7 +80,7 @@ const OnboardingScreen: React.FC = () => {
   const dispatch = useAppDispatch();
   const { theme, isDark } = useTheme();
   const [currentIndex, setCurrentIndex] = useState(0);
-  const flatListRef = useRef<FlatList>(null);
+  const flatListRef = useRef<FlatListInstance>(null);
 
   const markOnboardingCompleted = async () => {
     try {

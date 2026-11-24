@@ -19,7 +19,7 @@ import { Image } from "expo-image";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -144,10 +144,10 @@ export default function EditPropertyScreen() {
       : ((amenitiesData as any)?.data ?? [])
   ) as Amenity[];
 
-  // Populate data when property is fetched
-  useEffect(() => {
-    if (!property) return;
-
+  // Initialize each unit's draft once; background refetches must not erase edits.
+  const [draftPropertyId, setDraftPropertyId] = useState<string | null>(null);
+  if (property && property.id !== draftPropertyId) {
+    setDraftPropertyId(property.id);
     setFormData({
       buildingId: property.buildingId ?? "",
       buildingName: property.building?.name ?? "",
@@ -199,7 +199,7 @@ export default function EditPropertyScreen() {
         progress: 0,
       })),
     );
-  }, [property]);
+  }
 
   const handleChange = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));

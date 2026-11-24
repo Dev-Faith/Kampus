@@ -455,7 +455,7 @@ const LoginScreen: React.FC = () => {
                 size="lg"
                 loading={isLoading}
                 disabled={isLoading}
-                onPress={handleSubmit(onSubmit)}
+                onPress={() => void handleSubmit(onSubmit)()}
                 fullWidth
               />
             </View>

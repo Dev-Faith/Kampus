@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { findAndroidUpdate } from "../src/updates/release.ts";
+import { checkUpdateNotification } from "../src/updates/notificationCheck.ts";
 
 const api = "https://api.example.test/api";
 const canonical = {
@@ -75,4 +76,94 @@ test("a missing feed is a failed check and never a download prompt", async () =>
   await assert.rejects(
     findAndroidUpdate(api, 1, async () => new Response("", { status: 404 })),
   );
+});
+
+test("rejects a feed redirected to a different publisher", async () => {
+  await assert.rejects(
+    findAndroidUpdate(api, 1, async (url) => {
+      if (url.endsWith("/app/update-source"))
+        return Response.json({
+          data: { manifestUrl: "https://www.kampus.homes/api/app/latest" },
+        });
+      const response = Response.json(canonical);
+      Object.defineProperty(response, "url", {
+        value: "https://other.example/api/app/latest",
+      });
+      return response;
+    }),
+  );
+});
+
+function notificationFixture() {
+  const calls = [];
+  let remembered = 0;
+  return {
+    calls,
+    deps: {
+      canNotify: async () => true,
+      findUpdate: async () => canonical,
+      lastNotified: async () => remembered,
+      notify: async (release) => calls.push(["notify", release.versionCode]),
+      remember: async (build) => {
+        remembered = build;
+        calls.push(["remember", build]);
+      },
+      dismiss: async () => calls.push(["dismiss"]),
+    },
+  };
+}
+
+test("background check sends one notification per build, then notifies for a later release", async () => {
+  const { deps, calls } = notificationFixture();
+  await checkUpdateNotification(deps);
+  await checkUpdateNotification(deps);
+  deps.findUpdate = async () => ({ ...canonical, versionCode: 3 });
+  await checkUpdateNotification(deps);
+  assert.deepEqual(calls, [
+    ["notify", 2],
+    ["remember", 2],
+    ["notify", 3],
+    ["remember", 3],
+  ]);
+});
+
+test("denied notifications skip the background network check", async () => {
+  const { deps, calls } = notificationFixture();
+  deps.canNotify = async () => false;
+  deps.findUpdate = async () =>
+    assert.fail("must not fetch without permission");
+  await checkUpdateNotification(deps);
+  assert.deepEqual(calls, []);
+});
+
+test("an installed or newer build clears the obsolete notification", async () => {
+  const { deps, calls } = notificationFixture();
+  deps.findUpdate = async () => null;
+  await checkUpdateNotification(deps);
+  assert.deepEqual(calls, [["dismiss"]]);
+});
+
+test("an offline background check does not record an announcement", async () => {
+  const { deps, calls } = notificationFixture();
+  deps.findUpdate = async () => {
+    throw new Error("offline");
+  };
+  await assert.rejects(checkUpdateNotification(deps));
+  assert.deepEqual(calls, []);
+});
+
+test("notification scheduling failure remains retryable", async () => {
+  const { deps, calls } = notificationFixture();
+  const notify = deps.notify;
+  deps.notify = async () => {
+    throw new Error("delivery error");
+  };
+  await assert.rejects(checkUpdateNotification(deps));
+  assert.deepEqual(calls, []);
+  deps.notify = notify;
+  await checkUpdateNotification(deps);
+  assert.deepEqual(calls, [
+    ["notify", 2],
+    ["remember", 2],
+  ]);
 });

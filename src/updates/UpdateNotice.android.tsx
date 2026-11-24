@@ -3,7 +3,7 @@ import * as Application from "expo-application";
 import * as BackgroundTask from "expo-background-task";
 import * as TaskManager from "expo-task-manager";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
   Alert,
   AppState,
@@ -22,15 +22,38 @@ import {
 } from "./androidRuntime";
 import type { AndroidRelease } from "./release";
 import type { NotificationResponse } from "expo-notifications";
+import {
+  getAvailableUpdate,
+  reportAvailableUpdate,
+  subscribeToUpdates,
+} from "./availability";
+import { UpdateBanner } from "./UpdateBanner";
 
-const promptedKey = "@kampus/updates/last-prompted-build";
 const permissionKey = "@kampus/updates/asked-permission";
 let checking: ReturnType<typeof checkInstalledBuild> | undefined;
 function latestRelease() {
-  checking ??= checkInstalledBuild().finally(() => {
-    checking = undefined;
-  });
+  checking ??= checkInstalledBuild()
+    .then((release) => {
+      reportAvailableUpdate(release);
+      return release;
+    })
+    .finally(() => {
+      checking = undefined;
+    });
   return checking;
+}
+
+async function downloadLatest() {
+  try {
+    const release = await latestRelease();
+    if (release) await openDownload(release);
+    else Alert.alert("Kampus is up to date");
+  } catch {
+    Alert.alert(
+      "Couldn’t check for an update",
+      "Please try again when you’re online.",
+    );
+  }
 }
 
 function openDownload(release: AndroidRelease) {
@@ -51,7 +74,7 @@ function offerDownload(release: AndroidRelease) {
       {
         text: "Download update",
         onPress: () => {
-          void openDownload(release);
+          void downloadLatest();
         },
       },
     ],
@@ -89,6 +112,13 @@ async function enableAlerts(manual = false) {
 }
 
 export function UpdateNotice() {
+  const release = useSyncExternalStore(
+    subscribeToUpdates,
+    getAvailableUpdate,
+    () => null,
+  );
+  const [dismissedBuild, setDismissedBuild] = useState(0);
+  const [downloading, setDownloading] = useState(false);
   useEffect(() => {
     if (!supported) return;
     let mounted = true;
@@ -109,16 +139,6 @@ export function UpdateNotice() {
           const notifications = await import("expo-notifications");
           await notifications.dismissNotificationAsync(notificationId);
           return;
-        }
-        const prompted = Number(await AsyncStorage.getItem(promptedKey));
-        if (
-          mounted &&
-          !handledTap &&
-          AppState.currentState === "active" &&
-          prompted < release.versionCode
-        ) {
-          await AsyncStorage.setItem(promptedKey, String(release.versionCode));
-          if (mounted) offerDownload(release);
         }
       } catch {
         // Offline checks are silent. The next foreground or background check retries.
@@ -143,10 +163,6 @@ export function UpdateNotice() {
           .then(async (release) => {
             if (!mounted) return;
             if (release) {
-              await AsyncStorage.setItem(
-                promptedKey,
-                String(release.versionCode),
-              );
               await openDownload(release);
             } else Alert.alert("Kampus is up to date");
           })
@@ -169,21 +185,44 @@ export function UpdateNotice() {
     const state = AppState.addEventListener("change", (next) => {
       if (next === "active") void onActive();
     });
+    // Long app sessions also discover releases; inactive sessions use WorkManager.
+    const interval = setInterval(() => {
+      void onActive();
+    }, 300000);
     void start().catch(() => {
       void onActive();
     });
     return () => {
       mounted = false;
       state.remove();
+      clearInterval(interval);
       subscription?.remove();
     };
   }, []);
-  return null;
+  if (!supported || !release || release.versionCode <= dismissedBuild)
+    return null;
+  return (
+    <UpdateBanner
+      release={release}
+      busy={downloading}
+      dismiss={() => setDismissedBuild(release.versionCode)}
+      download={() => {
+        if (downloading) return;
+        setDownloading(true);
+        void downloadLatest().finally(() => setDownloading(false));
+      }}
+    />
+  );
 }
 
 export function AppUpdatesRow() {
   const { theme } = useTheme();
   const [busy, setBusy] = useState(false);
+  const release = useSyncExternalStore(
+    subscribeToUpdates,
+    getAvailableUpdate,
+    () => null,
+  );
   if (!supported) return null;
   async function check() {
     setBusy(true);
@@ -197,7 +236,7 @@ export function AppUpdatesRow() {
       Alert.alert(
         "You’re up to date",
         enabled
-          ? "Kampus will notify you when a newer APK is available."
+          ? "Update notifications are enabled. Android controls when background checks run."
           : "To receive update alerts, allow App updates in your Android notification settings.",
         enabled
           ? [{ text: "Done" }]
@@ -243,9 +282,11 @@ export function AppUpdatesRow() {
         >
           {busy
             ? "Checking…"
-            : "Version " +
-              Application.nativeApplicationVersion +
-              " · Check for an update"}
+            : release
+              ? "Version " + release.version + " available · Download update"
+              : "Version " +
+                Application.nativeApplicationVersion +
+                " · Check for an update"}
         </Text>
       </View>
       <MaterialIcons

@@ -19,40 +19,166 @@ export const AMENITIES = [
 
 export const ACCOMMODATION_CATEGORIES = [
   { id: "all", name: "All", icon: "apps" },
-  { id: "single_room_shared", name: "Single room (toilet outside the room, no kitchen)", icon: "door" },
+  {
+    id: "single_room_shared",
+    name: "Single room (toilet outside the room, no kitchen)",
+    icon: "door",
+  },
   { id: "self_contained", name: "Self-contained apartment", icon: "home" },
-  { id: "one_bedroom_flat", name: "One-bedroom flat (room and parlour)", icon: "building" },
+  {
+    id: "one_bedroom_flat",
+    name: "One-bedroom flat (room and parlour)",
+    icon: "building",
+  },
   { id: "two_bedroom_flat", name: "Two-bedroom flat", icon: "layers" },
 ];
 
 export const NIGERIAN_UNIVERSITIES = [
-  { id: "all", name: "All Campuses", shortName: "All Campuses", state: "All", comingSoon: false },
-  { id: "futminna", name: "Federal University of Technology, Minna", shortName: "FUTMINNA", state: "Niger", comingSoon: false },
-  { id: "unilag", name: "University of Lagos", shortName: "UNILAG", state: "Lagos", comingSoon: true },
-  { id: "ui", name: "University of Ibadan", shortName: "UI", state: "Oyo", comingSoon: true },
-  { id: "oau", name: "Obafemi Awolowo University", shortName: "OAU", state: "Osun", comingSoon: true },
-  { id: "futa", name: "Federal University of Technology, Akure", shortName: "FUTA", state: "Ondo", comingSoon: true },
-  { id: "unn", name: "University of Nigeria, Nsukka", shortName: "UNN", state: "Enugu", comingSoon: true },
-  { id: "unilorin", name: "University of Ilorin", shortName: "UNILORIN", state: "Kwara", comingSoon: true },
-  { id: "uniben", name: "University of Benin", shortName: "UNIBEN", state: "Edo", comingSoon: true },
-  { id: "covenant", name: "Covenant University", shortName: "Covenant", state: "Ogun", comingSoon: true },
-  { id: "lasu", name: "Lagos State University", shortName: "LASU", state: "Lagos", comingSoon: true },
-  { id: "abu", name: "Ahmadu Bello University", shortName: "ABU", state: "Kaduna", comingSoon: true },
+  {
+    id: "all",
+    name: "All Campuses",
+    shortName: "All Campuses",
+    state: "All",
+    comingSoon: false,
+  },
+  {
+    id: "futminna",
+    name: "Federal University of Technology, Minna",
+    shortName: "FUTMINNA",
+    state: "Niger",
+    comingSoon: false,
+  },
+  {
+    id: "unilag",
+    name: "University of Lagos",
+    shortName: "UNILAG",
+    state: "Lagos",
+    comingSoon: true,
+  },
+  {
+    id: "ui",
+    name: "University of Ibadan",
+    shortName: "UI",
+    state: "Oyo",
+    comingSoon: true,
+  },
+  {
+    id: "oau",
+    name: "Obafemi Awolowo University",
+    shortName: "OAU",
+    state: "Osun",
+    comingSoon: true,
+  },
+  {
+    id: "futa",
+    name: "Federal University of Technology, Akure",
+    shortName: "FUTA",
+    state: "Ondo",
+    comingSoon: true,
+  },
+  {
+    id: "unn",
+    name: "University of Nigeria, Nsukka",
+    shortName: "UNN",
+    state: "Enugu",
+    comingSoon: true,
+  },
+  {
+    id: "unilorin",
+    name: "University of Ilorin",
+    shortName: "UNILORIN",
+    state: "Kwara",
+    comingSoon: true,
+  },
+  {
+    id: "uniben",
+    name: "University of Benin",
+    shortName: "UNIBEN",
+    state: "Edo",
+    comingSoon: true,
+  },
+  {
+    id: "covenant",
+    name: "Covenant University",
+    shortName: "Covenant",
+    state: "Ogun",
+    comingSoon: true,
+  },
+  {
+    id: "lasu",
+    name: "Lagos State University",
+    shortName: "LASU",
+    state: "Lagos",
+    comingSoon: true,
+  },
+  {
+    id: "abu",
+    name: "Ahmadu Bello University",
+    shortName: "ABU",
+    state: "Kaduna",
+    comingSoon: true,
+  },
 ];
 
 export const FUTMINNA_AREAS = [
-  { id: "gidankwano", name: "Gidankwano", campus: "Gidankwano Campus", campusGroup: "gidan-kwano" },
-  { id: "gidanpainti", name: "Gidanpainti", campus: "Gidankwano Campus", campusGroup: "gidan-kwano" },
-  { id: "gidanmangoro", name: "Gidanmangoro", campus: "Gidankwano Campus", campusGroup: "gidan-kwano" },
-  { id: "dama", name: "Dama", campus: "Gidankwano Campus", campusGroup: "gidan-kwano" },
-  { id: "bosso_front", name: "Front of school", campus: "Bosso Campus", campusGroup: "bosso" },
-  { id: "bosso_back", name: "Back of school", campus: "Bosso Campus", campusGroup: "bosso" },
+  {
+    id: "gidankwano",
+    name: "Gidankwano",
+    campus: "Gidankwano Campus",
+    campusGroup: "gidan-kwano",
+  },
+  {
+    id: "gidanpainti",
+    name: "Gidanpainti",
+    campus: "Gidankwano Campus",
+    campusGroup: "gidan-kwano",
+  },
+  {
+    id: "gidanmangoro",
+    name: "Gidanmangoro",
+    campus: "Gidankwano Campus",
+    campusGroup: "gidan-kwano",
+  },
+  {
+    id: "dama",
+    name: "Dama",
+    campus: "Gidankwano Campus",
+    campusGroup: "gidan-kwano",
+  },
+  {
+    id: "bosso_front",
+    name: "Front of school",
+    campus: "Bosso Campus",
+    campusGroup: "bosso",
+  },
+  {
+    id: "bosso_back",
+    name: "Back of school",
+    campus: "Bosso Campus",
+    campusGroup: "bosso",
+  },
 ];
 
-export const accommodationCategoryLabel = (category?: string | null): string => {
+export const accommodationCategoryLabel = (
+  category?: string | null,
+): string => {
   const match = ACCOMMODATION_CATEGORIES.find((item) => item.id === category);
-  return match?.name ?? (category ? category.replace(/[_-]+/g, " ") : "Accommodation");
+  return (
+    match?.name ??
+    (category ? category.replace(/[_-]+/g, " ") : "Accommodation")
+  );
 };
+
+export const shortUnitCategory = (category?: string | null) =>
+  ({
+    all: "All homes",
+    single_room_shared: "Single room",
+    self_contained: "Self-contained",
+    one_bedroom_flat: "1-bedroom flat",
+    two_bedroom_flat: "2-bedroom flat",
+  })[category ?? ""] ??
+  category?.replace(/[_-]+/g, " ") ??
+  "Accommodation";
 
 export const OTP_EXPIRY_SECONDS = 300; // 5 minutes
 export const OTP_RESEND_COOLDOWN_SECONDS = 30;

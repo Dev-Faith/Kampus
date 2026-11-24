@@ -1038,7 +1038,7 @@ export default function BookingDetailScreen() {
               ]}
             >
               <Text style={[styles.specialReqText, { color: theme.text }]}>
-                "{bookingData.specialRequests}"
+                “{bookingData.specialRequests}”
               </Text>
             </View>
           </View>

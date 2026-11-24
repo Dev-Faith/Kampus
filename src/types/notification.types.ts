@@ -6,10 +6,10 @@ export interface Notification {
   id: string;
   title: string;
   message: string;
-  type: "booking" | "payment" | "inspection" | "roommate" | "security" | "system" | "other";
+  type: string;
   timestamp: string;
   isRead: boolean;
-  data?: Record<string, any>;
+  data?: Record<string, unknown>;
 }
 
 export interface NotificationsResponse {

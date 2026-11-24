@@ -1,100 +1,98 @@
-import { radius, shadows, typography } from "@/constants/theme";
-import { ACCOMMODATION_CATEGORIES } from "@/utils/constants";
+import { typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
-import { MotionPressable } from "@/components/ui/MotionPressable";
-import React, { useState } from "react";
+import { ACCOMMODATION_CATEGORIES, shortUnitCategory } from "@/utils/constants";
+import { MaterialIcons } from "@expo/vector-icons";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { MotionPressable } from "./ui/MotionPressable";
 
-interface CategoryTabProps {
-  onCategoryChange?: (category: string) => void;
-  selectedCategory?: string;
-}
-
-export const CategoryTab: React.FC<CategoryTabProps> = ({
+const icons: Record<string, keyof typeof MaterialIcons.glyphMap> = {
+  all: "grid-view",
+  single_room_shared: "meeting-room",
+  self_contained: "home",
+  one_bedroom_flat: "weekend",
+  two_bedroom_flat: "apartment",
+};
+export function CategoryTab({
+  selectedCategory = "all",
   onCategoryChange,
-  selectedCategory,
-}) => {
-  const [activeCategory, setActiveCategory] = useState("all");
-  const { theme, isDark } = useTheme();
-
-  const current = (selectedCategory || activeCategory).toLowerCase();
-
-  const handleCategoryPress = (categoryId: string) => {
-    setActiveCategory(categoryId);
-    onCategoryChange?.(categoryId);
-  };
-
+}: {
+  selectedCategory?: string;
+  onCategoryChange?: (category: string) => void;
+}) {
+  const { theme } = useTheme();
   return (
-    <View style={styles.container}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-      >
-        {ACCOMMODATION_CATEGORIES.map((cat) => {
-          const isActive = current === cat.id;
-
-          return (
-            <MotionPressable
-              key={cat.id}
-              scaleTo={0.95}
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.row}
+    >
+      {ACCOMMODATION_CATEGORIES.map((category) => {
+        const selected = selectedCategory.toLowerCase() === category.id;
+        return (
+          <MotionPressable
+            key={category.id}
+            accessibilityRole="button"
+            accessibilityLabel={`Filter by ${shortUnitCategory(category.id)}`}
+            accessibilityState={{ selected }}
+            aria-selected={selected}
+            onPress={() => onCategoryChange?.(category.id)}
+            style={styles.item}
+          >
+            <View
               style={[
-                styles.pill,
-                isActive ? shadows.subtle : shadows.none,
+                styles.icon,
                 {
-                  backgroundColor: isActive
+                  backgroundColor: selected
                     ? theme.primary
-                    : isDark
-                      ? theme.surface
-                      : "#FFFFFF",
-                  borderColor: isActive ? theme.primary : theme.cardBorder,
+                    : theme.surfaceVariant,
+                  borderColor: selected ? theme.primary : theme.border,
                 },
               ]}
-              onPress={() => handleCategoryPress(cat.id)}
             >
-              <Text
-                style={[
-                  styles.pillText,
-                  {
-                    color: isActive ? theme.buttonText : theme.text,
-                    fontFamily: isActive
-                      ? typography.fonts.bold
-                      : typography.fonts.medium,
-                  },
-                ]}
-              >
-                {cat.name}
-              </Text>
-            </MotionPressable>
-          );
-        })}
-      </ScrollView>
-    </View>
+              <MaterialIcons
+                name={icons[category.id]}
+                size={23}
+                color={selected ? theme.buttonText : theme.textSecondary}
+              />
+            </View>
+            <Text
+              style={[
+                styles.label,
+                { color: selected ? theme.text : theme.textSecondary },
+              ]}
+            >
+              {shortUnitCategory(category.id)}
+            </Text>
+            <View
+              style={[
+                styles.indicator,
+                {
+                  backgroundColor: selected ? theme.accentCoral : "transparent",
+                },
+              ]}
+            />
+          </MotionPressable>
+        );
+      })}
+    </ScrollView>
   );
-};
-
+}
 export default CategoryTab;
-
 const styles = StyleSheet.create({
-  container: {
-    paddingVertical: 0,
-  },
-  scrollContent: {
-    flexDirection: "row",
-    gap: 8,
-    paddingVertical: 2,
-  },
-  pill: {
-    flexDirection: "row",
+  row: { gap: 20, paddingHorizontal: 22, paddingTop: 4, paddingBottom: 0 },
+  item: { alignItems: "center", gap: 9, minWidth: 66 },
+  icon: {
+    width: 48,
+    height: 48,
+    borderRadius: 17,
     alignItems: "center",
-    gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: radius.pill,
+    justifyContent: "center",
     borderWidth: 1,
   },
-  pillText: {
-    fontSize: 13,
-                  letterSpacing: 0,
+  label: {
+    fontFamily: typography.fonts.semiBold,
+    fontSize: 11,
+    lineHeight: 17,
   },
+  indicator: { height: 3, width: 20, borderRadius: 2, marginTop: 2 },
 });

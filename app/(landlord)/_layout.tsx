@@ -109,7 +109,7 @@ export default function LandlordLayout() {
             <MaterialIcons
               name={focused ? "dashboard" : "dashboard"}
               size={24}
-              color={color}
+              color={typeof color === "string" ? color : theme.textSecondary}
             />
           ),
         }}
@@ -122,7 +122,7 @@ export default function LandlordLayout() {
             <MaterialIcons
               name={focused ? "apartment" : "apartment"}
               size={24}
-              color={color}
+              color={typeof color === "string" ? color : theme.textSecondary}
             />
           ),
           headerShown: false,
@@ -136,7 +136,7 @@ export default function LandlordLayout() {
             <MaterialIcons
               name={focused ? "calendar-today" : "calendar-today"}
               size={24}
-              color={color}
+              color={typeof color === "string" ? color : theme.textSecondary}
             />
           ),
           tabBarBadge: pendingCount > 0 ? pendingCount : undefined,
@@ -156,7 +156,7 @@ export default function LandlordLayout() {
             <MaterialIcons
               name={focused ? "person" : "person-outline"}
               size={24}
-              color={color}
+              color={typeof color === "string" ? color : theme.textSecondary}
             />
           ),
         }}

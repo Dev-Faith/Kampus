@@ -12,6 +12,7 @@ import {
 import type { LodgeBuildingSummary } from "@/types/lodge.types";
 import { createApi } from "@reduxjs/toolkit/query/react";
 import { baseQueryWithReauth } from "./baseQuery";
+import { landlordBookingDetail } from "@/utils/landlord-booking-detail";
 
 type LandlordCompleteProfileRequest = {
   profileData: Partial<LandlordUser>;
@@ -138,6 +139,12 @@ export const landlordApi = createApi({
       providesTags: ["Bookings"],
     }),
 
+    getLandlordBooking: builder.query<BookingConfirmationRequest, string>({
+      query: id => `/bookings/${encodeURIComponent(id)}`,
+      transformResponse: landlordBookingDetail,
+      providesTags: ["Bookings"],
+    }),
+
     getLandlordBookingsSummary: builder.query<
       LandlordBookingSummaryResponse,
       void
@@ -210,6 +217,7 @@ export const {
   useDeletePropertyMutation,
   // Bookings hooks
   useGetLandlordBookingsQuery,
+  useGetLandlordBookingQuery,
   useGetLandlordBookingsSummaryQuery,
   useConfirmBookingMutation,
   useRejectBookingMutation,

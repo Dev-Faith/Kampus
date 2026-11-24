@@ -113,7 +113,7 @@ export default function TabsLayout() {
             <MaterialIcons
               name={focused ? "explore" : "explore"}
               size={24}
-              color={color}
+              color={typeof color === "string" ? color : theme.textSecondary}
             />
           ),
         }}
@@ -126,7 +126,7 @@ export default function TabsLayout() {
             <MaterialIcons
               name={focused ? "bookmark" : "bookmark-border"}
               size={24}
-              color={color}
+              color={typeof color === "string" ? color : theme.textSecondary}
             />
           ),
           tabBarBadge: shouldFetchBookingsBadge && !bookingsError && bookingsCount > 0 ? bookingsCount : undefined,
@@ -146,7 +146,7 @@ export default function TabsLayout() {
             <MaterialIcons
               name={focused ? "person" : "person-outline"}
               size={24}
-              color={color}
+              color={typeof color === "string" ? color : theme.textSecondary}
             />
           ),
         }}

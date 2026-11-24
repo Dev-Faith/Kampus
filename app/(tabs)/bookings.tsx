@@ -361,7 +361,7 @@ export default function Channels() {
               <Text style={{ color: page >= totalPages ? theme.textSecondary : theme.primary }}>Next</Text>
             </TouchableOpacity>
           </View>
-        ) : null}
+        ) : undefined}
       />
     </SafeAreaView>
   );

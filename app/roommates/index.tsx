@@ -1,26 +1,28 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import {
-  Alert,
-  Modal,
-  ScrollView,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-  RefreshControl,
-} from "react-native";
+  Action,
+  Card,
+  Copy,
+  Field,
+  Options,
+  row,
+} from "@/components/roommates/RoommateUI";
+import {
+  RoommatePostForm,
+  RoommateIntroduction,
+  roommateFormError,
+} from "@/components/roommates/RoommateForms";
+import { Alert, ScrollView, Text, View, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAppSelector } from "@/store/hooks";
 import { FUTMINNA_AREAS } from "@/utils/constants";
 import {
-  INTENTS,
   postLabel,
   requestLabel,
   rentShare,
   type RoommateListing,
-  type HousingIntent,
   type Introduction,
 } from "@/types/roommate.types";
 import {
@@ -32,149 +34,8 @@ import {
   useSendRoommateMessageMutation,
   useHideRoommateListingMutation,
   useConnectRoommateMutation,
-  useSaveRoommateListingMutation,
 } from "@/api/roommates.api";
 
-function Copy({
-  children,
-  title = false,
-}: {
-  children: ReactNode;
-  title?: boolean;
-}) {
-  const { theme } = useTheme();
-  return (
-    <Text
-      style={{
-        color: title ? theme.text : theme.textSecondary,
-        fontFamily: title ? "Jakarta-Bold" : "Jakarta-Regular",
-        fontSize: title ? 18 : 14,
-        lineHeight: title ? 25 : 21,
-      }}
-    >
-      {children}
-    </Text>
-  );
-}
-function Action({
-  label,
-  onPress,
-  active = false,
-  disabled = false,
-}: {
-  label: string;
-  onPress: () => void;
-  active?: boolean;
-  disabled?: boolean;
-}) {
-  const { theme } = useTheme();
-  return (
-    <TouchableOpacity
-      accessibilityRole="button"
-      accessibilityState={{ disabled, selected: active }}
-      disabled={disabled}
-      onPress={onPress}
-      style={{
-        alignSelf: "flex-start",
-        borderRadius: 22,
-        borderWidth: 1,
-        borderColor: theme.border,
-        backgroundColor: active ? theme.primary : theme.surface,
-        paddingHorizontal: 14,
-        paddingVertical: 10,
-        opacity: disabled ? 0.55 : 1,
-      }}
-    >
-      <Text
-        style={{
-          color: active ? theme.buttonText : theme.text,
-          fontFamily: "Jakarta-SemiBold",
-        }}
-      >
-        {label}
-      </Text>
-    </TouchableOpacity>
-  );
-}
-function Field({
-  label,
-  value,
-  change,
-  numeric = false,
-  maxLength = 1000,
-  multi = false,
-}: {
-  label: string;
-  value: string;
-  change: (s: string) => void;
-  numeric?: boolean;
-  maxLength?: number;
-  multi?: boolean;
-}) {
-  const { theme } = useTheme();
-  return (
-    <View style={{ gap: 5 }}>
-      <Copy>{label}</Copy>
-      <TextInput
-        accessibilityLabel={label}
-        value={value}
-        onChangeText={change}
-        keyboardType={numeric ? "decimal-pad" : "default"}
-        maxLength={maxLength}
-        multiline={multi}
-        style={{
-          color: theme.text,
-          backgroundColor: theme.surface,
-          borderColor: theme.border,
-          borderWidth: 1,
-          borderRadius: 12,
-          padding: 12,
-          minHeight: multi ? 75 : 44,
-        }}
-      />
-    </View>
-  );
-}
-function Card({ children }: { children: ReactNode }) {
-  const { theme } = useTheme();
-  return (
-    <View
-      style={{
-        borderWidth: 1,
-        borderColor: theme.border,
-        backgroundColor: theme.surface,
-        borderRadius: 18,
-        padding: 16,
-        gap: 10,
-      }}
-    >
-      {children}
-    </View>
-  );
-}
-const row = { flexDirection: "row", flexWrap: "wrap", gap: 8 } as const;
-function Options({
-  items,
-  value,
-  select,
-}: {
-  items: [string, string][];
-  value: string;
-  select: (s: string) => void;
-}) {
-  return (
-    <View style={row}>
-      {items.map(([id, label]) => (
-        <Action
-          key={id}
-          active={value === id}
-          label={label}
-          onPress={() => select(id)}
-        />
-      ))}
-    </View>
-  );
-}
 const areaOptions: [string, string][] = FUTMINNA_AREAS.map((a) => [
   a.id,
   a.campusGroup === "bosso" ? "Bosso · " + a.name : a.name,
@@ -184,39 +45,6 @@ function problem(e: unknown) {
   Alert.alert(
     "Couldn’t complete the request",
     typeof msg === "string" ? msg : "Please try again.",
-  );
-}
-function Sheet({
-  title,
-  close,
-  children,
-}: {
-  title: string;
-  close: () => void;
-  children: ReactNode;
-}) {
-  const { theme } = useTheme();
-  return (
-    <Modal visible animationType="slide" onRequestClose={close}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: theme.background }}>
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ gap: 16, padding: 20 }}
-        >
-          <View
-            style={{
-              ...row,
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}
-          >
-            <Copy title>{title}</Copy>
-            <Action label="Back" onPress={close} />
-          </View>
-          {children}
-        </ScrollView>
-      </SafeAreaView>
-    </Modal>
   );
 }
 export default function RoommatesScreen() {
@@ -264,7 +92,8 @@ function Roommates({
     [page, setPage] = useState(1);
   const [edit, setEdit] = useState(false),
     [target, setTarget] = useState<RoommateListing | null>(null),
-    [note, setNote] = useState("");
+    [note, setNote] = useState(""),
+    [noteError, setNoteError] = useState("");
   const feed = useGetRoommatesQuery(
     {
       university: "FUTMINNA",
@@ -317,7 +146,30 @@ function Roommates({
         }
       >
         <Action label="Back" onPress={() => router.back()} />
-        <Copy title>Find a roommate</Copy>
+        <View style={{ gap: 8, marginTop: 8 }}>
+          <Text
+            style={{
+              color: theme.accentText,
+              fontFamily: "Jakarta-SemiBold",
+              fontSize: 11,
+              letterSpacing: 1.6,
+            }}
+          >
+            FUTMINNA · BETTER TOGETHER
+          </Text>
+          <Text
+            accessibilityRole="header"
+            style={{
+              color: theme.text,
+              fontFamily: "Jakarta-SemiBold",
+              fontSize: 34,
+              lineHeight: 42,
+              letterSpacing: -1.2,
+            }}
+          >
+            Find a roommate.
+          </Text>
+        </View>
         <Copy>
           Share a room near FUTMINNA or find someone to house-hunt with.
         </Copy>
@@ -513,6 +365,7 @@ function Roommates({
                         onPress={() =>
                           start(() => {
                             setNote("");
+                            setNoteError("");
                             setTarget(post);
                           })
                         }
@@ -572,38 +425,30 @@ function Roommates({
         )}
       </ScrollView>
       {target && (
-        <Sheet
-          title={"Introduce yourself to " + target.name}
+        <RoommateIntroduction
+          post={target}
+          note={note}
+          setNote={setNote}
+          busy={sending}
+          error={noteError}
           close={() => {
             if (!sending) setTarget(null);
           }}
-        >
-          <Field
-            label="Private introduction"
-            value={note}
-            change={setNote}
-            multi
-            maxLength={500}
-          />
-          <Copy>They can accept to start a private conversation.</Copy>
-          <Action
-            label="Send introduction"
-            active
-            disabled={sending || !note.trim()}
-            onPress={async () => {
-              try {
-                await connect({ id: target.id, message: note.trim() }).unwrap();
-                setTarget(null);
-                setTab("requests");
-              } catch (e) {
-                problem(e);
-              }
-            }}
-          />
-        </Sheet>
+          send={async () => {
+            if (sending || !note.trim()) return;
+            setNoteError("");
+            try {
+              await connect({ id: target.id, message: note.trim() }).unwrap();
+              setTarget(null);
+              setTab("requests");
+            } catch (e) {
+              setNoteError(roommateFormError(e));
+            }
+          }}
+        />
       )}
       {edit && (
-        <PostForm
+        <RoommatePostForm
           post={p}
           department={department}
           close={() => setEdit(false)}
@@ -621,6 +466,7 @@ function Request({
   userId: string;
   initial: boolean;
 }) {
+  const { theme } = useTheme();
   const [open, setOpen] = useState(initial && r.status === "ACCEPTED"),
     [body, setBody] = useState("");
   const [decide, { isLoading }] = useDecideRoommateMutation(),
@@ -704,9 +550,30 @@ function Request({
             <Copy>Loading…</Copy>
           ) : chat.currentData.length ? (
             chat.currentData.map((m) => (
-              <Copy key={m.id}>
-                {m.mine ? "You" : r.otherName} · {m.body}
-              </Copy>
+              <View
+                key={m.id}
+                style={{
+                  alignSelf: m.mine ? "flex-end" : "flex-start",
+                  maxWidth: "90%",
+                  padding: 14,
+                  borderRadius: 16,
+                  backgroundColor: m.mine
+                    ? theme.accentLight
+                    : theme.surfaceVariant,
+                }}
+              >
+                <Text
+                  style={{
+                    color: theme.accentText,
+                    fontFamily: "Jakarta-SemiBold",
+                    fontSize: 11,
+                    marginBottom: 5,
+                  }}
+                >
+                  {m.mine ? "You" : r.otherName}
+                </Text>
+                <Copy>{m.body}</Copy>
+              </View>
             ))
           ) : (
             <Copy>No messages yet.</Copy>
@@ -732,134 +599,5 @@ function Request({
         </>
       )}
     </Card>
-  );
-}
-function PostForm({
-  post,
-  department,
-  close,
-}: {
-  post?: RoommateListing | null;
-  department: string;
-  close: () => void;
-}) {
-  const [intent, setIntent] = useState<HousingIntent | "">(
-      post?.housingIntent || "",
-    ),
-    [area, setArea] = useState(post?.area || ""),
-    [amount, setAmount] = useState(post?.annualShare?.toString() || ""),
-    [bio, setBio] = useState(post?.bio || ""),
-    [more, setMore] = useState(false);
-  const [extra, setExtra] = useState({
-    department: post?.department || department,
-    level: post?.level || "",
-    sleepSchedule: post?.sleepSchedule || "",
-    cleanliness: post?.cleanliness || "",
-    cookingHabits: post?.cookingHabits || "",
-  });
-  const [save, { isLoading }] = useSaveRoommateListingMutation();
-  const labels = {
-    department: "Department",
-    level: "Study level",
-    sleepSchedule: "Sleep schedule",
-    cleanliness: "Cleaning routine",
-    cookingHabits: "Cooking habits",
-  };
-  return (
-    <Sheet
-      title={post ? "Edit your post" : "Create a roommate post"}
-      close={() => {
-        if (!isLoading) close();
-      }}
-    >
-      <Copy>What’s your situation?</Copy>
-      <Options
-        items={Object.entries(INTENTS)}
-        value={intent}
-        select={(s) => setIntent(s as HousingIntent)}
-      />
-      <Copy>
-        {intent === "HAS_ROOM"
-          ? "Where is the room?"
-          : "Where would you like to live?"}
-      </Copy>
-      <Options items={areaOptions} value={area} select={setArea} />
-      <Field
-        label={
-          (intent === "HAS_ROOM"
-            ? "Roommate’s yearly rent share"
-            : "Your maximum yearly rent share") + " (₦)"
-        }
-        numeric
-        value={amount}
-        change={setAmount}
-      />
-      {post && post.annualShare == null && (
-        <Copy>
-          Your old post lists {rentShare(post)}. Enter the yearly amount you
-          want to publish.
-        </Copy>
-      )}
-      <Field
-        label="What should a roommate know?"
-        value={bio}
-        change={setBio}
-        multi
-      />
-      <Copy>Leave private contact details out of your public post.</Copy>
-      <Action
-        label={
-          more ? "Hide optional details" : "Add study and living preferences"
-        }
-        onPress={() => setMore(!more)}
-      />
-      {more &&
-        (Object.keys(labels) as (keyof typeof labels)[]).map((k) => (
-          <Field
-            key={k}
-            label={labels[k]}
-            value={extra[k]}
-            change={(v) => setExtra({ ...extra, [k]: v })}
-            maxLength={k === "department" ? 255 : 100}
-          />
-        ))}
-      <Action
-        active
-        disabled={isLoading}
-        label={
-          post?.isHidden
-            ? "Save changes"
-            : post && !post.isActive
-              ? "Publish again"
-              : "Publish post"
-        }
-        onPress={async () => {
-          const n = Number(amount);
-          if (
-            !intent ||
-            !area ||
-            !Number.isFinite(n) ||
-            n < 1 ||
-            n > 9999999999999
-          )
-            return Alert.alert(
-              "Choose a housing situation, area and valid yearly rent share.",
-            );
-          try {
-            await save({
-              university: "FUTMINNA",
-              housingIntent: intent,
-              area,
-              annualShare: n,
-              bio,
-              ...extra,
-            }).unwrap();
-            close();
-          } catch (e) {
-            problem(e);
-          }
-        }}
-      />
-    </Sheet>
   );
 }

@@ -5,6 +5,7 @@ import {
 import { radius, shadows, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAppSelector } from "@/store/hooks";
+import { useNotificationInbox } from "@/hooks/useNotificationInbox";
 import { formatCurrency } from "@/utils/formatters";
 import { MaterialIcons } from "@expo/vector-icons";
 import { skipToken } from "@reduxjs/toolkit/query";
@@ -26,6 +27,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function LandlordDashboardScreen() {
   const { theme, isDark } = useTheme();
   const router = useRouter();
+  const { data: notifications } = useNotificationInbox();
   const [isBalanceHidden, setIsBalanceHidden] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -208,12 +210,9 @@ export default function LandlordDashboardScreen() {
                   borderColor: theme.border,
                 },
               ]}
-              onPress={() =>
-                router.push({
-                  pathname: "/(landlord)/bookings",
-                  params: { status: "pending" },
-                })
-              }
+              onPress={() => router.push("/notifications")}
+              accessibilityRole="button"
+              accessibilityLabel={`Notifications, ${notifications?.unreadCount ?? 0} unread`}
               activeOpacity={0.7}
             >
               <MaterialIcons
@@ -221,7 +220,7 @@ export default function LandlordDashboardScreen() {
                 size={22}
                 color={theme.text}
               />
-              {pendingConfirmations > 0 && (
+              {(notifications?.unreadCount ?? 0) > 0 && (
                 <View style={styles.notificationBadgeDot} />
               )}
             </TouchableOpacity>

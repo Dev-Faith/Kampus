@@ -886,7 +886,7 @@ const ProfileSetupScreen: React.FC = () => {
               {currentStep === STEPS.length - 1 ? (
                 <TouchableOpacity
                   style={[styles.submitButton, dynamicStyles.submitButton]}
-                  onPress={handleSubmit(onSubmit)}
+                onPress={() => void handleSubmit(onSubmit)()}
                   disabled={isLoading || uploadingImage || pickingImage}
                 >
                   {isLoading || uploadingImage ? (

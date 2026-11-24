@@ -2,7 +2,8 @@
  * RTK Query API for notifications endpoints
  */
 
-import type { Notification, NotificationsResponse } from "@/types";
+import type { NotificationsResponse } from "@/types";
+import { normalizeNotifications } from "@/utils/notification-state";
 import { createApi } from "@reduxjs/toolkit/query/react";
 import { baseQueryWithReauth } from "./baseQuery";
 
@@ -13,18 +14,23 @@ export const notificationsApi = createApi({
   endpoints: (builder) => ({
     getNotifications: builder.query<NotificationsResponse, void>({
       query: () => "/notifications",
-      transformResponse: (response: any) => response?.data ?? response,
+      transformResponse: normalizeNotifications,
       providesTags: ["Notifications"],
     }),
 
-    markNotificationAsRead: builder.mutation<Notification, { id: string }>({
+    markNotificationAsRead: builder.mutation<unknown, { id: string }>({
       query: ({ id }) => ({
         url: `/notifications/${id}/read`,
         method: "POST",
       }),
       async onQueryStarted({ id }, { dispatch, queryFulfilled }) {
-        // Optimistic update
-        const patchResult = dispatch(
+        // Navigation is independent; only acknowledge a read after the server saves it.
+        try {
+          await queryFulfilled;
+        } catch {
+          return;
+        }
+        dispatch(
           notificationsApi.util.updateQueryData(
             "getNotifications",
             undefined,
@@ -37,13 +43,8 @@ export const notificationsApi = createApi({
             },
           ),
         );
-        try {
-          await queryFulfilled;
-        } catch {
-          patchResult.undo();
-        }
       },
-      invalidatesTags: ["Notifications"],
+      invalidatesTags: (_result, error) => (error ? [] : ["Notifications"]),
     }),
 
     markAllNotificationsAsRead: builder.mutation<void, void>({
@@ -51,7 +52,26 @@ export const notificationsApi = createApi({
         url: "/notifications/read-all",
         method: "POST",
       }),
-      invalidatesTags: ["Notifications"],
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+        } catch {
+          return;
+        }
+        dispatch(
+          notificationsApi.util.updateQueryData(
+            "getNotifications",
+            undefined,
+            (draft) => {
+              draft.items.forEach((item) => {
+                item.isRead = true;
+              });
+              draft.unreadCount = 0;
+            },
+          ),
+        );
+      },
+      invalidatesTags: (_result, error) => (error ? [] : ["Notifications"]),
     }),
   }),
 });

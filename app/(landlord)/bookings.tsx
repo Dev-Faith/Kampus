@@ -2,6 +2,7 @@ import { bookingErrorMessage, bookingStatusLabel, canAcceptBooking } from "@/uti
 import {
   useConfirmBookingMutation,
   useGetLandlordBookingsQuery,
+  useGetLandlordBookingQuery,
   useGetLandlordStatsQuery,
   useRejectBookingMutation,
   useVerifyInspectionCodeMutation,
@@ -14,7 +15,7 @@ import { useAppSelector } from "@/store/hooks";
 import { formatCurrency } from "@/utils/formatters";
 import { MaterialIcons } from "@expo/vector-icons";
 import { skipToken } from "@reduxjs/toolkit/query";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -46,7 +47,9 @@ const REJECTION_REASONS = [
 
 export default function BookingsScreen() {
   const { theme, isDark } = useTheme();
-  const params = useLocalSearchParams<{ status?: string }>();
+  const params = useLocalSearchParams<{ status?: string; bookingId?: string }>();
+  const router = useRouter();
+  const requestedBookingId = params.bookingId;
   const normalizedParamStatus = String(params.status ?? "").toLowerCase();
   const initialStatus =
     normalizedParamStatus === "confirmed" ||
@@ -82,6 +85,10 @@ export default function BookingsScreen() {
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const accessToken = useAppSelector((state) => state.auth.accessToken);
   const canFetch = Boolean(isSessionRestored && isAuthenticated && accessToken);
+  const requestedBooking = useGetLandlordBookingQuery(
+    canFetch && requestedBookingId ? requestedBookingId : skipToken,
+    { refetchOnMountOrArgChange: true },
+  );
 
   const pendingQuery = useGetLandlordBookingsQuery(
     canFetch ? { status: "PENDING", page: 1, pageSize: 20 } : skipToken,
@@ -108,7 +115,7 @@ export default function BookingsScreen() {
     useVerifyInspectionCodeMutation();
 
   const bookings = bookingsData?.items || [];
-  const isTabLoading = isLoading || refreshing;
+  const isTabLoading = (requestedBookingId ? requestedBooking.isFetching : isLoading) || refreshing;
 
   const { data: stats, refetch: refetchStats } = useGetLandlordStatsQuery(
     canFetch ? undefined : skipToken,
@@ -116,18 +123,23 @@ export default function BookingsScreen() {
   const pendingCount = pendingQuery.data?.pagination.total ?? 0;
   const confirmedCount = stats?.confirmedBookings ?? 0;
 
-  const filteredBookings = bookings.filter(
+  const filteredBookings = requestedBookingId ? (requestedBooking.currentData ? [requestedBooking.currentData] : []) : bookings.filter(
     (booking: any) => normalizeBookingStatus(booking.status) === activeTab,
   );
+  const refetchPending = pendingQuery.refetch;
+  const refetchConfirmed = confirmedQuery.refetch;
+  const refetchRejected = rejectedQuery.refetch;
+  const refetchRequested = requestedBooking.refetch;
 
   useFocusEffect(React.useCallback(() => {
     if (canFetch) {
-      void pendingQuery.refetch();
-      void confirmedQuery.refetch();
-      void rejectedQuery.refetch();
+      void refetchPending();
+      void refetchConfirmed();
+      void refetchRejected();
       void refetchStats();
+      if (requestedBookingId) void refetchRequested();
     }
-  }, [canFetch, pendingQuery.refetch, confirmedQuery.refetch, rejectedQuery.refetch, refetchStats]));
+  }, [canFetch, refetchPending, refetchConfirmed, refetchRejected, refetchStats, requestedBookingId, refetchRequested]));
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -136,6 +148,7 @@ export default function BookingsScreen() {
       confirmedQuery.refetch(),
       rejectedQuery.refetch(),
       refetchStats(),
+      ...(requestedBookingId ? [requestedBooking.refetch()] : []),
     ]);
     setRefreshing(false);
   };
@@ -310,8 +323,6 @@ export default function BookingsScreen() {
     const tenantPhone = booking.tenantPhone ?? "N/A";
     const specialRequests = booking.specialRequests ?? null;
     const estimatedRent = booking.estimatedRent ?? 0;
-    const serviceFee = booking.serviceFee ?? 0;
-    const totalPrice = booking.totalPrice ?? estimatedRent + serviceFee;
 
     return (
       <View
@@ -855,7 +866,11 @@ export default function BookingsScreen() {
       </View>
 
       {/* Tabs */}
-      {renderTabs()}
+      {requestedBookingId ? (
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Show all student bookings" onPress={() => router.setParams({ bookingId: undefined })} style={{ paddingHorizontal: 24, paddingVertical: 16 }}>
+          <Text style={{ color: theme.accentText, fontFamily: typography.fonts.semiBold }}>← All student bookings</Text>
+        </TouchableOpacity>
+      ) : renderTabs()}
 
       {/* Content */}
       {isTabLoading && filteredBookings.length === 0 ? (
@@ -864,6 +879,13 @@ export default function BookingsScreen() {
           <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
             Loading {activeTab} bookings...
           </Text>
+        </View>
+      ) : requestedBookingId && (requestedBooking.error || !requestedBooking.currentData) ? (
+        <View style={styles.emptyContainer}>
+          <EmptyState icon="event-busy" title="Booking unavailable" description="This booking may no longer be available, or we couldn’t load it. Retry or return to all student bookings." />
+          <TouchableOpacity accessibilityRole="button" onPress={() => void requestedBooking.refetch()} style={{ minHeight: 48, justifyContent: "center" }}>
+            <Text style={{ color: theme.accentText, fontFamily: typography.fonts.semiBold }}>Try again</Text>
+          </TouchableOpacity>
         </View>
       ) : filteredBookings.length === 0 ? (
         <View style={styles.emptyContainer}>

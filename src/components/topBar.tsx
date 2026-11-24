@@ -1,7 +1,7 @@
 import { radius, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAppSelector } from "@/store/hooks";
-import { useGetNotificationsQuery } from "@/api/notifications.api";
+import { useNotificationInbox } from "@/hooks/useNotificationInbox";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -17,10 +17,10 @@ export const TopBar: React.FC<TopBarProps> = ({
   selectedCampusName,
   onPressCampus,
 }) => {
-  const { user, isAuthenticated } = useAppSelector((state: any) => state.auth);
+  const { user, isAuthenticated } = useAppSelector((state) => state.auth);
   const { theme } = useTheme();
   const router = useRouter();
-  const { data: notifications } = useGetNotificationsQuery(undefined, { skip: !isAuthenticated });
+  const { data: notifications } = useNotificationInbox();
   const notificationCount = notifications?.unreadCount ?? 0;
 
   return (
@@ -34,52 +34,69 @@ export const TopBar: React.FC<TopBarProps> = ({
             accessibilityLabel="Kampus logo"
           />
           <View>
-            <Text style={[styles.brandName, { color: theme.text }]}>kampus<Text style={{ color: theme.accentCoral }}>.</Text></Text>
-            <Text style={[styles.brandCaption, { color: theme.textSecondary }]}>A place to feel at home</Text>
+            <Text style={[styles.brandName, { color: theme.text }]}>
+              kampus<Text style={{ color: theme.accentCoral }}>.</Text>
+            </Text>
           </View>
         </View>
         <TouchableOpacity
           style={styles.locationButton}
           onPress={onPressCampus}
           activeOpacity={0.7}
+          accessibilityRole="button"
           accessibilityLabel="Choose a campus"
         >
-          <MaterialIcons name="location-on" size={14} color={theme.accentCoral} />
+          <MaterialIcons
+            name="location-on"
+            size={14}
+            color={theme.accentCoral}
+          />
           <Text
             style={[
               styles.locationText,
-              { color: theme.textSecondary, fontFamily: typography.fonts.semiBold },
+              {
+                color: theme.textSecondary,
+                fontFamily: typography.fonts.semiBold,
+              },
             ]}
             numberOfLines={1}
           >
             {selectedCampusName || "All Campuses"}
           </Text>
-          <MaterialIcons name="keyboard-arrow-down" size={15} color={theme.textSecondary} />
+          <MaterialIcons
+            name="keyboard-arrow-down"
+            size={15}
+            color={theme.textSecondary}
+          />
         </TouchableOpacity>
       </View>
 
       <View style={styles.actions}>
         {isAuthenticated && (
           <TouchableOpacity
-            style={[styles.iconButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
-            onPress={() => router.push("/roommates")}
-            activeOpacity={0.7}
-            accessibilityLabel="Find roommates"
-          >
-            <MaterialIcons name="groups" size={21} color={theme.text} />
-          </TouchableOpacity>
-        )}
-        {isAuthenticated && (
-          <TouchableOpacity
-            style={[styles.iconButton, { backgroundColor: theme.surface, borderColor: theme.border }]}
+            style={[
+              styles.iconButton,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}
             onPress={() => router.push("/notifications")}
             activeOpacity={0.7}
-            accessibilityLabel="Notifications"
+            accessibilityLabel={`Notifications, ${notificationCount} unread`}
           >
-            <MaterialIcons name="notifications-none" size={21} color={theme.text} />
+            <MaterialIcons
+              name="notifications-none"
+              size={21}
+              color={theme.text}
+            />
             {notificationCount > 0 && (
-              <View style={[styles.notificationBadge, { backgroundColor: theme.accentCoral }]}>
-                <Text style={styles.notificationText}>{notificationCount > 9 ? "9+" : notificationCount}</Text>
+              <View
+                style={[
+                  styles.notificationBadge,
+                  { backgroundColor: theme.accentCoral },
+                ]}
+              >
+                <Text style={styles.notificationText}>
+                  {notificationCount > 9 ? "9+" : notificationCount}
+                </Text>
               </View>
             )}
           </TouchableOpacity>
@@ -87,19 +104,46 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         {isAuthenticated ? (
           <TouchableOpacity
-            style={[styles.profileButton, { backgroundColor: theme.primaryLight, borderColor: theme.primarySubtle }]}
+            style={[
+              styles.profileButton,
+              {
+                backgroundColor: theme.primaryLight,
+                borderColor: theme.primarySubtle,
+              },
+            ]}
             onPress={() => router.push("/profile")}
             activeOpacity={0.8}
             accessibilityLabel="Open profile"
           >
             {user?.profilePicture ? (
-              <Image source={{ uri: user.profilePicture }} style={styles.avatar} contentFit="cover" />
+              <Image
+                source={{ uri: user.profilePicture }}
+                style={styles.avatar}
+                contentFit="cover"
+              />
             ) : user?.fullName ? (
-              <Text style={[styles.initialsText, { color: theme.accentDark, fontFamily: typography.fonts.bold }]}>
-                {user.fullName.split(" ").filter(Boolean).slice(0, 2).map((name: string) => name[0].toUpperCase()).join("")}
+              <Text
+                style={[
+                  styles.initialsText,
+                  {
+                    color: theme.accentDark,
+                    fontFamily: typography.fonts.bold,
+                  },
+                ]}
+              >
+                {user.fullName
+                  .split(" ")
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((name: string) => name[0].toUpperCase())
+                  .join("")}
               </Text>
             ) : (
-              <MaterialIcons name="person-outline" size={21} color={theme.accentDark} />
+              <MaterialIcons
+                name="person-outline"
+                size={21}
+                color={theme.accentDark}
+              />
             )}
           </TouchableOpacity>
         ) : (
@@ -108,7 +152,17 @@ export const TopBar: React.FC<TopBarProps> = ({
             onPress={() => router.push("/(auth)/login")}
             activeOpacity={0.85}
           >
-            <Text style={[styles.signInButtonText, { color: theme.buttonText, fontFamily: typography.fonts.semiBold }]}>Sign in</Text>
+            <Text
+              style={[
+                styles.signInButtonText,
+                {
+                  color: theme.buttonText,
+                  fontFamily: typography.fonts.semiBold,
+                },
+              ]}
+            >
+              Sign in
+            </Text>
           </TouchableOpacity>
         )}
       </View>
@@ -127,7 +181,7 @@ const styles = StyleSheet.create({
   },
   brandBlock: {
     flex: 1,
-    gap: 7,
+    gap: 0,
   },
   brandRow: {
     flexDirection: "row",
@@ -140,10 +194,10 @@ const styles = StyleSheet.create({
     borderRadius: 11,
   },
   brandName: {
-    fontSize: 18,
+    fontSize: 23,
     fontFamily: typography.fonts.extraBold,
     letterSpacing: -0.9,
-    lineHeight: 20,
+    lineHeight: 28,
   },
   brandCaption: {
     marginTop: 1,
@@ -157,7 +211,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 3,
     marginLeft: 46,
-    paddingVertical: 2,
+    paddingVertical: 5,
+    minHeight: 30,
   },
   locationText: {
     maxWidth: 190,
@@ -176,8 +231,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   profileButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: radius.pill,
     borderWidth: 1,
     alignItems: "center",
@@ -185,8 +240,8 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   iconButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",

@@ -2,12 +2,18 @@ import { MotionPressable } from "@/components/ui/MotionPressable";
 import { typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
 import { MaterialIcons } from "@expo/vector-icons";
+import type { BottomTabBarProps } from "expo-router/tabs";
 import React from "react";
 import { StyleSheet, Text, View, ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 /** A labeled, floating navigation bar with a clear selected state. */
-export default function FloatingTabBar({ state, descriptors, navigation }: any) {
+export default function FloatingTabBar({
+  state,
+  descriptors,
+  emitter,
+  navigateToTab,
+}: BottomTabBarProps) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const currentRoute = state.routes[state.index];
@@ -37,7 +43,7 @@ export default function FloatingTabBar({ state, descriptors, navigation }: any) 
           },
         ]}
       >
-        {state.routes.map((route: any, index: number) => {
+        {state.routes.map((route, index) => {
           const { options } = descriptors[route.key];
           const focused = state.index === index;
           const label =
@@ -46,13 +52,13 @@ export default function FloatingTabBar({ state, descriptors, navigation }: any) 
               : options.title || route.name;
           const badge = options.tabBarBadge;
           const onPress = () => {
-            const event = navigation.emit({
+            const event = emitter.emit({
               type: "tabPress",
               target: route.key,
               canPreventDefault: true,
             });
             if (!focused && !event.defaultPrevented) {
-              navigation.navigate(route.name, route.params);
+              navigateToTab(route.key);
             }
           };
 
@@ -62,10 +68,11 @@ export default function FloatingTabBar({ state, descriptors, navigation }: any) 
               accessibilityRole="tab"
               accessibilityLabel={options.tabBarAccessibilityLabel || label}
               accessibilityState={focused ? { selected: true } : {}}
+              aria-selected={focused}
               testID={options.tabBarButtonTestID}
               onPress={onPress}
               onLongPress={() =>
-                navigation.emit({ type: "tabLongPress", target: route.key })
+                emitter.emit({ type: "tabLongPress", target: route.key })
               }
               style={styles.tabButton}
             >

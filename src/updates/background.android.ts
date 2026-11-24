@@ -9,39 +9,42 @@ import {
   supported,
   taskName,
 } from "./androidRuntime";
+import { checkUpdateNotification } from "./notificationCheck";
 
 if (supported && !TaskManager.isTaskDefined(taskName)) {
   TaskManager.defineTask(taskName, async () => {
     try {
       const Notifications = await import("expo-notifications");
-      if (!(await Notifications.getPermissionsAsync()).granted)
-        return BackgroundTask.BackgroundTaskResult.Success;
-      const channel =
-        await Notifications.getNotificationChannelAsync(channelId);
-      if (channel?.importance === Notifications.AndroidImportance.NONE)
-        return BackgroundTask.BackgroundTaskResult.Success;
-      const latest = await checkInstalledBuild();
-      if (!latest) {
-        await Notifications.dismissNotificationAsync(notificationId);
-        return BackgroundTask.BackgroundTaskResult.Success;
-      }
-      if (
-        Number(await AsyncStorage.getItem(notifiedKey)) < latest.versionCode
-      ) {
-        await Notifications.scheduleNotificationAsync({
-          identifier: notificationId,
-          content: {
-            title: "Kampus " + latest.version + " is available",
-            body: "Tap to download the Android update.",
-            data: {
-              kind: "kampus-android-update",
-              versionCode: latest.versionCode,
+      await checkUpdateNotification({
+        canNotify: async () => {
+          if (!(await Notifications.getPermissionsAsync()).granted)
+            return false;
+          const channel =
+            await Notifications.getNotificationChannelAsync(channelId);
+          return (
+            !!channel &&
+            channel.importance !== Notifications.AndroidImportance.NONE
+          );
+        },
+        findUpdate: checkInstalledBuild,
+        lastNotified: async () =>
+          Number(await AsyncStorage.getItem(notifiedKey)) || 0,
+        notify: (latest) =>
+          Notifications.scheduleNotificationAsync({
+            identifier: notificationId,
+            content: {
+              title: "Kampus " + latest.version + " is available",
+              body: "Tap to download the Android update.",
+              data: {
+                kind: "kampus-android-update",
+                versionCode: latest.versionCode,
+              },
             },
-          },
-          trigger: { channelId },
-        });
-        await AsyncStorage.setItem(notifiedKey, String(latest.versionCode));
-      }
+            trigger: { channelId },
+          }),
+        remember: (build) => AsyncStorage.setItem(notifiedKey, String(build)),
+        dismiss: () => Notifications.dismissNotificationAsync(notificationId),
+      });
       return BackgroundTask.BackgroundTaskResult.Success;
     } catch {
       return BackgroundTask.BackgroundTaskResult.Failed;

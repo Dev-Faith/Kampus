@@ -727,7 +727,7 @@ export default function PropertiesScreen() {
                 { color: theme.textSecondary, fontFamily: typography.fonts.regular },
               ]}
             >
-              Change availability for "{targetProperty?.title}". Students will see this live.
+              Change availability for “{targetProperty?.title}”. Students will see this live.
             </Text>
 
             <TouchableOpacity
