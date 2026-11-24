@@ -177,11 +177,12 @@ export default function Profile() {
       signingOut={signingOut}
       onRefresh={() => void refresh()}
       onEdit={() =>
-        router.push(
-          isHostAccount
+        router.push({
+          pathname: isHostAccount
             ? "/(auth)/landlord-profile-setup"
             : "/(auth)/profile-setup",
-        )
+          params: { mode: "edit" },
+        })
       }
       onSaved={() => router.push("/saved-lodges")}
       onBookings={() => router.push("/(tabs)/bookings")}

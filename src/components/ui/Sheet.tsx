@@ -20,6 +20,7 @@ export function Sheet({
   label,
   closeButton = false,
   compact = false,
+  fitContent = false,
   children,
 }: {
   visible: boolean;
@@ -27,12 +28,14 @@ export function Sheet({
   label: string;
   closeButton?: boolean;
   compact?: boolean;
+  fitContent?: boolean;
   children: ReactNode;
 }) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
+  const maxHeight = Math.min(height * (compact ? 0.76 : 0.9), height - insets.top - 16);
   return (
     <Modal
       visible={visible}
@@ -59,10 +62,8 @@ export function Sheet({
           style={[
             styles.panel,
             {
-              height: Math.min(
-                height * (compact ? 0.76 : 0.9),
-                height - insets.top - 16,
-              ),
+              height: fitContent ? undefined : maxHeight,
+              maxHeight,
               paddingBottom: Math.max(insets.bottom, 12),
               backgroundColor: theme.sheetBackground,
               borderColor: theme.border,

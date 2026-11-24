@@ -385,6 +385,17 @@ export default function LandlordProfileScreen() {
             </View>
           </View>
 
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Edit host profile"
+            style={[styles.perspectiveSwitchBtn, { backgroundColor: theme.accentLight, borderColor: theme.border }]}
+            onPress={() => router.push({ pathname: "/(auth)/landlord-profile-setup", params: { mode: "edit" } })}
+          >
+            <MaterialIcons name="edit" size={18} color={theme.accent} />
+            <Text style={[styles.perspectiveSwitchText, { color: theme.text }]}>Edit profile & photo</Text>
+            <MaterialIcons name="chevron-right" size={18} color={theme.accent} />
+          </TouchableOpacity>
+
           {/* Quick Perspective Switcher */}
           <TouchableOpacity
             style={[
