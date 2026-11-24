@@ -106,10 +106,13 @@ export const lodgesApi = createApi({
         });
         return `/lodges/saved?${params.toString()}`;
       },
-      transformResponse: unwrapResponse,
+      transformResponse: (response: unknown) => {
+        const data = unwrapResponse(response);
+        // Saved listings return their totals inside pagination.
+        return { ...data, ...data?.pagination };
+      },
       providesTags: ["Lodges"],
     }),
-
   }),
 });
 

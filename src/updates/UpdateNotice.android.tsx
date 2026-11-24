@@ -2,17 +2,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Application from "expo-application";
 import * as BackgroundTask from "expo-background-task";
 import * as TaskManager from "expo-task-manager";
-import { MaterialIcons } from "@expo/vector-icons";
+import { AccountRow } from "@/components/profile/AccountRow";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import {
-  Alert,
-  AppState,
-  Linking,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
-import { useTheme } from "@/contexts/ThemeContext";
+import { Alert, AppState, Linking } from "react-native";
+
 import {
   channelId,
   checkInstalledBuild,
@@ -216,7 +209,6 @@ export function UpdateNotice() {
 }
 
 export function AppUpdatesRow() {
-  const { theme } = useTheme();
   const [busy, setBusy] = useState(false);
   const release = useSyncExternalStore(
     subscribeToUpdates,
@@ -260,40 +252,22 @@ export function AppUpdatesRow() {
     }
   }
   return (
-    <TouchableOpacity
-      accessibilityRole="button"
-      disabled={busy}
+    <AccountRow
+      title="App updates"
+      icon="system-update"
+      tone="clay"
+      busy={busy}
       onPress={check}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 14,
-        padding: 16,
-        backgroundColor: theme.surface,
-      }}
-    >
-      <MaterialIcons name="system-update" size={24} color={theme.accentDark} />
-      <View style={{ flex: 1 }}>
-        <Text style={{ fontFamily: "Jakarta-SemiBold", color: theme.text }}>
-          App updates
-        </Text>
-        <Text
-          style={{ color: theme.textSecondary, fontSize: 12, marginTop: 2 }}
-        >
-          {busy
-            ? "Checking…"
-            : release
-              ? "Version " + release.version + " available · Download update"
-              : "Version " +
-                Application.nativeApplicationVersion +
-                " · Check for an update"}
-        </Text>
-      </View>
-      <MaterialIcons
-        name="chevron-right"
-        size={20}
-        color={theme.textSecondary}
-      />
-    </TouchableOpacity>
+      last
+      description={
+        busy
+          ? "Checking…"
+          : release
+            ? "Version " + release.version + " available · Download update"
+            : "Version " +
+              Application.nativeApplicationVersion +
+              " · Check for an update"
+      }
+    />
   );
 }
