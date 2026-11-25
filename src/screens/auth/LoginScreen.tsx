@@ -1,45 +1,34 @@
-/**
- * Login Screen - Phone/Email and password authentication
- */
-
 import { useLazyGetCurrentUserQuery, useLoginMutation } from "@/api/auth.api";
-import { useTheme } from "@/contexts/ThemeContext";
+import {
+  AccountChoice,
+  AuthAction,
+  AuthCard,
+  AuthField,
+  AuthLayout,
+  AuthLink,
+  AuthNotice,
+  authError,
+  type AccountRole,
+} from "@/components/auth/AuthLayout";
 import { setAuthTokenCache } from "@/services/authTokenCache";
 import { BiometricService } from "@/services/biometric.service";
 import { StorageService } from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { loginSuccess, setUserRole } from "@/store/slices/authSlice";
+import { loginSuccess } from "@/store/slices/authSlice";
 import {
   formatPhoneToInternational,
   validateEmail,
   validatePhone,
 } from "@/utils/validators";
-import { Button } from "@/components/ui";
-import { MaterialIcons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import React, { useMemo, useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { type ComponentRef, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import Toast from "react-native-toast-message";
+import { TextInput, View } from "react-native";
 
 interface LoginFormData {
   emailOrPhone: string;
-  password?: string;
+  password: string;
 }
-
-/**
- * Check if user profile is complete
- */
 const isProfileComplete = (user: any, role: string | null): boolean => {
   const explicitStatus = String(user?.profileStatus ?? "").toLowerCase();
   if (explicitStatus === "completed") return true;
@@ -60,14 +49,22 @@ const isProfileComplete = (user: any, role: string | null): boolean => {
   return Boolean(user.fullName && user.matricNumber && user.department);
 };
 
-const LoginScreen: React.FC = () => {
+const LoginScreen = () => {
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const userRole = useAppSelector((state): any => state.auth.userRole);
-  const { theme } = useTheme();
-  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
+  const userRole = useAppSelector((state) => state.auth.userRole);
+  const params = useLocalSearchParams<{ role?: string }>();
+  const [selectedPasswordRole, setSelectedPasswordRole] =
+    useState<AccountRole | null>(
+      params.role === "landlord" || params.role === "student"
+        ? params.role
+        : userRole,
+    );
   const [fetchCurrentUser] = useLazyGetCurrentUserQuery();
-
+  const [login] = useLoginMutation();
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
+  const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
   const {
     control,
     handleSubmit,
@@ -76,67 +73,29 @@ const LoginScreen: React.FC = () => {
     defaultValues: { emailOrPhone: "", password: "" },
   });
 
-  const [showPassword, setShowPassword] = useState(false);
-  const [selectedPasswordRole, setSelectedPasswordRole] = useState<
-    "student" | "landlord" | null
-  >(userRole);
-  const [login, { isLoading: isLoggingIn }] = useLoginMutation();
-  const isLoading = isLoggingIn;
-
-  const onSubmit = async (data: LoginFormData) => {
-    try {
-      const isPhone = validatePhone(data.emailOrPhone);
-      const isEmail = validateEmail(data.emailOrPhone);
-
-      if (!isPhone && !isEmail) {
-        Toast.show({
-          type: "error",
-          text1: "Invalid Input",
-          text2: "Please enter a valid phone number or email",
-        });
-        return;
-      }
-
-      {
-        // Password-based login
-        const loginIdentifier = isPhone
-          ? formatPhoneToInternational(data.emailOrPhone)
-          : data.emailOrPhone;
-
-        if (!selectedPasswordRole) {
-          Toast.show({
-            type: "error",
-            text1: "Select Role",
-            text2: "Choose student or landlord to continue with password login",
-          });
-          return;
-        }
-
-        // Proceed with password login
-        await performPasswordLogin(data, loginIdentifier, selectedPasswordRole);
-      }
-    } catch (error: any) {
-      // Extract error message from different possible error structures
-      let errorMessage = "Please try again";
-      if (error?.data?.message) {
-        errorMessage = error.data.message;
-      } else if (error?.message) {
-        errorMessage = error.message;
-      } else if (error?.status) {
-        errorMessage = `Error ${error.status}: ${error.statusText || "Request failed"}`;
-      }
-
-      Toast.show({
-        type: "error",
-        text1: "Login Failed",
-        text2: errorMessage,
-      });
+  async function onSubmit(data: LoginFormData) {
+    if (isLoading) return;
+    setError("");
+    if (!selectedPasswordRole) {
+      setError("Choose the account type you registered with.");
+      return;
     }
-  };
-
-  /**
-   * Perform password-based login
-   */
+    setIsLoading(true);
+    try {
+      const identifier = data.emailOrPhone.trim();
+      await performPasswordLogin(
+        data,
+        validatePhone(identifier)
+          ? formatPhoneToInternational(identifier)
+          : identifier.toLowerCase(),
+        selectedPasswordRole,
+      );
+    } catch (error) {
+      setError(authError(error, "We couldn't sign you in. Please try again."));
+    } finally {
+      setIsLoading(false);
+    }
+  }
   const performPasswordLogin = async (
     data: LoginFormData,
     loginIdentifier: string,
@@ -247,470 +206,102 @@ const LoginScreen: React.FC = () => {
     }
   };
 
-  /**
-   * Handle role selection for password login
-   */
-  const handleRoleSelection = async (selectedRole: "student" | "landlord") => {
-    setSelectedPasswordRole(selectedRole);
-    dispatch(setUserRole(selectedRole));
-  };
-
   return (
-    <SafeAreaView style={[styles.container, dynamicStyles.container]}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={{ flex: 1 }}
-        enabled={true}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          scrollEnabled={true}
-        >
-          <View style={styles.headerContainer}>
-            <Text style={[styles.title, dynamicStyles.title]}>
-              Welcome Back
-            </Text>
-            <Text style={[styles.subtitle, dynamicStyles.subtitle]}>
-              Sign in to continue to Kampus
-            </Text>
-          </View>
-
-          <View style={[styles.formContainer, dynamicStyles.formContainer]}>
-            <View style={styles.inputGroup}>
-              <Text style={[styles.label, dynamicStyles.label]}>
-                Select Role
-              </Text>
-              <Text style={[styles.roleHint, dynamicStyles.subtitle]}>
-                Required for password login and saved for this account.
-              </Text>
-
-              <View style={styles.roleRow}>
-                <TouchableOpacity
-                  style={[
-                    styles.roleOption,
-                    dynamicStyles.roleOption,
-                    selectedPasswordRole === "student" &&
-                      styles.roleOptionActive,
-                    selectedPasswordRole === "student" &&
-                      dynamicStyles.roleOptionActive,
-                  ]}
-                  onPress={() => handleRoleSelection("student")}
-                  activeOpacity={0.8}
-                  disabled={isLoading}
-                >
-                  <MaterialIcons
-                    name="school"
-                    size={24}
-                    color={
-                      selectedPasswordRole === "student"
-                        ? theme.textOn
-                        : theme.text
-                    }
-                  />
-                  <Text
-                    style={[
-                      styles.roleOptionText,
-                      selectedPasswordRole === "student" &&
-                        styles.roleOptionTextActive,
-                      selectedPasswordRole === "student" &&
-                        dynamicStyles.roleOptionTextActive,
-                    ]}
-                  >
-                    Student
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.roleOption,
-                    dynamicStyles.roleOption,
-                    selectedPasswordRole === "landlord" &&
-                      styles.roleOptionActive,
-                    selectedPasswordRole === "landlord" &&
-                      dynamicStyles.roleOptionActive,
-                  ]}
-                  onPress={() => handleRoleSelection("landlord")}
-                  activeOpacity={0.8}
-                  disabled={isLoading}
-                >
-                  <MaterialIcons
-                    name="home"
-                    size={24}
-                    color={
-                      selectedPasswordRole === "landlord"
-                        ? theme.textOn
-                        : theme.text
-                    }
-                  />
-                  <Text
-                    style={[
-                      styles.roleOptionText,
-                      selectedPasswordRole === "landlord" &&
-                        styles.roleOptionTextActive,
-                      selectedPasswordRole === "landlord" &&
-                        dynamicStyles.roleOptionTextActive,
-                    ]}
-                  >
-                    Landlord
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {!selectedPasswordRole && (
-                <Text style={styles.roleRequiredError}>
-                  Please choose a role before logging in.
-                </Text>
-              )}
-            </View>
-
-            <Controller
-              control={control}
-              name="emailOrPhone"
-              rules={{
-                required: "Phone or email is required",
-                validate: (value) =>
-                  validatePhone(value) ||
-                  validateEmail(value) ||
-                  "Invalid phone or email format",
-              }}
-              render={({ field: { onChange, value } }) => (
-                <View style={styles.inputGroup}>
-                  <Text style={[styles.label, dynamicStyles.label]}>
-                    Phone or Email
-                  </Text>
-                  <TextInput
-                    style={[
-                      styles.input,
-                      dynamicStyles.input,
-                      errors.emailOrPhone && styles.inputError,
-                    ]}
-                    placeholder="Enter your phone or email"
-                    placeholderTextColor={theme.inputPlaceholder}
-                    value={value}
-                    onChangeText={onChange}
-                    keyboardType="default"
-                    editable={!isLoading}
-                  />
-                  {errors.emailOrPhone && (
-                    <Text style={styles.errorText}>
-                      {errors.emailOrPhone.message}
-                    </Text>
-                  )}
-                </View>
-              )}
+    <AuthLayout
+      eyebrow="YOUR NEXT CHAPTER"
+      title="Welcome home."
+      description="Your room, your people, your plans. Sign in to pick up where you left off."
+      onBack={() =>
+        router.canGoBack() ? router.back() : router.replace("/(tabs)")
+      }
+      backDisabled={isLoading}
+    >
+      <AuthCard>
+        <AccountChoice
+          value={selectedPasswordRole}
+          onChange={(role) => {
+            setSelectedPasswordRole(role);
+            setError("");
+          }}
+          disabled={isLoading}
+        />
+        <Controller
+          control={control}
+          name="emailOrPhone"
+          rules={{
+            required: "Enter your email or phone number.",
+            validate: (value) =>
+              validateEmail(value.trim()) ||
+              validatePhone(value.trim()) ||
+              "Enter a valid email or phone number.",
+          }}
+          render={({ field: { value, onChange, onBlur } }) => (
+            <AuthField
+              label="Email or phone number"
+              icon="alternate-email"
+              placeholder="you@example.com"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              error={errors.emailOrPhone?.message}
+              autoComplete="username"
+              textContentType="username"
+              returnKeyType="next"
+              onSubmitEditing={() => passwordRef.current?.focus()}
+              editable={!isLoading}
             />
-
-            <Controller
-              control={control}
-              name="password"
-              rules={{ required: "Password is required" }}
-              render={({ field: { onChange, value } }) => (
-                <View style={styles.inputGroup}>
-                  <Text style={[styles.label, dynamicStyles.label]}>
-                    Password
-                  </Text>
-                  <View style={styles.passwordInputContainer}>
-                    <TextInput
-                      style={[
-                        styles.input,
-                        dynamicStyles.input,
-                        errors.password && styles.inputError,
-                        styles.passwordInput,
-                      ]}
-                      placeholder="Enter your password"
-                      placeholderTextColor={theme.inputPlaceholder}
-                      value={value}
-                      onChangeText={onChange}
-                      secureTextEntry={!showPassword}
-                      editable={!isLoading}
-                    />
-                    <TouchableOpacity
-                      onPress={() => setShowPassword((prev) => !prev)}
-                      style={styles.passwordToggleBtn}
-                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                    >
-                      <MaterialIcons
-                        name={showPassword ? "visibility" : "visibility-off"}
-                        size={22}
-                        color={theme.textSecondary}
-                      />
-                    </TouchableOpacity>
-                  </View>
-                  {errors.password && (
-                    <Text style={styles.errorText}>
-                      {errors.password.message}
-                    </Text>
-                  )}
-                </View>
-              )}
+          )}
+        />
+        <Controller
+          control={control}
+          name="password"
+          rules={{ required: "Enter your password." }}
+          render={({ field: { value, onChange, onBlur } }) => (
+            <AuthField
+              label="Password"
+              icon="lock-outline"
+              password
+              inputRef={passwordRef}
+              placeholder="Your password"
+              value={value}
+              onChangeText={onChange}
+              onBlur={onBlur}
+              error={errors.password?.message}
+              autoComplete="current-password"
+              textContentType="password"
+              returnKeyType="go"
+              onSubmitEditing={() => void handleSubmit(onSubmit)()}
+              editable={!isLoading}
             />
-
-            <View style={{ marginTop: 12 }}>
-              <Button
-                title="Sign in"
-                variant="primary"
-                size="lg"
-                loading={isLoading}
-                disabled={isLoading}
-                onPress={() => void handleSubmit(onSubmit)()}
-                fullWidth
-              />
-            </View>
-          </View>
-
-          <View style={styles.signupContainer}>
-            <Text style={[styles.signupText, dynamicStyles.signupText]}>
-              Don’t have an account?
-            </Text>
-            <TouchableOpacity
-              onPress={() => router.push("/(auth)/signup" as any)}
-            >
-              <Text style={[styles.signupLink, dynamicStyles.signupLink]}>
-                Create one
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Skip / Guest exploration option */}
-          <TouchableOpacity
-            style={{
-              marginTop: 18,
-              marginBottom: 16,
-              alignItems: "center",
-              paddingVertical: 10,
-            }}
-            onPress={() => router.replace("/(tabs)")}
-            activeOpacity={0.7}
-          >
-            <Text
-              style={{
-                fontSize: 14,
-                fontFamily: "Atkinson-Bold",
-                color: theme.primary,
-              }}
-            >
-              Skip for now — Explore Lodges as Guest →
-            </Text>
-          </TouchableOpacity>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+          )}
+        />
+        <AuthNotice message={error} error />
+        <AuthAction
+          label="Sign in"
+          onPress={() => void handleSubmit(onSubmit)()}
+          loading={isLoading}
+        />
+      </AuthCard>
+      <View style={{ gap: 2 }}>
+        <AuthLink
+          label="New here? Create an account"
+          disabled={isLoading}
+          onPress={() =>
+            router.push({
+              pathname: "/(auth)/signup",
+              params: selectedPasswordRole
+                ? { role: selectedPasswordRole }
+                : {},
+            })
+          }
+        />
+        <AuthLink
+          label="Just looking? Explore rooms"
+          disabled={isLoading}
+          onPress={() => router.replace("/(tabs)")}
+        />
+      </View>
+    </AuthLayout>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: 20,
-    paddingTop: 80,
-    paddingBottom: 20,
-  },
-  headerContainer: {
-    marginBottom: 32,
-  },
-  title: {
-    fontFamily: "Atkinson-Bold",
-    fontSize: 24,
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontFamily: "Atkinson-Regular",
-    fontSize: 14,
-  },
-  formContainer: {
-    marginBottom: 24,
-    borderRadius: 8,
-    padding: 12,
-  },
-  inputGroup: {
-    marginBottom: 24,
-  },
-  roleHint: {
-    fontSize: 13,
-    marginBottom: 10,
-    fontFamily: "Atkinson-Regular",
-  },
-  roleRow: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  roleOption: {
-    flex: 1,
-    minHeight: 52,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#D8D8D8",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingHorizontal: 12,
-  },
-  roleOptionActive: {
-    borderColor: "transparent",
-  },
-  roleOptionText: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Bold",
-  },
-  roleOptionTextActive: {
-    color: "#FFFFFF",
-  },
-  roleRequiredError: {
-    color: "#E53935",
-    fontSize: 12,
-    marginTop: 8,
-    fontFamily: "Atkinson-Regular",
-  },
-  label: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Bold",
-    marginBottom: 6,
-  },
-  input: {
-    height: 48,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 14,
-    fontFamily: "Atkinson-Regular",
-  },
-  inputError: {
-    borderWidth: 1,
-    borderColor: "#E53935",
-  },
-  passwordInputContainer: {
-    position: "relative",
-    justifyContent: "center",
-  },
-  passwordInput: {
-    paddingRight: 46,
-  },
-  passwordToggleBtn: {
-    position: "absolute",
-    right: 10,
-    height: 48,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  errorText: {
-    color: "#E53935",
-    marginTop: 6,
-    fontSize: 12,
-  },
-  loginButton: {
-    height: 48,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 6,
-  },
-  loginButtonText: {
-    color: "#FFFFFF",
-    fontFamily: "Atkinson-Bold",
-    fontSize: 16,
-  },
-  toggleContainer: {
-    marginTop: 12,
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  toggleLabel: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Regular",
-  },
-  toggleLink: {
-    fontSize: 14,
-    marginLeft: 6,
-    fontFamily: "Atkinson-Bold",
-  },
-  socialContainer: {
-    marginTop: 24,
-    alignItems: "center",
-  },
-  socialLabel: {
-    fontSize: 14,
-    color: "#666",
-  },
-  signupContainer: {
-    marginTop: 32,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  signupText: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Regular",
-    marginRight: 8,
-  },
-  signupLink: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Bold",
-  },
-});
-
-const createDynamicStyles = (theme: any) =>
-  StyleSheet.create({
-    container: {
-      backgroundColor: theme.background,
-    },
-    title: {
-      color: theme.text,
-    },
-    subtitle: {
-      color: theme.textSecondary,
-    },
-    formContainer: {
-      backgroundColor: theme.surface,
-      borderColor: theme.border,
-    },
-    roleHint: {
-      color: theme.textSecondary,
-    },
-    roleOption: {
-      backgroundColor: theme.surface,
-      borderColor: theme.border,
-    },
-    roleOptionActive: {
-      backgroundColor: theme.primary,
-    },
-    roleOptionTextActive: {
-      color: theme.textOn,
-    },
-    label: {
-      color: theme.text,
-    },
-    input: {
-      backgroundColor: theme.input,
-      borderColor: theme.inputBorder,
-      color: theme.text,
-    },
-    loginButton: {
-      backgroundColor: theme.primary,
-    },
-    loginButtonText: {
-      color: theme.textOn,
-    },
-    toggleLabel: {
-      color: theme.textSecondary,
-    },
-    toggleLink: {
-      color: theme.primary,
-    },
-    socialLabel: {
-      color: theme.textSecondary,
-    },
-    signupText: {
-      color: theme.textSecondary,
-    },
-    signupLink: {
-      color: theme.primary,
-    },
-  });
-
 export default LoginScreen;

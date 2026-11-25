@@ -1,9 +1,15 @@
-/**
- * Splash Screen - Initial branded screen
- */
-
+import {
+  AuthAction,
+  AuthCard,
+  AuthLayout,
+  AuthLink,
+  AuthNotice,
+  AuthText,
+} from "@/components/auth/AuthLayout";
+import { DoorwayIllustration } from "@/components/property/DoorwayIllustration";
+import { typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
-import BiometricService from "@/services/biometric.service";
+import { BiometricService } from "@/services/biometric.service";
 import { StorageService } from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
@@ -14,24 +20,15 @@ import {
   setUserRole,
 } from "@/store/slices/authSlice";
 import { MaterialIcons } from "@expo/vector-icons";
-import BottomSheet, { BottomSheetView } from "@gorhom/bottom-sheet";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  Image,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 
 const SplashScreen: React.FC = () => {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const {
     isAuthenticated,
-    onboardingCompleted,
     biometricUnlocked,
     userRole,
     accessToken,
@@ -40,6 +37,7 @@ const SplashScreen: React.FC = () => {
   } = useAppSelector((state) => state.auth);
   const { theme } = useTheme();
   const [isUnlocking, setIsUnlocking] = useState(false);
+  const [unlockError, setUnlockError] = useState("");
   const [biometricEnabled, setBiometricEnabled] = useState(false);
   const [showBiometricPrompt, setShowBiometricPrompt] = useState(false);
 
@@ -67,10 +65,11 @@ const SplashScreen: React.FC = () => {
   const unlockWithBiometric = async () => {
     if (isUnlocking) return;
 
+    setUnlockError("");
     setIsUnlocking(true);
     try {
       const success = await BiometricService.authenticate(
-        "Unlock Kampus with your fingerprint",
+        "Unlock Kampus with your device biometrics",
       );
 
       if (success) {
@@ -197,8 +196,15 @@ const SplashScreen: React.FC = () => {
           setShowBiometricPrompt(false);
           router.replace("/(auth)/login");
         }
+      } else {
+        setUnlockError(
+          "Your device wasn’t unlocked. Try again or sign in with your password.",
+        );
       }
     } catch (error) {
+      setUnlockError(
+        "Quick unlock didn’t finish. Try again or use your password.",
+      );
       console.debug("[SplashScreen] Biometric unlock failed:", error);
     } finally {
       setIsUnlocking(false);
@@ -369,7 +375,11 @@ const SplashScreen: React.FC = () => {
           } else {
             dispatch(setBiometricUnlocked(true));
             timer = setTimeout(() => {
-              goHome();
+              router.replace(
+                resolvedRole === "landlord"
+                  ? "/(landlord)/dashboard"
+                  : "/(tabs)",
+              );
             }, 250);
           }
           return;
@@ -407,218 +417,92 @@ const SplashScreen: React.FC = () => {
     (biometricEnabled && showBiometricPrompt)
   ) {
     return (
-      <View style={[styles.container, { backgroundColor: theme.background }]}>
-        <View style={styles.lockHero}>
-          <Image
-            source={require("../../../assets/img/logo.png")}
-            style={styles.logo}
-            resizeMode="contain"
-          />
-          <Text style={[styles.title, { color: theme.text }]}>Locked</Text>
-          <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-            Use your fingerprint to open Kampus
-          </Text>
-        </View>
-
-        <BottomSheet
-          index={1}
-          snapPoints={["40%", "100%"]}
-          enablePanDownToClose={false}
-          backgroundStyle={{ backgroundColor: theme.surface }}
-          handleIndicatorStyle={{ backgroundColor: theme.textTertiary }}
-        >
-          <BottomSheetView
-            style={[styles.sheetContainer, { backgroundColor: theme.surface }]}
+      <AuthLayout
+        eyebrow="WELCOME BACK"
+        icon="fingerprint"
+        title="Your place is waiting."
+        description="Unlock Kampus on this device to get back to your bookings, conversations and saved rooms."
+      >
+        <AuthCard>
+          <View
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            style={{
+              alignSelf: "center",
+              width: 112,
+              height: 112,
+              borderRadius: 56,
+              backgroundColor: theme.accentBlueLight,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
           >
-            <View style={styles.sheetHeaderCentered}>
-              <MaterialIcons
-                name="fingerprint"
-                size={96}
-                color={theme.primary}
-              />
-              <Text style={[styles.sheetTitleCentered, { color: theme.text }]}>
-                Use Fingerprint
-              </Text>
-              <Text
-                style={[
-                  styles.sheetSubtitleCentered,
-                  { color: theme.textSecondary },
-                ]}
-              >
-                Tap to verify and continue to your dashboard
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              style={[
-                styles.unlockButtonFullWidth,
-                { backgroundColor: theme.primary },
-              ]}
-              onPress={unlockWithBiometric}
-              disabled={isUnlocking}
-            >
-              {isUnlocking ? (
-                <ActivityIndicator color={theme.buttonText} />
-              ) : (
-                <Text
-                  style={[styles.unlockButtonText, { color: theme.buttonText }]}
-                >
-                  Unlock with Fingerprint
-                </Text>
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.passwordFallback}
-              onPress={() => {
-                setShowBiometricPrompt(false);
-                setIsUnlocking(false);
-                router.replace("/(auth)/login");
-              }}
-            >
-              <Text
-                style={[styles.passwordFallbackText, { color: theme.primary }]}
-              >
-                Use password instead
-              </Text>
-            </TouchableOpacity>
-          </BottomSheetView>
-        </BottomSheet>
-      </View>
+            <MaterialIcons
+              name="fingerprint"
+              size={58}
+              color={theme.accentBlue}
+            />
+          </View>
+          <AuthText heading>One touch, and you’re in.</AuthText>
+          <AuthText>
+            Confirm your identity with your device. You can also sign in with
+            your password.
+          </AuthText>
+          <AuthNotice message={unlockError} error />
+          <AuthAction
+            label="Unlock Kampus"
+            loading={isUnlocking}
+            onPress={() => void unlockWithBiometric()}
+          />
+          <AuthLink
+            label="Use my password instead"
+            disabled={isUnlocking}
+            onPress={() => {
+              setShowBiometricPrompt(false);
+              router.replace("/(auth)/login");
+            }}
+          />
+        </AuthCard>
+      </AuthLayout>
     );
   }
-
   return (
-    <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <View style={styles.splashBrandContainer}>
-        <Image
-          source={require("../../../assets/img/logo.png")}
-          style={styles.logo}
-          resizeMode="contain"
-        />
-        <View style={styles.titleRow}>
-          <Text style={[styles.title, { color: theme.text }]}>Kampus</Text>
-          <View style={[styles.brandDot, { backgroundColor: theme.accent }]} />
-        </View>
-        <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-          PREMIUM STUDENT ACCOMMODATION
-        </Text>
-        <ActivityIndicator
-          size="small"
-          color={theme.primary}
-          style={styles.splashSpinner}
-        />
-      </View>
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: "#213B2D",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 18,
+      }}
+    >
+      <DoorwayIllustration />
+      <Text
+        style={{
+          fontFamily: typography.fonts.extraBold,
+          fontSize: 42,
+          letterSpacing: -2,
+          color: "#F5F0E6",
+        }}
+      >
+        kampus<Text style={{ color: "#E5C2A9" }}>.</Text>
+      </Text>
+      <Text
+        style={{
+          fontFamily: typography.fonts.bold,
+          fontSize: 9,
+          letterSpacing: 3,
+          color: "#C3CFC2",
+        }}
+      >
+        ROOM TO BELONG
+      </Text>
+      <ActivityIndicator
+        accessibilityLabel="Opening Kampus"
+        color="#E5C2A9"
+        style={{ marginTop: 16 }}
+      />
     </View>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  splashBrandContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    justifyContent: "center",
-  },
-  brandDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginLeft: 4,
-    marginBottom: 8,
-  },
-  splashSpinner: {
-    marginTop: 28,
-  },
-  logo: {
-    width: 96,
-    height: 96,
-    borderRadius: 20,
-    marginBottom: 20,
-  },
-  title: {
-    fontSize: 34,
-    fontFamily: "Atkinson-Bold",
-    letterSpacing: -0.6,
-  },
-  subtitle: {
-    fontSize: 11,
-    fontFamily: "Atkinson-Bold",
-    letterSpacing: 2,
-    marginTop: 6,
-  },
-  lockHero: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 24,
-  },
-  sheetContainer: {
-    flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 28,
-    gap: 20,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  sheetHeaderCentered: {
-    alignItems: "center",
-    justifyContent: "center",
-    width: "100%",
-    paddingVertical: 8,
-  },
-  sheetHeaderText: {
-    flex: 1,
-  },
-  sheetTitleCentered: {
-    fontSize: 20,
-    fontFamily: "Atkinson-Bold",
-    marginTop: 12,
-    marginBottom: 6,
-    textAlign: "center",
-  },
-  sheetSubtitleCentered: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Regular",
-    lineHeight: 20,
-    textAlign: "center",
-    marginHorizontal: 12,
-  },
-  unlockButton: {
-    height: 52,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  unlockButtonFullWidth: {
-    height: 52,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    width: "100%",
-  },
-  unlockButtonText: {
-    fontSize: 15,
-    fontFamily: "Atkinson-Bold",
-  },
-  passwordFallback: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 8,
-  },
-  passwordFallbackText: {
-    fontSize: 15,
-    fontFamily: "Atkinson-Bold",
-  },
-});
-
 export default SplashScreen;

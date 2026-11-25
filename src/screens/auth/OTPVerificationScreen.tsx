@@ -1,33 +1,32 @@
-/** Email verification with expiring, request-bound challenges. */
 import { useResendOTPMutation, useVerifyOTPMutation } from "@/api/auth.api";
+import {
+  AuthAction,
+  AuthCard,
+  AuthField,
+  AuthLayout,
+  AuthLink,
+  AuthNotice,
+  AuthText,
+  authError,
+} from "@/components/auth/AuthLayout";
 import { useTheme } from "@/contexts/ThemeContext";
+import { typography } from "@/constants/theme";
 import { setAuthTokenCache } from "@/services/authTokenCache";
 import { StorageService } from "@/services/storage.service";
 import { useAppDispatch } from "@/store/hooks";
 import { loginSuccess } from "@/store/slices/authSlice";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import React, { useEffect, useState } from "react";
+import { Text, View } from "react-native";
 import Toast from "react-native-toast-message";
 
-const OTPVerificationScreen: React.FC = () => {
+export default function OTPVerificationScreen() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { theme } = useTheme();
-  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
   const params = useLocalSearchParams<{
     email: string;
+    role?: string;
     requestId: string;
     expiresAt: string;
     resendAt: string;
@@ -51,6 +50,7 @@ const OTPVerificationScreen: React.FC = () => {
   }, []);
 
   async function submit() {
+    if (busy || missing || expired || code.length !== 6) return;
     setError("");
     try {
       const result = await verifyOTP({ email, requestId, code }).unwrap();
@@ -90,14 +90,11 @@ const OTPVerificationScreen: React.FC = () => {
           : "/(auth)/profile-setup",
       );
     } catch (err: any) {
-      setError(
-        err?.data?.message ||
-          err?.message ||
-          "Could not verify the code. Please try again.",
-      );
+      setError(authError(err, "Could not verify the code. Please try again."));
     }
   }
   async function resend() {
+    if (busy || missing || countdown > 0) return;
     setError("");
     try {
       const result = await resendOTP({ email, requestId }).unwrap();
@@ -119,246 +116,112 @@ const OTPVerificationScreen: React.FC = () => {
         text2: "Check your inbox and spam folder.",
       });
     } catch (err: any) {
-      setError(
-        err?.data?.message || "Could not resend the email. Please try again.",
-      );
+      setError(authError(err, "Could not resend the email. Please try again."));
     }
   }
+
+  const changeEmail = () =>
+    router.replace({
+      pathname: "/(auth)/signup",
+      params: { email, ...(params.role ? { role: params.role } : {}) },
+    });
+  const remaining = Math.max(0, Math.ceil((expiresAt - now) / 1000));
   return (
-    <SafeAreaView style={[styles.container, dynamicStyles.container]}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={{ flex: 1 }}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View style={styles.content}>
-            <View style={styles.headerContainer}>
-              <Text style={[styles.title, dynamicStyles.title]}>
-                Check your email
-              </Text>
-              <Text style={[styles.subtitle, dynamicStyles.subtitle]}>
-                {missing
-                  ? "Return to registration to request an email code."
-                  : `Enter the six-digit code sent to ${email}. Check your spam folder too.`}
+    <AuthLayout
+      eyebrow="ONE QUICK CHECK"
+      icon="mark-email-read"
+      title="You've got mail."
+      description="A small step to make this account yours. Enter the code from your inbox to continue."
+      step={2}
+      onBack={changeEmail}
+      backDisabled={busy}
+    >
+      <AuthCard>
+        {missing ? (
+          <AuthNotice
+            message="This verification link is incomplete. Return to registration to request a code."
+            error
+          />
+        ) : (
+          <>
+            <View style={{ gap: 6 }}>
+              <AuthText>VERIFICATION CODE SENT TO</AuthText>
+              <Text
+                selectable
+                style={{
+                  fontFamily: typography.fonts.bold,
+                  fontSize: 15,
+                  lineHeight: 23,
+                  color: theme.text,
+                }}
+              >
+                {email}
               </Text>
             </View>
-            {!missing && (
-              <>
-                <View style={styles.formContainer}>
-                  <View style={styles.inputGroup}>
-                    <Text style={[styles.label, dynamicStyles.label]}>
-                      Verification code
-                    </Text>
-                    <TextInput
-                      accessibilityLabel="Verification code"
-                      style={[styles.otpInput, dynamicStyles.otpInput]}
-                      placeholder="000000"
-                      placeholderTextColor={theme.inputPlaceholder}
-                      value={code}
-                      onChangeText={(value) => {
-                        setCode(value.replace(/\D/g, "").slice(0, 6));
-                        setError("");
-                      }}
-                      keyboardType="number-pad"
-                      autoComplete="one-time-code"
-                      textContentType="oneTimeCode"
-                      maxLength={6}
-                      editable={!busy}
-                      textAlign="center"
-                    />
-                  </View>
-                  <Text style={[styles.resendLabel, dynamicStyles.resendLabel]}>
-                    {expired
-                      ? "This code has expired. Request a new one."
-                      : `Code expires in ${Math.max(1, Math.ceil((expiresAt - now) / 60000))} minute(s).`}
-                  </Text>
-                  {error ? (
-                    <Text accessibilityRole="alert" style={styles.errorText}>
-                      {error}
-                    </Text>
-                  ) : null}
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    style={[
-                      styles.verifyButton,
-                      dynamicStyles.verifyButton,
-                      (busy || expired || code.length !== 6) && {
-                        opacity: 0.5,
-                      },
-                    ]}
-                    onPress={submit}
-                    disabled={busy || expired || code.length !== 6}
-                  >
-                    {isVerifying ? (
-                      <ActivityIndicator color={theme.buttonText} />
-                    ) : (
-                      <Text
-                        style={[
-                          styles.verifyButtonText,
-                          dynamicStyles.verifyButtonText,
-                        ]}
-                      >
-                        Verify email and continue
-                      </Text>
-                    )}
-                  </TouchableOpacity>
-                </View>
-                <View style={styles.resendContainer}>
-                  <TouchableOpacity
-                    onPress={resend}
-                    disabled={busy || countdown > 0}
-                  >
-                    <Text style={[styles.resendLink, dynamicStyles.resendLink]}>
-                      {isSending
-                        ? "Sending…"
-                        : countdown
-                          ? `Resend in ${countdown}s`
-                          : "Resend code"}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </>
-            )}
-            <TouchableOpacity
-              accessibilityRole="button"
-              disabled={busy}
-              onPress={() => router.replace("/(auth)/signup")}
-              style={{ paddingVertical: 18 }}
-            >
-              <Text style={[styles.resendLink, dynamicStyles.resendLink]}>
-                Change email or account type
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+            <AuthField
+              label="Verification code"
+              icon="password"
+              value={code}
+              placeholder="000000"
+              keyboardType="number-pad"
+              autoComplete="one-time-code"
+              textContentType="oneTimeCode"
+              maxLength={6}
+              editable={!busy && !expired}
+              onChangeText={(value) => {
+                setCode(value.replace(/\D/g, "").slice(0, 6));
+                setError("");
+              }}
+              returnKeyType="done"
+              onSubmitEditing={() => void submit()}
+              style={{
+                textAlign: "center",
+                fontSize: 24,
+                letterSpacing: 6,
+                fontFamily: typography.fonts.bold,
+              }}
+            />
+            <AuthNotice
+              message={
+                expired
+                  ? "This code has expired. Request a fresh code below."
+                  : `Code expires in ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}. You can paste it straight from your email.`
+              }
+              error={expired}
+            />
+            <AuthNotice message={error} error />
+            <AuthAction
+              label="Verify email & continue"
+              loading={isVerifying}
+              disabled={busy || expired || code.length !== 6}
+              onPress={() => void submit()}
+            />
+            <View style={{ gap: 0 }}>
+              <AuthText>No email yet? Check your spam or junk folder.</AuthText>
+              <AuthLink
+                label={
+                  isSending
+                    ? "Sending a new code…"
+                    : countdown
+                      ? `Resend code in ${countdown}s`
+                      : "Resend code"
+                }
+                disabled={busy || countdown > 0}
+                onPress={() => void resend()}
+              />
+            </View>
+          </>
+        )}
+      </AuthCard>
+      <AuthLink
+        label={
+          missing
+            ? "Back to registration"
+            : "Use a different email or account type"
+        }
+        disabled={busy}
+        onPress={changeEmail}
+      />
+    </AuthLayout>
   );
-};
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: 0,
-  },
-  content: {
-    paddingHorizontal: 20,
-    paddingTop: 40,
-    paddingBottom: 20,
-  },
-  headerContainer: {
-    marginBottom: 40,
-    marginTop: 20,
-  },
-  title: {
-    fontSize: 28,
-    fontFamily: "Atkinson-Bold",
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 16,
-    fontFamily: "Atkinson-Regular",
-  },
-  formContainer: {
-    marginBottom: 24,
-  },
-  inputGroup: {
-    marginBottom: 20,
-  },
-  label: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Bold",
-    marginBottom: 12,
-  },
-  otpInput: {
-    borderWidth: 2,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 16,
-    fontSize: 32,
-    fontFamily: "Atkinson-Bold",
-    letterSpacing: 8,
-  },
-  inputError: {
-    borderColor: "#FF3B30",
-  },
-  errorText: {
-    color: "#FF3B30",
-    fontSize: 12,
-    marginTop: 4,
-    fontFamily: "Atkinson-Regular",
-  },
-  verifyButton: {
-    paddingVertical: 14,
-    borderRadius: 8,
-    justifyContent: "center",
-    alignItems: "center",
-    marginTop: 20,
-  },
-  verifyButtonText: {
-    color: "#FFF",
-    fontSize: 16,
-    fontFamily: "Atkinson-Bold",
-  },
-  resendContainer: {
-    alignItems: "center",
-    marginTop: "auto",
-  },
-  resendLabel: {
-    fontSize: 14,
-    marginBottom: 8,
-    fontFamily: "Atkinson-Regular",
-  },
-  resendLink: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Bold",
-  },
-  countdownText: {
-    fontSize: 14,
-    fontFamily: "Atkinson-Regular",
-  },
-});
-
-const createDynamicStyles = (theme: any) =>
-  StyleSheet.create({
-    container: {
-      backgroundColor: theme.background,
-    },
-    title: {
-      color: theme.text,
-    },
-    subtitle: {
-      color: theme.textSecondary,
-    },
-    label: {
-      color: theme.text,
-    },
-    otpInput: {
-      borderColor: theme.inputBorder,
-      backgroundColor: theme.input,
-      color: theme.text,
-    },
-    verifyButton: {
-      backgroundColor: theme.button,
-    },
-    verifyButtonText: {
-      color: theme.buttonText,
-    },
-    resendLabel: {
-      color: theme.textSecondary,
-    },
-    resendLink: {
-      color: theme.button,
-    },
-    countdownText: {
-      color: theme.textTertiary,
-    },
-  });
-
-export default OTPVerificationScreen;
+}
