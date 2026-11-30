@@ -97,7 +97,7 @@ export default function LandlordLayout() {
           styles.tabBarLabel,
           { fontFamily: "Jakarta-SemiBold" },
         ],
-        tabBarActiveTintColor: theme.primary,
+        tabBarActiveTintColor: theme.accent,
         tabBarInactiveTintColor: theme.textTertiary,
       }}
     >
@@ -141,8 +141,8 @@ export default function LandlordLayout() {
           ),
           tabBarBadge: pendingCount > 0 ? pendingCount : undefined,
           tabBarBadgeStyle: {
-            backgroundColor: theme.text,
-            color: theme.surface,
+            backgroundColor: theme.accent,
+            color: theme.textOn,
             fontFamily: "Jakarta-Bold",
             fontSize: 10,
           },

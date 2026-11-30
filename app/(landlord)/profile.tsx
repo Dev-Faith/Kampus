@@ -5,11 +5,12 @@ import {
 } from "@/api/landlords.api";
 import { radius, shadows, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
+import { getLandlordPalette } from "@/components/landlord/landlordPalette";
 import { clearAuthTokenCache } from "@/services/authTokenCache";
 import BiometricService from "@/services/biometric.service";
 import { StorageService } from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { logout, setUserRole } from "@/store/slices/authSlice";
+import { logout } from "@/store/slices/authSlice";
 import type { LandlordUser } from "@/types/landlord.types";
 import { MaterialIcons } from "@expo/vector-icons";
 import { skipToken } from "@reduxjs/toolkit/query";
@@ -51,6 +52,7 @@ const POPULAR_BANKS = [
 
 export default function LandlordProfileScreen() {
   const { theme, isDark, toggleTheme } = useTheme();
+  const palette = getLandlordPalette(isDark);
   const router = useRouter();
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
@@ -131,24 +133,21 @@ export default function LandlordProfileScreen() {
     toggleTheme();
   };
 
-  // Switch between Landlord and Student Perspective
+  // Student and landlord accounts are separate, so switching requires a new sign-in.
   const handleSwitchToStudent = () => {
     Alert.alert(
-      "Switch to Student View",
-      "Would you like to browse Kampus as a student to see how your lodges appear to tenants?",
+      "Sign in with a student account?",
+      "Student and landlord accounts are separate. You’ll be signed out of this landlord account and taken to student sign-in. Your landlord profile and listings will remain saved. Use a student account or create one to continue.",
       [
         { text: "Cancel", style: "cancel" },
         {
-          text: "Switch to Student Mode",
+          text: "Continue to student sign-in",
           onPress: async () => {
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-            await StorageService.setUserRole("student");
-            const activeUserId = reduxUser?.id || profile?.id;
-            if (activeUserId) {
-              await StorageService.setUserRoleFor(activeUserId, "student");
-            }
-            dispatch(setUserRole("student"));
-            router.replace("/(tabs)");
+            dispatch(logout());
+            clearAuthTokenCache();
+            await StorageService.clearAuthData();
+            router.replace({ pathname: "/(auth)/login", params: { role: "student" } });
           },
         },
       ],
@@ -281,13 +280,16 @@ export default function LandlordProfileScreen() {
       {/* Top Header */}
       <View style={styles.topHeader}>
         <View>
+          <Text style={[styles.accountEyebrow, { color: theme.accent }]}>
+            YOUR KAMPUS
+          </Text>
           <Text
             style={[
               styles.screenTitle,
               { color: theme.text },
             ]}
           >
-            Host Account
+            Host profile
           </Text>
           <Text
             style={[
@@ -295,7 +297,7 @@ export default function LandlordProfileScreen() {
               { color: theme.textSecondary },
             ]}
           >
-            Manage payouts, verification & preferences
+            Profile, payouts & preferences
           </Text>
         </View>
 
@@ -338,27 +340,31 @@ export default function LandlordProfileScreen() {
           style={[
             styles.heroCard,
             {
-              backgroundColor: theme.surface,
-              borderColor: theme.border,
+              backgroundColor: palette.forest,
+              borderColor: palette.forestBorder,
             },
           ]}
         >
+          <View
+            pointerEvents="none"
+            style={[styles.heroOrbit, { borderColor: palette.forestBorder }]}
+          />
           <View style={styles.heroTopRow}>
             {/* Avatar with Initials Fallback */}
             <View style={styles.avatarContainer}>
               {profile.profilePicture ? (
                 <Image
                   source={{ uri: profile.profilePicture }}
-                  style={[styles.avatarImage, { borderColor: theme.border }]}
+                  style={[styles.avatarImage, { borderColor: palette.forestBorder }]}
                 />
               ) : (
                 <View
                   style={[
                     styles.avatarInitialsContainer,
-                    { backgroundColor: theme.surfaceVariant, borderColor: theme.border },
+                    { backgroundColor: palette.clay, borderColor: palette.forestBorder },
                   ]}
                 >
-                  <Text style={[styles.avatarInitialsText, { color: theme.text }]}>{initials}</Text>
+                  <Text style={[styles.avatarInitialsText, { color: palette.clayText }]}>{initials}</Text>
                 </View>
               )}
               {profile.isVerified && (
@@ -371,15 +377,15 @@ export default function LandlordProfileScreen() {
             {/* Host Identity Details */}
             <View style={styles.heroDetails}>
               <View style={styles.nameRow}>
-                <Text style={[styles.heroName, { color: theme.text }]} numberOfLines={1}>
+                <Text style={[styles.heroName, { color: palette.forestText }]} numberOfLines={1}>
                   {fullName}
                 </Text>
               </View>
 
-              <Text style={[styles.heroEmail, { color: theme.textSecondary }]} numberOfLines={1}>
+              <Text style={[styles.heroEmail, { color: palette.forestMuted }]} numberOfLines={1}>
                 {email}
               </Text>
-              <Text style={[styles.accountStatus, { color: theme.textSecondary }]}>
+              <Text style={[styles.accountStatus, { color: palette.forestAccent }]}>
                 {profile.isVerified ? "Verified landlord" : "Landlord account"}
               </Text>
             </View>
@@ -388,31 +394,31 @@ export default function LandlordProfileScreen() {
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Edit host profile"
-            style={[styles.perspectiveSwitchBtn, { backgroundColor: theme.accentLight, borderColor: theme.border }]}
+            style={[styles.perspectiveSwitchBtn, { backgroundColor: palette.forestText, borderColor: palette.forestText }]}
             onPress={() => router.push({ pathname: "/(auth)/landlord-profile-setup", params: { mode: "edit" } })}
           >
-            <MaterialIcons name="edit" size={18} color={theme.accent} />
-            <Text style={[styles.perspectiveSwitchText, { color: theme.text }]}>Edit profile & photo</Text>
-            <MaterialIcons name="chevron-right" size={18} color={theme.accent} />
+            <MaterialIcons name="edit" size={18} color={palette.forest} />
+            <Text style={[styles.perspectiveSwitchText, { color: palette.forest }]}>Edit profile & photo</Text>
+            <MaterialIcons name="chevron-right" size={18} color={palette.forest} />
           </TouchableOpacity>
 
           {/* Quick Perspective Switcher */}
           <TouchableOpacity
             style={[
               styles.perspectiveSwitchBtn,
-              { backgroundColor: theme.surfaceVariant, borderColor: theme.border },
+              { backgroundColor: "transparent", borderColor: palette.forestBorder },
             ]}
             onPress={handleSwitchToStudent}
             activeOpacity={0.85}
           >
-            <MaterialIcons name="swap-horiz" size={18} color={theme.textSecondary} />
-            <Text style={[styles.perspectiveSwitchText, { color: theme.text }]}>
-              Switch to Student View
+            <MaterialIcons name="swap-horiz" size={18} color={palette.forestMuted} />
+            <Text style={[styles.perspectiveSwitchText, { color: palette.forestText }]}>
+              Sign in as a student
             </Text>
             <MaterialIcons
               name="chevron-right"
               size={16}
-              color={theme.textSecondary}
+              color={palette.forestMuted}
             />
           </TouchableOpacity>
         </View>
@@ -669,10 +675,10 @@ export default function LandlordProfileScreen() {
                 value={isDark}
                 onValueChange={handleThemeToggle}
                 trackColor={{
-                  false: isDark ? "#374151" : "#D1D5DB",
-                  true: theme.primary,
+                  false: theme.border,
+                  true: theme.accent,
                 }}
-                thumbColor="#FFFFFF"
+                thumbColor={theme.surface}
               />
             </View>
 
@@ -690,7 +696,7 @@ export default function LandlordProfileScreen() {
                 <MaterialIcons
                   name="notifications-active"
                   size={20}
-                  color="#D49E35"
+                  color={theme.gold}
                 />
                 <View>
                   <Text
@@ -715,10 +721,10 @@ export default function LandlordProfileScreen() {
                 value={pushNotifications}
                 onValueChange={setPushNotifications}
                 trackColor={{
-                  false: isDark ? "#374151" : "#D1D5DB",
-                  true: theme.primary,
+                  false: theme.border,
+                  true: theme.accent,
                 }}
-                thumbColor="#FFFFFF"
+                thumbColor={theme.surface}
               />
             </View>
 
@@ -760,10 +766,10 @@ export default function LandlordProfileScreen() {
                 value={biometricEnabled}
                 onValueChange={setBiometricEnabled}
                 trackColor={{
-                  false: isDark ? "#374151" : "#D1D5DB",
-                  true: theme.primary,
+                  false: theme.border,
+                  true: theme.accent,
                 }}
-                thumbColor="#FFFFFF"
+                thumbColor={theme.surface}
               />
             </View>
           </View>
@@ -854,14 +860,14 @@ export default function LandlordProfileScreen() {
           style={[
             styles.logoutBtn,
             {
-              backgroundColor: isDark ? "#261313" : "#FFF5F5",
-              borderColor: isDark ? "#4D2424" : "#FED7D7",
+              backgroundColor: theme.errorLight,
+              borderColor: theme.error,
             },
           ]}
           onPress={handleLogout}
           activeOpacity={0.8}
         >
-          <MaterialIcons name="logout" size={18} color="#E53E3E" />
+          <MaterialIcons name="logout" size={18} color={theme.error} />
           <Text style={styles.logoutBtnText}>Log Out of Landlord Account</Text>
         </TouchableOpacity>
 
@@ -1171,6 +1177,12 @@ const styles = StyleSheet.create({
     fontFamily: typography.fonts.bold,
     letterSpacing: -0.3,
   },
+  accountEyebrow: {
+    fontSize: 9,
+    lineHeight: 15,
+    fontFamily: typography.fonts.bold,
+    letterSpacing: 1.4,
+  },
   screenSubtitle: {
     fontSize: 12,
     fontFamily: typography.fonts.regular,
@@ -1195,6 +1207,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 16,
     marginBottom: 16,
+    overflow: "hidden",
+  },
+  heroOrbit: {
+    position: "absolute",
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    borderWidth: 1,
+    right: -102,
+    top: -145,
   },
   heroTopRow: {
     flexDirection: "row",

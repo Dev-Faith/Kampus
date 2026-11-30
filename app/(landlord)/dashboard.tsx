@@ -233,13 +233,13 @@ export default function LandlordDashboardScreen() {
               style={[
                 styles.avatarCircle,
                 {
-                  backgroundColor: theme.primaryLight,
-                  borderColor: theme.primary,
+                  backgroundColor: theme.accentLight,
+                  borderColor: theme.accent,
                 },
               ]}
               activeOpacity={0.8}
             >
-              <Text style={[styles.avatarText, { color: theme.primary }]}>
+              <Text style={[styles.avatarText, { color: theme.accentText }]}>
                 {initials || "LD"}
               </Text>
             </TouchableOpacity>
@@ -303,7 +303,7 @@ export default function LandlordDashboardScreen() {
               activeOpacity={0.85}
             >
               <MaterialIcons name="add" size={18} color={palette.forest} />
-              <Text style={[styles.heroAddLodgeText, { color: palette.forest }]}>Add property</Text>
+              <Text style={[styles.heroAddLodgeText, { color: palette.forest }]}>Add unit</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -343,14 +343,14 @@ export default function LandlordDashboardScreen() {
               <MaterialIcons
                 name="account-balance-wallet"
                 size={18}
-                color={theme.primary}
+                color={theme.accent}
               />
             </View>
             <View style={{ flex: 1 }}>
               <Text
                 style={[
                   styles.noticeStripTitle,
-                  { color: isDark ? "#A7F3D0" : "#201B17" },
+                  { color: theme.text },
                 ]}
               >
                 Add Payout Bank Account
@@ -358,16 +358,16 @@ export default function LandlordDashboardScreen() {
               <Text
                 style={[
                   styles.noticeStripSubtitle,
-                  { color: isDark ? "#6EE7B7" : "#1B4D3E" },
+                  { color: theme.textSecondary },
                 ]}
                 numberOfLines={1}
               >
-                Add payout bank details. Transfers depend on the configured provider.
+                Required to receive rent payouts.
               </Text>
             </View>
-            <View style={styles.noticePillAction}>
-              <Text style={styles.noticePillActionText}>Add Bank</Text>
-              <MaterialIcons name="chevron-right" size={16} color="#FFFFFF" />
+            <View style={[styles.noticePillAction, { backgroundColor: theme.primary }]}>
+              <Text style={[styles.noticePillActionText, { color: theme.buttonText }]}>Add Bank</Text>
+              <MaterialIcons name="chevron-right" size={16} color={theme.buttonText} />
             </View>
           </TouchableOpacity>
         )}
@@ -501,7 +501,7 @@ export default function LandlordDashboardScreen() {
             <View
               style={[
                 styles.progressBarTrack,
-                { backgroundColor: isDark ? "#24342C" : "#EBE5DB" },
+                { backgroundColor: theme.surfaceVariant },
               ]}
             >
               <View
@@ -509,6 +509,7 @@ export default function LandlordDashboardScreen() {
                   styles.progressBarFillOccupied,
                   {
                     flex: Math.max(occupiedLodges, 0),
+                    backgroundColor: palette.forest,
                   },
                 ]}
               />
@@ -517,21 +518,19 @@ export default function LandlordDashboardScreen() {
                   styles.progressBarFillAvailable,
                   {
                     flex: Math.max(availableLodges, 0),
+                    backgroundColor: theme.success,
                   },
                 ]}
               />
-              <View style={{ flex: reservedLodges, backgroundColor: "#D49E35" }} />
+              <View style={{ flex: reservedLodges, backgroundColor: theme.gold }} />
               <View style={{ flex: otherUnavailableLodges, backgroundColor: theme.border }} />
             </View>
-            <Text style={{ color: theme.textSecondary, fontSize: 12, marginTop: 8 }}>
-              {reservedLodges} reserved · {stats?.maintenanceProperties ?? 0} under maintenance · {stats?.unavailableProperties ?? 0} otherwise unavailable
-            </Text>
             <View style={styles.barLegendRow}>
               <View style={styles.legendItem}>
                 <View
                   style={[
                     styles.legendDot,
-                    { backgroundColor: theme.primary },
+                    { backgroundColor: palette.forest },
                   ]}
                 />
                 <Text
@@ -544,13 +543,33 @@ export default function LandlordDashboardScreen() {
                 <View
                   style={[
                     styles.legendDot,
-                    { backgroundColor: isDark ? "#4E5D55" : "#B8ADA1" },
+                    { backgroundColor: theme.success },
                   ]}
                 />
                 <Text
                   style={[styles.legendText, { color: theme.textSecondary }]}
                 >
                   Available ({availableLodges})
+                </Text>
+              </View>
+              <View style={styles.legendItem}>
+                <View
+                  style={[styles.legendDot, { backgroundColor: theme.gold }]}
+                />
+                <Text
+                  style={[styles.legendText, { color: theme.textSecondary }]}
+                >
+                  Reserved ({reservedLodges})
+                </Text>
+              </View>
+              <View style={styles.legendItem}>
+                <View
+                  style={[styles.legendDot, { backgroundColor: theme.border }]}
+                />
+                <Text
+                  style={[styles.legendText, { color: theme.textSecondary }]}
+                >
+                  Unavailable ({otherUnavailableLodges})
                 </Text>
               </View>
             </View>
@@ -592,7 +611,7 @@ export default function LandlordDashboardScreen() {
             <TouchableOpacity
               style={[
                 styles.metricPillBtn,
-                { backgroundColor: isDark ? "#142B1F" : "#E5F5FE" },
+                { backgroundColor: theme.successLight },
               ]}
               onPress={() =>
                 router.push({
@@ -605,16 +624,16 @@ export default function LandlordDashboardScreen() {
               <View
                 style={[
                   styles.pillIconBox,
-                  { backgroundColor: isDark ? "#2A342D" : "#D3ECFA" },
+                  { backgroundColor: theme.surface },
                 ]}
               >
-                <MaterialIcons name="check-circle" size={16} color="#16A34A" />
+                <MaterialIcons name="check-circle" size={16} color={theme.success} />
               </View>
               <View>
                 <Text
                   style={[
                     styles.pillNum,
-                    { color: "#16A34A", fontFamily: typography.fonts.bold },
+                    { color: theme.success, fontFamily: typography.fonts.bold },
                   ]}
                 >
                   {availableLodges}
@@ -633,7 +652,7 @@ export default function LandlordDashboardScreen() {
             <TouchableOpacity
               style={[
                 styles.metricPillBtn,
-                { backgroundColor: isDark ? "#2E1F0F" : "#FEF8EC" },
+                { backgroundColor: theme.goldLight },
               ]}
               onPress={() =>
                 router.push({
@@ -646,16 +665,16 @@ export default function LandlordDashboardScreen() {
               <View
                 style={[
                   styles.pillIconBox,
-                  { backgroundColor: isDark ? "#4D3319" : "#FDE68A" },
+                  { backgroundColor: theme.surface },
                 ]}
               >
-                <MaterialIcons name="event-busy" size={16} color="#D97706" />
+                <MaterialIcons name="event-busy" size={16} color={theme.accentText} />
               </View>
               <View>
                 <Text
                   style={[
                     styles.pillNum,
-                    { color: "#D97706", fontFamily: typography.fonts.bold },
+                    { color: theme.accentText, fontFamily: typography.fonts.bold },
                   ]}
                 >
                   {bookedLodges}
@@ -674,7 +693,7 @@ export default function LandlordDashboardScreen() {
             <TouchableOpacity
               style={[
                 styles.metricPillBtn,
-                { backgroundColor: isDark ? "#281708" : "#FFF8ED" },
+                { backgroundColor: theme.accentLight },
               ]}
               onPress={() =>
                 router.push({
@@ -687,16 +706,16 @@ export default function LandlordDashboardScreen() {
               <View
                 style={[
                   styles.pillIconBox,
-                  { backgroundColor: isDark ? "#482707" : "#FDE3B5" },
+                  { backgroundColor: theme.surface },
                 ]}
               >
-                <MaterialIcons name="schedule" size={16} color="#D49E35" />
+                <MaterialIcons name="schedule" size={16} color={theme.accent} />
               </View>
               <View>
                 <Text
                   style={[
                     styles.pillNum,
-                    { color: "#D49E35", fontFamily: typography.fonts.bold },
+                    { color: theme.accent, fontFamily: typography.fonts.bold },
                   ]}
                 >
                   {pendingConfirmations}
@@ -758,13 +777,13 @@ export default function LandlordDashboardScreen() {
           <View
             style={[
               styles.supportIconBox,
-              { backgroundColor: isDark ? theme.primarySubtle : theme.infoLight },
+              { backgroundColor: theme.accentLight },
             ]}
           >
             <MaterialIcons
               name="support-agent"
               size={24}
-              color={theme.primary}
+              color={theme.accent}
             />
           </View>
           <View style={{ flex: 1 }}>
@@ -896,12 +915,36 @@ const styles = StyleSheet.create({
 
   // Hero Treasury Card
   heroCard: {
-    backgroundColor: "#062A1F",
+    backgroundColor: "#213B2D",
     borderRadius: radius.xl,
     padding: 18,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    overflow: "hidden",
+  },
+  heroOrbit: {
+    position: "absolute",
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    borderWidth: 1,
+    right: -90,
+    top: -145,
+  },
+  heroEyebrowWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  heroLiveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  heroEyebrow: {
+    fontFamily: typography.fonts.bold,
+    fontSize: 9,
+    letterSpacing: 1.3,
   },
   heroTopRow: {
     flexDirection: "row",
@@ -1259,7 +1302,9 @@ const styles = StyleSheet.create({
   },
   barLegendRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 16,
+    rowGap: 8,
     marginTop: 8,
   },
   legendItem: {

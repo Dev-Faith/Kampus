@@ -13,6 +13,7 @@ import { Image } from "expo-image";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
+import Toast from "react-native-toast-message";
 import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -45,7 +46,22 @@ const CATEGORY_ICONS: Record<string, string> = {
 };
 const CATEGORIES = ACCOMMODATION_CATEGORIES.filter((item) => item.id !== "all").map((item) => ({
   key: item.id,
-  label: item.name,
+  label:
+    item.id === "single_room_shared"
+      ? "Single room"
+      : item.id === "self_contained"
+        ? "Self-contained"
+        : item.id === "one_bedroom_flat"
+          ? "One-bedroom flat"
+          : item.id === "two_bedroom_flat"
+            ? "Two-bedroom flat"
+            : item.name,
+  detail:
+    item.id === "single_room_shared"
+      ? "Shared toilet · no kitchen"
+      : item.id === "one_bedroom_flat"
+        ? "Room & parlour"
+        : undefined,
   icon: CATEGORY_ICONS[item.id],
 }));
 
@@ -198,12 +214,12 @@ export default function CreatePropertyScreen() {
         return (
           formData.title.trim().length > 0 &&
           formData.title.trim().length <= 70 &&
+          formData.category.trim().length > 0 &&
           formData.description.trim().length > 0 &&
           formData.description.trim().length <= 2000
         );
       case 2:
         return (
-          formData.category.trim().length > 0 &&
           selectedArea.length > 0 &&
           formData.address.trim().length > 0 &&
           formData.address.trim().length <= 500 &&
@@ -238,13 +254,13 @@ export default function CreatePropertyScreen() {
       setCurrentStep(currentStep + 1);
     } else {
       const messages: Record<number, string> = {
-        1: "Add a title (up to 70 characters) and a description (up to 2,000 characters).",
-        2: "Choose a unit type, campus area, and enter the building address. Check the optional labels are within their limits.",
+        1: "Choose a unit type, add a title, and describe the unit for students.",
+        2: "Choose a campus area, select or create its building, and enter the unit's address.",
         3: "Enter a valid annual rent, number of rooms (1–1,000), and student capacity (1–1,000).",
         4: "Amenities are optional. Continue when you are ready.",
         5: "Add between 1 and 10 photos of this unit.",
       };
-      Alert.alert("Incomplete Step", messages[currentStep]);
+      Toast.show({ type: "error", text1: "Complete this step", text2: messages[currentStep] });
     }
   };
 
@@ -300,7 +316,7 @@ export default function CreatePropertyScreen() {
   const addImages = async () => {
     const remainingSlots = 10 - selectedImages.length;
     if (remainingSlots <= 0) {
-      Alert.alert("Photo limit reached", "You can add up to 10 photos to a listing.");
+      Toast.show({ type: "info", text1: "Photo limit reached", text2: "A unit can have up to 10 photos." });
       return;
     }
 
@@ -308,10 +324,7 @@ export default function CreatePropertyScreen() {
       const permissionResult =
         await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permissionResult.granted) {
-        Alert.alert(
-          "Permission Denied",
-          "Photo library access is required to upload property pictures.",
-        );
+        Toast.show({ type: "error", text1: "Photo access needed", text2: "Allow photo library access to add unit photos." });
         return;
       }
 
@@ -356,7 +369,7 @@ export default function CreatePropertyScreen() {
 
       setSelectedImages((prev) => [...prev, ...compressedImages]);
     } catch {
-      Alert.alert("Error", "Could not pick images. Please try again.");
+      Toast.show({ type: "error", text1: "Photos unavailable", text2: "We couldn't open your photo library. Try again." });
     } finally {
       setIsPreparingImages(false);
     }
@@ -386,13 +399,13 @@ export default function CreatePropertyScreen() {
     if (invalidStep) {
       const messages: Record<number, string> = {
         1: "Add a title and description before publishing.",
-        2: "Choose the unit type and campus area, then provide the building address.",
+        2: "Choose the campus area and building, then enter the unit address.",
         3: "Check the annual rent, room count, and student capacity.",
         4: "Amenities are optional.",
         5: "Add at least one photo before publishing.",
       };
       setCurrentStep(invalidStep);
-      Alert.alert("A few details are missing", messages[invalidStep]);
+      Toast.show({ type: "error", text1: "A few details are missing", text2: messages[invalidStep] });
       return;
     }
 
@@ -421,15 +434,16 @@ export default function CreatePropertyScreen() {
       }
 
       if (failedUploads > 0) {
-        Alert.alert(
-          "Some photos couldn't upload",
-          `${failedUploads} photo${failedUploads === 1 ? "" : "s"} failed to upload. Your listing was not submitted. Check your connection and try again; photos that uploaded successfully are saved for the retry.`,
-        );
+        Toast.show({
+          type: "error",
+          text1: "Some photos couldn't upload",
+          text2: `${failedUploads} photo${failedUploads === 1 ? "" : "s"} failed. Your listing was not submitted; retry when your connection is stable.`,
+        });
         return;
       }
 
       if (uploadedImages.length === 0) {
-        Alert.alert("Upload Failed", "Please upload at least one property image.");
+        Toast.show({ type: "error", text1: "Add a unit photo", text2: "Upload at least one photo before publishing." });
         return;
       }
 
@@ -458,7 +472,7 @@ export default function CreatePropertyScreen() {
         images: orderedImages.map(({ url, isPrimary }) => ({ url, isPrimary })),
       }).unwrap();
 
-      Alert.alert("Success", "Accommodation unit listed successfully.");
+      Toast.show({ type: "success", text1: "Unit published", text2: "Students can now find your listing." });
       router.back();
     } catch (error: any) {
       Alert.alert(
@@ -474,10 +488,85 @@ export default function CreatePropertyScreen() {
     styles.input,
     {
       backgroundColor: theme.surface,
-      borderColor: isDark ? "#283C32" : "#DFD7CD",
+      borderColor: theme.border,
       color: theme.text,
     },
   ];
+
+  const renderCategoryPicker = () => (
+    <View style={styles.categoryPicker}>
+      <View style={styles.labelRow}>
+        <Text style={[styles.fieldLabel, { color: theme.text, marginBottom: 0 }]}>Unit type *</Text>
+        <Text style={[styles.charCount, { color: theme.textTertiary }]}>Choose one</Text>
+      </View>
+      <View style={styles.categoryGrid}>
+        {CATEGORIES.map((category) => {
+          const isSelected = formData.category === category.key;
+          return (
+            <TouchableOpacity
+              key={category.key}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSelected }}
+              style={[
+                styles.categoryCard,
+                {
+                  backgroundColor: isSelected ? theme.accentLight : theme.surface,
+                  borderColor: isSelected ? theme.accent : theme.border,
+                },
+              ]}
+              onPress={() => handleCategorySelect(category.key)}
+              activeOpacity={0.82}
+            >
+              <View
+                style={[
+                  styles.categoryIconCircle,
+                  { backgroundColor: isSelected ? theme.accent : theme.surfaceVariant },
+                ]}
+              >
+                <MaterialIcons
+                  name={category.icon as any}
+                  size={19}
+                  color={isSelected ? theme.buttonText : theme.textSecondary}
+                />
+              </View>
+              <View style={styles.categoryCopy}>
+                <Text
+                  style={[
+                    styles.categoryCardTitle,
+                    {
+                      color: theme.text,
+                      fontFamily: isSelected
+                        ? typography.fonts.bold
+                        : typography.fonts.semiBold,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {category.label}
+                </Text>
+                {category.detail ? (
+                  <Text
+                    style={[styles.categoryCardDetail, { color: theme.textSecondary }]}
+                    numberOfLines={1}
+                  >
+                    {category.detail}
+                  </Text>
+                ) : null}
+              </View>
+              {isSelected && (
+                <MaterialIcons
+                  name="check-circle"
+                  size={17}
+                  color={theme.accent}
+                  style={styles.categorySelectedIcon}
+                />
+              )}
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </View>
+  );
 
   const renderStepContent = () => {
     switch (currentStep) {
@@ -492,6 +581,8 @@ export default function CreatePropertyScreen() {
                 This is one room or flat a student can rent. Use a clear title and describe only details you have confirmed.
               </Text>
             </View>
+
+            {renderCategoryPicker()}
 
             <View style={styles.formGroup}>
               <View style={styles.labelRow}>
@@ -570,10 +661,10 @@ export default function CreatePropertyScreen() {
             ) : null}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.campusChipsContainer}>
               <TouchableOpacity
-                style={[styles.campusChip, { backgroundColor: selectedBuildingId ? theme.surface : theme.primary, borderColor: selectedBuildingId ? theme.border : theme.primary }]}
+                style={[styles.campusChip, { backgroundColor: selectedBuildingId ? theme.surface : theme.accent, borderColor: selectedBuildingId ? theme.border : theme.accent }]}
                 onPress={() => selectBuilding(null)}
               >
-                <Text style={[styles.campusChipText, { color: selectedBuildingId ? theme.text : "#FFFFFF" }]}>＋ New building</Text>
+                <Text style={[styles.campusChipText, { color: selectedBuildingId ? theme.text : theme.buttonText }]}>＋ New building</Text>
               </TouchableOpacity>
               {buildings.map((building) => {
                 const active = building.id === selectedBuildingId;
@@ -581,10 +672,10 @@ export default function CreatePropertyScreen() {
                 return (
                   <TouchableOpacity
                     key={building.id}
-                    style={[styles.campusChip, { backgroundColor: active ? theme.primary : theme.surface, borderColor: active ? theme.primary : theme.border }]}
+                    style={[styles.campusChip, { backgroundColor: active ? theme.accent : theme.surface, borderColor: active ? theme.accent : theme.border }]}
                     onPress={() => selectBuilding(building)}
                   >
-                    <Text style={[styles.campusChipText, { color: active ? "#FFFFFF" : theme.text }]}>
+                    <Text style={[styles.campusChipText, { color: active ? theme.buttonText : theme.text }]}>
                       {[building.name || building.address || "Building", areaLabel, `${building.unitCount ?? 0} units`].filter(Boolean).join(" · ")}
                     </Text>
                   </TouchableOpacity>
@@ -607,63 +698,6 @@ export default function CreatePropertyScreen() {
               </View>
             )}
 
-            {/* Category Cards */}
-            <Text style={[styles.fieldLabel, { color: theme.text, marginBottom: 8 }]}>
-              What type of unit is for rent? *
-            </Text>
-            <View style={styles.categoryGrid}>
-              {CATEGORIES.map((cat) => {
-                const isSelected = formData.category === cat.key;
-                return (
-                  <TouchableOpacity
-                    key={cat.key}
-                    style={[
-                      styles.categoryCard,
-                      {
-                        backgroundColor: isSelected
-                          ? isDark ? theme.primarySubtle : theme.infoLight
-                          : theme.surface,
-                        borderColor: isSelected ? theme.primary : theme.border,
-                      },
-                      isSelected ? shadows.subtle : null,
-                    ]}
-                    onPress={() => handleCategorySelect(cat.key)}
-                    activeOpacity={0.8}
-                  >
-                    <View
-                      style={[
-                        styles.categoryIconCircle,
-                        {
-                          backgroundColor: isSelected
-                            ? theme.primary
-                            : theme.surfaceVariant,
-                        },
-                      ]}
-                    >
-                      <MaterialIcons
-                        name={cat.icon as any}
-                        size={20}
-                        color={isSelected ? "#FFFFFF" : theme.text}
-                      />
-                    </View>
-                    <Text
-                      style={[
-                        styles.categoryCardTitle,
-                        {
-                          color: isSelected ? theme.primary : theme.text,
-                          fontFamily: isSelected
-                            ? typography.fonts.bold
-                            : typography.fonts.semiBold,
-                        },
-                      ]}
-                    >
-                      {cat.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
             {/* University Campus Selector */}
             <Text
               style={[
@@ -684,9 +718,9 @@ export default function CreatePropertyScreen() {
                       styles.campusChip,
                       {
                         backgroundColor: isSelected
-                          ? theme.primary
+                          ? theme.accent
                           : theme.surface,
-                        borderColor: isSelected ? theme.primary : theme.border,
+                        borderColor: isSelected ? theme.accent : theme.border,
                       },
                     ]}
                     onPress={() => { if (!campusLocked) handleCampusSelect(c.name); }}
@@ -694,13 +728,13 @@ export default function CreatePropertyScreen() {
                     activeOpacity={0.75}
                   >
                     {isSelected && (
-                      <MaterialIcons name="check" size={14} color="#FFFFFF" />
+                      <MaterialIcons name="check" size={14} color={theme.buttonText} />
                     )}
                     <Text
                       style={[
                         styles.campusChipText,
                         {
-                          color: isSelected ? "#FFFFFF" : theme.text,
+                          color: isSelected ? theme.buttonText : theme.text,
                           fontFamily: isSelected
                             ? typography.fonts.bold
                             : typography.fonts.medium,
@@ -722,7 +756,7 @@ export default function CreatePropertyScreen() {
             >
               Area around campus *
             </Text>
-            <View style={styles.campusChipsContainer}>
+            <View style={[styles.campusChipsContainer, { marginBottom: 12 }]}>
               {FUTMINNA_AREAS.filter((area) => area.campusGroup === selectedCampusGroup).map((area) => {
                 const isSelected = selectedArea === area.id;
                 const isLockedToBuilding = Boolean(selectedBuilding?.campusArea);
@@ -732,8 +766,8 @@ export default function CreatePropertyScreen() {
                     style={[
                       styles.campusChip,
                       {
-                        backgroundColor: isSelected ? theme.primary : theme.surface,
-                        borderColor: isSelected ? theme.primary : theme.border,
+                        backgroundColor: isSelected ? theme.accent : theme.surface,
+                        borderColor: isSelected ? theme.accent : theme.border,
                       },
                     ]}
                     onPress={() => { if (!isLockedToBuilding) setSelectedArea(area.id); }}
@@ -744,7 +778,7 @@ export default function CreatePropertyScreen() {
                       style={[
                         styles.campusChipText,
                         {
-                          color: isSelected ? "#FFFFFF" : theme.text,
+                          color: isSelected ? theme.buttonText : theme.text,
                           fontFamily: isSelected
                             ? typography.fonts.bold
                             : typography.fonts.medium,
@@ -829,17 +863,17 @@ export default function CreatePropertyScreen() {
               style={[
                 styles.escrowCallout,
                 {
-                  backgroundColor: isDark ? theme.primarySubtle : theme.infoLight,
-                  borderColor: isDark ? "#2A342D" : "#D3ECFA",
+                  backgroundColor: theme.accentLight,
+                  borderColor: theme.border,
                 },
               ]}
             >
-              <MaterialIcons name="info-outline" size={22} color={theme.primary} />
+              <MaterialIcons name="info-outline" size={22} color={theme.accent} />
               <View style={{ flex: 1 }}>
-                <Text style={[styles.escrowCalloutTitle, { color: theme.primary }]}>
+                <Text style={[styles.escrowCalloutTitle, { color: theme.text }]}>
                   Booking updates
                 </Text>
-                <Text style={[styles.escrowCalloutText, { color: isDark ? "#A7F3D0" : "#1B4D3E" }]}>
+                <Text style={[styles.escrowCalloutText, { color: theme.textSecondary }]}>
                   Kampus shows booking and inspection status. Payment and payout options depend on the provider currently enabled for Kampus.
                 </Text>
               </View>
@@ -938,7 +972,7 @@ export default function CreatePropertyScreen() {
                         styles.amenityChip,
                         {
                           backgroundColor: isSelected
-                            ? isDark ? theme.primarySubtle : theme.infoLight
+                            ? theme.accentLight
                             : theme.surface,
                           borderColor: isSelected
                             ? theme.primary
@@ -1027,7 +1061,7 @@ export default function CreatePropertyScreen() {
                       styles.primaryPill,
                       {
                         backgroundColor: img.isPrimary
-                          ? "#16A34A"
+                          ? theme.success
                           : "rgba(0,0,0,0.65)",
                       },
                     ]}
@@ -1068,7 +1102,7 @@ export default function CreatePropertyScreen() {
       style={[styles.container, { backgroundColor: theme.background }]}
       edges={["top"]}
     >
-      {/* Top Header: Cancel + Stepper Pills + Exit */}
+      {/* Keep navigation and progress visible without repeating the exit action. */}
       <View
         style={[
           styles.header,
@@ -1103,12 +1137,8 @@ export default function CreatePropertyScreen() {
                   style={[
                     styles.stepCapsule,
                     {
-                      backgroundColor:
-                        isCompleted || isCurrent
-                          ? theme.primary
-                          : isDark
-                            ? "#23332B"
-                            : "#DFD7CD",
+                    backgroundColor:
+                      isCompleted || isCurrent ? theme.accent : theme.surfaceVariant,
                     },
                   ]}
                 />
@@ -1120,15 +1150,7 @@ export default function CreatePropertyScreen() {
           </Text>
         </View>
 
-        <TouchableOpacity
-          onPress={() => router.back()}
-          style={styles.headerBtn}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.exitText, { color: theme.textSecondary }]}>
-            Exit
-          </Text>
-        </TouchableOpacity>
+        <View style={styles.headerBtn} />
       </View>
 
       {/* Form Content Scrollable */}
@@ -1181,7 +1203,7 @@ export default function CreatePropertyScreen() {
             styles.navBtn,
             styles.nextBtn,
             {
-              backgroundColor: theme.primary,
+              backgroundColor: theme.button,
               flex: currentStep === 1 ? 1 : 1.6,
             },
             shadows.subtle,
@@ -1198,7 +1220,7 @@ export default function CreatePropertyScreen() {
           ) : (
             <>
               <Text style={[styles.nextBtnText, { color: theme.buttonText }]}>
-                {currentStep === TOTAL_STEPS ? "Publish listing" : "Continue"}
+                {currentStep === TOTAL_STEPS ? "Publish unit" : "Continue"}
               </Text>
               <MaterialIcons
                 name={currentStep === TOTAL_STEPS ? "rocket-launch" : "arrow-forward"}
@@ -1249,11 +1271,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: typography.fonts.semiBold,
   },
-  exitText: {
-    fontSize: 13,
-    fontFamily: typography.fonts.medium,
-  },
-
   scrollContent: {
     padding: 18,
     paddingBottom: 40,
@@ -1325,13 +1342,17 @@ const styles = StyleSheet.create({
   },
 
   // Category Cards
+  categoryPicker: {
+    marginBottom: 18,
+  },
   categoryGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 10,
   },
   categoryCard: {
-    width: "48.5%",
+    width: "48%",
+    minHeight: 102,
     padding: 14,
     borderRadius: radius.lg,
     borderWidth: 1,
@@ -1347,6 +1368,22 @@ const styles = StyleSheet.create({
   },
   categoryCardTitle: {
     fontSize: 13,
+    lineHeight: 18,
+    paddingRight: 14,
+  },
+  categoryCopy: {
+    alignItems: "flex-start",
+    gap: 3,
+    maxWidth: "100%",
+  },
+  categoryCardDetail: {
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  categorySelectedIcon: {
+    position: "absolute",
+    top: 11,
+    right: 11,
   },
 
   // Campus Chips

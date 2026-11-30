@@ -4,6 +4,7 @@ import {
   useGetLandlordBookingsQuery,
   useGetLandlordBookingQuery,
   useGetLandlordStatsQuery,
+  useGetMyPropertiesQuery,
   useRejectBookingMutation,
   useVerifyInspectionCodeMutation,
 } from "@/api/landlords.api";
@@ -14,12 +15,13 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useAppSelector } from "@/store/hooks";
 import { formatCurrency } from "@/utils/formatters";
 import { MaterialIcons } from "@expo/vector-icons";
+import { Image } from "expo-image";
+import Toast from "react-native-toast-message";
 import { skipToken } from "@reduxjs/toolkit/query";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Linking,
   Modal,
@@ -66,6 +68,8 @@ export default function BookingsScreen() {
   const [actioningType, setActioningType] = useState<
     "confirm" | "reject" | null
   >(null);
+  const [confirmModalVisible, setConfirmModalVisible] = useState(false);
+  const [selectedConfirmBooking, setSelectedConfirmBooking] = useState<any>(null);
 
   // Reject Modal state
   const [rejectModalVisible, setRejectModalVisible] = useState(false);
@@ -85,6 +89,13 @@ export default function BookingsScreen() {
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   const accessToken = useAppSelector((state) => state.auth.accessToken);
   const canFetch = Boolean(isSessionRestored && isAuthenticated && accessToken);
+  const { data: landlordProperties } = useGetMyPropertiesQuery(
+    canFetch ? { page: 1, pageSize: 50 } : skipToken,
+  );
+  const propertyById = useMemo(
+    () => new Map((landlordProperties?.items ?? []).map((property: any) => [property.id, property])),
+    [landlordProperties?.items],
+  );
   const requestedBooking = useGetLandlordBookingQuery(
     canFetch && requestedBookingId ? requestedBookingId : skipToken,
     { refetchOnMountOrArgChange: true },
@@ -155,7 +166,7 @@ export default function BookingsScreen() {
 
   const handleWhatsAppStudent = (phone?: string, name?: string) => {
     if (!phone) {
-      Alert.alert("No phone", "Student's phone number is unavailable.");
+      Toast.show({ type: "error", text1: "No phone number", text2: "This student's phone number is unavailable." });
       return;
     }
     let cleanPhone = phone.replace(/[^0-9]/g, "");
@@ -172,49 +183,41 @@ export default function BookingsScreen() {
 
   const handleCallStudent = (phone?: string) => {
     if (!phone) {
-      Alert.alert("No phone", "Student's phone number is unavailable.");
+      Toast.show({ type: "error", text1: "No phone number", text2: "This student's phone number is unavailable." });
       return;
     }
     const cleanPhone = phone.replace(/[^0-9+]/g, "");
     Linking.openURL(`tel:${cleanPhone}`);
   };
 
-  const handleConfirmBooking = (bookingId: string) => {
-    Alert.alert(
-      "Confirm Student Booking",
-      "Payment has been received. Accept this reservation and arrange the student’s inspection and key handover.",
-      [
-        { text: "Cancel", onPress: () => {}, style: "cancel" },
-        {
-          text: "Confirm Booking",
-          onPress: async () => {
-            setActioningBookingId(bookingId);
-            setActioningType("confirm");
-            try {
-              await confirmBooking({
-                bookingId,
-                action: "confirm",
-              }).unwrap();
-              await Promise.all([
-                pendingQuery.refetch(),
-                confirmedQuery.refetch(),
-                rejectedQuery.refetch(),
-              ]);
-              Alert.alert(
-                "Booking Confirmed",
-                "The reservation is accepted. Arrange the inspection and key handover with the student.",
-              );
-            } catch (error) {
-              Alert.alert("Booking not accepted", bookingErrorMessage(error, "We couldn't accept this booking. Refresh to check its latest status."));
-            } finally {
-              setActioningBookingId(null);
-              setActioningType(null);
-            }
-          },
-          style: "default",
-        },
-      ],
-    );
+  const handleConfirmBooking = (booking: any) => {
+    setSelectedConfirmBooking(booking);
+    setConfirmModalVisible(true);
+  };
+
+  const executeConfirmBooking = async () => {
+    const bookingId = selectedConfirmBooking?.id;
+    if (!bookingId || actioningBookingId) return;
+    setActioningBookingId(bookingId);
+    setActioningType("confirm");
+    let wasConfirmed = false;
+    try {
+      await confirmBooking({ bookingId, action: "confirm" }).unwrap();
+      wasConfirmed = true;
+      setConfirmModalVisible(false);
+      await Promise.all([
+        pendingQuery.refetch(),
+        confirmedQuery.refetch(),
+        rejectedQuery.refetch(),
+      ]);
+      Toast.show({ type: "success", text1: "Booking confirmed", text2: "Arrange the inspection and key handover with the student." });
+    } catch (error) {
+      Toast.show({ type: "error", text1: "Booking not accepted", text2: bookingErrorMessage(error, "Refresh to check the booking's latest status.") });
+    } finally {
+      setActioningBookingId(null);
+      setActioningType(null);
+      if (wasConfirmed) setSelectedConfirmBooking(null);
+    }
   };
 
   const openRejectModal = (bookingId: string) => {
@@ -248,9 +251,9 @@ export default function BookingsScreen() {
         confirmedQuery.refetch(),
         rejectedQuery.refetch(),
       ]);
-      Alert.alert("Booking Rejected", "The student has been respectfully notified.");
+      Toast.show({ type: "success", text1: "Request declined", text2: "The student has been notified." });
     } catch {
-      Alert.alert("Error", "Failed to reject booking.");
+      Toast.show({ type: "error", text1: "Could not decline request", text2: "Refresh the booking and try again." });
     } finally {
       setActioningBookingId(null);
       setActioningType(null);
@@ -268,7 +271,7 @@ export default function BookingsScreen() {
     if (!selectedVerifyBooking?.id) return;
     const code = inputInspectionCode.trim().toUpperCase();
     if (!code) {
-      Alert.alert("Code Required", "Please enter the student's inspection code.");
+      Toast.show({ type: "error", text1: "Inspection code required", text2: "Enter the code shared by the student." });
       return;
     }
 
@@ -285,16 +288,13 @@ export default function BookingsScreen() {
         confirmedQuery.refetch(),
         rejectedQuery.refetch(),
       ]);
-      Alert.alert(
-        "Inspection Verified!",
-        "Inspection verified. The payout is now marked pending processing; this verification does not transfer the funds.",
-      );
+      Toast.show({ type: "success", text1: "Inspection verified", text2: "Payout is pending processing. Verification does not transfer funds." });
     } catch (err: any) {
-      Alert.alert(
-        "Verification Failed",
-        err?.data?.message ||
-          "The inspection code is invalid or does not match. Please verify with the student.",
-      );
+      Toast.show({
+        type: "error",
+        text1: "Code not verified",
+        text2: err?.data?.message || "The code doesn't match. Confirm it with the student and try again.",
+      });
     }
   };
 
@@ -323,6 +323,9 @@ export default function BookingsScreen() {
     const tenantPhone = booking.tenantPhone ?? "N/A";
     const specialRequests = booking.specialRequests ?? null;
     const estimatedRent = booking.estimatedRent ?? 0;
+    const unit = propertyById.get(booking.lodgeId);
+    const unitTitle = booking.lodgeTitle ?? booking.lodge?.title ?? unit?.title ?? "Accommodation unit";
+    const unitImage = unit?.primaryImage?.url ?? unit?.images?.[0]?.url;
 
     return (
       <View
@@ -337,10 +340,22 @@ export default function BookingsScreen() {
       >
         {/* Status Header */}
         <View style={styles.cardHeaderRow}>
-          <View style={styles.cardIdBlock}>
-            <Text style={[styles.bookingIdLabel, { color: theme.textSecondary }]}>
-              Booking Ref: #{String(booking.id).slice(-6).toUpperCase()}
-            </Text>
+          <View style={styles.cardIdentity}>
+            {unitImage ? (
+              <Image source={{ uri: unitImage }} style={styles.unitContextImage} contentFit="cover" />
+            ) : (
+              <View style={[styles.unitContextPlaceholder, { backgroundColor: theme.accentLight }]}>
+                <MaterialIcons name="apartment" size={19} color={theme.accent} />
+              </View>
+            )}
+            <View style={styles.cardIdentityCopy}>
+              <Text style={[styles.unitContextTitle, { color: theme.text }]} numberOfLines={1}>
+                {unitTitle}
+              </Text>
+              <Text style={[styles.bookingIdLabel, { color: theme.textSecondary }]}>
+                Booking Ref: #{String(booking.id).slice(-6).toUpperCase()}
+              </Text>
+            </View>
           </View>
           <Badge
             label={bookingStatusLabel(booking)}
@@ -355,10 +370,10 @@ export default function BookingsScreen() {
             <View
               style={[
                 styles.tenantAvatarContainer,
-                { backgroundColor: theme.primaryLight },
+                { backgroundColor: theme.accentLight },
               ]}
             >
-              <Text style={[styles.tenantAvatarText, { color: theme.primary }]}>
+              <Text style={[styles.tenantAvatarText, { color: theme.accentText }]}>
                 {tenantName
                   .split(" ")
                   .map((n: string) => n[0])
@@ -393,14 +408,14 @@ export default function BookingsScreen() {
             <TouchableOpacity
               style={[
                 styles.contactIconBtn,
-                { backgroundColor: isDark ? theme.primarySubtle : theme.infoLight, borderColor: theme.border },
+                { backgroundColor: theme.surfaceVariant, borderColor: theme.border },
               ]}
               onPress={() => handleWhatsAppStudent(tenantPhone, tenantName)}
               activeOpacity={0.8}
             >
               <MaterialIcons name="chat" size={16} color="#25D366" />
               <Text style={[styles.contactIconBtnText, { color: theme.text }]}>
-                WhatsApp Student
+                WhatsApp
               </Text>
             </TouchableOpacity>
 
@@ -412,7 +427,7 @@ export default function BookingsScreen() {
               onPress={() => handleCallStudent(tenantPhone)}
               activeOpacity={0.8}
             >
-              <MaterialIcons name="phone" size={16} color={theme.primary} />
+              <MaterialIcons name="phone" size={16} color={theme.accent} />
               <Text style={[styles.contactIconBtnText, { color: theme.text }]}>
                 Direct Call
               </Text>
@@ -486,7 +501,7 @@ export default function BookingsScreen() {
             <Text style={[styles.priceLabel, { color: theme.textSecondary }]}>
               Payment & Inspection Tracking
             </Text>
-            <Text style={[styles.priceValue, { color: "#16A34A" }]}>
+            <Text style={[styles.priceValue, { color: theme.success }]}>
               Included
             </Text>
           </View>
@@ -512,11 +527,31 @@ export default function BookingsScreen() {
         </View>
 
         {bookingStatus === "pending" && !canAccept && (
-          <Text style={{ color: theme.textSecondary, paddingHorizontal: 16, paddingBottom: 12 }}>
-            {escrowStatus === "PENDING" || !escrowStatus
-              ? "The student has reserved this unit but has not paid yet. You can accept once payment is confirmed."
-              : "This payment needs review before you can accept the reservation."}
-          </Text>
+          <View
+            style={[
+              styles.bookingStateNotice,
+              {
+                backgroundColor: isDisputed ? theme.errorLight : theme.goldLight,
+                borderColor: isDisputed ? theme.error : theme.gold,
+              },
+            ]}
+          >
+            <MaterialIcons
+              name={isDisputed ? "report-problem" : "schedule"}
+              size={17}
+              color={isDisputed ? theme.error : theme.accentText}
+            />
+            <Text
+              style={[
+                styles.bookingStateNoticeText,
+                { color: isDisputed ? theme.error : theme.accentText },
+              ]}
+            >
+              {escrowStatus === "PENDING" || !escrowStatus
+                ? "Payment has not been confirmed. Accept this request after payment is verified."
+                : "Payment needs review before this reservation can be accepted."}
+            </Text>
+          </View>
         )}
 
         {/* Action Buttons for Pending */}
@@ -527,8 +562,8 @@ export default function BookingsScreen() {
                 styles.actionBtn,
                 styles.rejectBtn,
                 {
-                  backgroundColor: isDark ? "#381E1E" : "#FDE8E8",
-                  borderColor: isDark ? "#522525" : "#FCD0D0",
+                  backgroundColor: theme.errorLight,
+                  borderColor: theme.error,
                 },
               ]}
               onPress={() => openRejectModal(booking.id)}
@@ -547,7 +582,7 @@ export default function BookingsScreen() {
                 styles.confirmBtn,
                 { backgroundColor: canAccept ? theme.primary : theme.surfaceVariant },
               ]}
-              onPress={() => handleConfirmBooking(booking.id)}
+              onPress={() => handleConfirmBooking(booking)}
               disabled={!canAccept || actioningBookingId === booking.id}
               activeOpacity={0.8}
             >
@@ -572,8 +607,8 @@ export default function BookingsScreen() {
             style={[
               styles.escrowCardContainer,
               {
-                backgroundColor: isDark ? "#122B1E" : "#F0FDF4",
-                borderColor: isDark ? "#1D4B34" : "#BBF7D0",
+                backgroundColor: theme.successLight,
+                borderColor: theme.border,
               },
             ]}
           >
@@ -582,13 +617,13 @@ export default function BookingsScreen() {
                 <MaterialIcons
                   name="verified-user"
                   size={16}
-                  color={isDark ? "#4ADE80" : "#16A34A"}
+                  color={theme.success}
                 />
                 <View style={styles.escrowTitleGroup}>
                   <Text
                     style={[
                       styles.escrowCardTitle,
-                      { color: isDark ? "#4ADE80" : "#14532D" },
+                      { color: theme.success },
                     ]}
                   >
                     {isDisputed ? "Under review"
@@ -614,7 +649,7 @@ export default function BookingsScreen() {
                 <Text
                   style={[
                     styles.escrowLearnBtnText,
-                    { color: isDark ? "#86EFAC" : "#15803D" },
+                    { color: theme.accent },
                   ]}
                 >
                   Policy
@@ -622,7 +657,7 @@ export default function BookingsScreen() {
                 <MaterialIcons
                   name="help-outline"
                   size={14}
-                  color={isDark ? "#86EFAC" : "#15803D"}
+                  color={theme.accent}
                 />
               </TouchableOpacity>
             </View>
@@ -632,15 +667,15 @@ export default function BookingsScreen() {
                 style={[
                   styles.escrowDisputeBlock,
                   {
-                    backgroundColor: isDark ? "#2A1818" : "#FEF2F2",
-                    borderColor: isDark ? "#522525" : "#FCA5A5",
+                    backgroundColor: theme.errorLight,
+                    borderColor: theme.error,
                   },
                 ]}
               >
                 <Text
                   style={[
                     styles.escrowDisputeText,
-                    { color: isDark ? "#F87171" : "#B91C1C" },
+                    { color: theme.error },
                   ]}
                 >
                   Kampus has marked this booking disputed. Support must review it before a payout decision.
@@ -651,7 +686,7 @@ export default function BookingsScreen() {
                 <Text
                   style={[
                     styles.escrowReleasedText,
-                    { color: isDark ? "#A7F3D0" : "#166534" },
+                    { color: theme.success },
                   ]}
                 >
                   ✓ Tenant inspection confirmed. Payout of{" "}
@@ -666,7 +701,7 @@ export default function BookingsScreen() {
                 <Text
                   style={[
                     styles.escrowPendingText,
-                    { color: isDark ? "#CBD5E1" : "#334155" },
+                    { color: theme.text },
                   ]}
                 >
                   <Text style={{ fontFamily: typography.fonts.bold }}>
@@ -718,7 +753,7 @@ export default function BookingsScreen() {
         style={[
           styles.segmentedTrack,
           {
-            backgroundColor: isDark ? theme.surfaceVariant : "#EFECE6",
+            backgroundColor: theme.surfaceVariant,
           },
         ]}
       >
@@ -753,7 +788,7 @@ export default function BookingsScreen() {
             <View
               style={[
                 styles.tabBadge,
-                { backgroundColor: theme.accent || "#D49E35" },
+                { backgroundColor: theme.accent },
               ]}
             >
               <Text style={styles.tabBadgeText}>{pendingCount}</Text>
@@ -792,7 +827,7 @@ export default function BookingsScreen() {
             <View
               style={[
                 styles.tabBadge,
-                { backgroundColor: "#16A34A" },
+                { backgroundColor: theme.success },
               ]}
             >
               <Text style={styles.tabBadgeText}>{confirmedCount}</Text>
@@ -916,6 +951,73 @@ export default function BookingsScreen() {
         />
       )}
 
+      <Modal
+        visible={confirmModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!actioningBookingId) setConfirmModalVisible(false);
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: theme.surface, borderColor: theme.border }, shadows.modal]}>
+            <View style={styles.modalHeaderRow}>
+              <View style={[styles.verifyIconWrap, { backgroundColor: theme.successLight }]}>
+                <MaterialIcons name="event-available" size={21} color={theme.success} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.modalTitle, { color: theme.text, fontFamily: typography.fonts.bold }]}>
+                  Accept reservation?
+                </Text>
+                <Text style={[styles.modalSubtitle, { color: theme.textSecondary, marginBottom: 0 }]} numberOfLines={1}>
+                  {selectedConfirmBooking?.tenantName || "Student booking"}
+                </Text>
+              </View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Close booking confirmation"
+                onPress={() => !actioningBookingId && setConfirmModalVisible(false)}
+                style={styles.modalCloseIconBtn}
+                disabled={Boolean(actioningBookingId)}
+              >
+                <MaterialIcons name="close" size={20} color={theme.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={[styles.verifyInstructionBox, { backgroundColor: theme.successLight, borderColor: theme.border }]}>
+              <Text style={[styles.verifyInstructionText, { color: theme.textSecondary }]}>
+                Confirm that you can provide this unit for the selected move-in date. Then coordinate the inspection and key handover with the student.
+              </Text>
+              <Text style={[styles.confirmBookingAmount, { color: theme.text }]}>
+                {formatCurrency(selectedConfirmBooking?.estimatedRent ?? selectedConfirmBooking?.totalPrice ?? 0)}
+                <Text style={[styles.confirmBookingAmountLabel, { color: theme.textSecondary }]}> · session rent</Text>
+              </Text>
+            </View>
+
+            <View style={styles.modalActionsRow}>
+              <TouchableOpacity
+                style={[styles.modalCancelBtn, { borderColor: theme.border, backgroundColor: theme.surface }]}
+                onPress={() => setConfirmModalVisible(false)}
+                disabled={Boolean(actioningBookingId)}
+              >
+                <Text style={[styles.modalCancelBtnText, { color: theme.text }]}>Review later</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalConfirmRejectBtn, { backgroundColor: theme.primary }, Boolean(actioningBookingId) && styles.btnDisabled]}
+                onPress={executeConfirmBooking}
+                disabled={Boolean(actioningBookingId)}
+              >
+                {actioningType === "confirm" ? (
+                  <ActivityIndicator size="small" color={theme.buttonText} />
+                ) : (
+                  <Text style={[styles.modalConfirmRejectBtnText, { color: theme.buttonText }]}>Confirm booking</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       {/* Rejection Modal with Preset Reasons */}
       <Modal
         visible={rejectModalVisible}
@@ -924,7 +1026,7 @@ export default function BookingsScreen() {
         onRequestClose={() => setRejectModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalCard, { backgroundColor: theme.surface }]}>
+          <View style={[styles.modalCard, { backgroundColor: theme.surface, borderColor: theme.border }, shadows.modal]}>
             <View style={styles.modalHeaderRow}>
               <MaterialIcons name="cancel" size={24} color={theme.error} />
               <Text
@@ -955,7 +1057,7 @@ export default function BookingsScreen() {
                     {
                       backgroundColor:
                         selectedRejectReason === reason
-                          ? isDark ? theme.primarySubtle : theme.infoLight
+                          ? theme.accentLight
                           : theme.surfaceVariant,
                       borderColor:
                         selectedRejectReason === reason
@@ -1046,7 +1148,7 @@ export default function BookingsScreen() {
         onRequestClose={() => setVerifyModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalCard, { backgroundColor: theme.surface }]}>
+          <View style={[styles.modalCard, { backgroundColor: theme.surface, borderColor: theme.border }, shadows.modal]}>
             <View style={styles.modalHeaderRow}>
               <View
                 style={[
@@ -1268,8 +1370,8 @@ const styles = StyleSheet.create({
   bookingCard: {
     borderRadius: radius.lg,
     borderWidth: 1,
-    padding: 16,
-    marginBottom: 16,
+    padding: 14,
+    marginBottom: 14,
   },
   cardHeaderRow: {
     flexDirection: "row",
@@ -1277,9 +1379,37 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 14,
   },
-  cardIdBlock: {},
+  cardIdentity: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    flex: 1,
+    minWidth: 0,
+    marginRight: 8,
+  },
+  cardIdentityCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
   bookingIdLabel: {
     fontSize: 12,
+    fontFamily: typography.fonts.semiBold,
+  },
+  unitContextImage: {
+    width: 42,
+    height: 42,
+    borderRadius: 11,
+  },
+  unitContextPlaceholder: {
+    width: 42,
+    height: 42,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  unitContextTitle: {
+    fontSize: 13,
+    lineHeight: 18,
     fontFamily: typography.fonts.semiBold,
   },
 
@@ -1324,7 +1454,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
-    paddingVertical: 8,
+    minHeight: 42,
+    paddingVertical: 7,
     borderRadius: radius.sm,
     borderWidth: 1,
     gap: 6,
@@ -1372,7 +1503,7 @@ const styles = StyleSheet.create({
 
   // Financial Price Box
   priceBox: {
-    padding: 12,
+    padding: 11,
     borderRadius: radius.md,
     marginTop: 12,
     marginBottom: 14,
@@ -1445,19 +1576,37 @@ const styles = StyleSheet.create({
     fontFamily: typography.fonts.medium,
     flex: 1,
   },
+  bookingStateNotice: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    paddingHorizontal: 11,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    marginBottom: 12,
+  },
+  bookingStateNoticeText: {
+    flex: 1,
+    fontSize: 11,
+    lineHeight: 16,
+    fontFamily: typography.fonts.medium,
+  },
 
   // Modal
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.6)",
+    backgroundColor: "rgba(12, 20, 15, 0.58)",
     justifyContent: "center",
     alignItems: "center",
     padding: 20,
   },
   modalCard: {
     width: "100%",
-    borderRadius: radius.lg,
-    padding: 20,
+    maxWidth: 460,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    padding: 18,
   },
   modalHeaderRow: {
     flexDirection: "row",
@@ -1472,6 +1621,16 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     marginBottom: 16,
+  },
+  confirmBookingAmount: {
+    fontSize: 17,
+    lineHeight: 24,
+    fontFamily: typography.fonts.bold,
+    marginTop: 8,
+  },
+  confirmBookingAmountLabel: {
+    fontSize: 11,
+    fontFamily: typography.fonts.regular,
   },
   reasonsList: {
     gap: 8,

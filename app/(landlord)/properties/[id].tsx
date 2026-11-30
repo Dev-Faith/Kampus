@@ -52,7 +52,22 @@ const CATEGORY_ICONS: Record<string, string> = {
 };
 const CATEGORIES = ACCOMMODATION_CATEGORIES.filter((item) => item.id !== "all").map((item) => ({
   key: item.id,
-  label: item.name,
+  label:
+    item.id === "single_room_shared"
+      ? "Single room"
+      : item.id === "self_contained"
+        ? "Self-contained"
+        : item.id === "one_bedroom_flat"
+          ? "One-bedroom flat"
+          : item.id === "two_bedroom_flat"
+            ? "Two-bedroom flat"
+            : item.name,
+  detail:
+    item.id === "single_room_shared"
+      ? "Shared toilet · no kitchen"
+      : item.id === "one_bedroom_flat"
+        ? "Room & parlour"
+        : undefined,
   icon: CATEGORY_ICONS[item.id],
 }));
 
@@ -486,7 +501,7 @@ export default function EditPropertyScreen() {
   if (propertyId && isPropertyLoading && !property) {
     return (
       <SafeAreaView
-        style={[styles.container, { backgroundColor: isDark ? "#0A100D" : "#EAF5FB" }]}
+        style={[styles.container, { backgroundColor: theme.background }]}
       >
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color={theme.primary} />
@@ -511,7 +526,7 @@ export default function EditPropertyScreen() {
     <SafeAreaView
       style={[
         styles.container,
-        { backgroundColor: isDark ? "#0A100D" : "#EAF5FB" },
+        { backgroundColor: theme.background },
       ]}
       edges={["top"]}
     >
@@ -523,7 +538,7 @@ export default function EditPropertyScreen() {
         <View
           style={[
             styles.headerBar,
-            { borderBottomColor: isDark ? "#1F2F27" : "#E5E7EB" },
+            { borderBottomColor: theme.border },
           ]}
         >
           <View style={styles.headerLeft}>
@@ -553,7 +568,7 @@ export default function EditPropertyScreen() {
                 ]}
                 numberOfLines={1}
               >
-                Edit Property
+                Edit unit
               </Text>
               <Text
                 style={[
@@ -562,107 +577,90 @@ export default function EditPropertyScreen() {
                 ]}
                 numberOfLines={1}
               >
-                {formData.title || "Editing Lodge Specs"}
+                {formData.title || "Editing unit details"}
               </Text>
             </View>
           </View>
 
-          <TouchableOpacity
-            style={[
-              styles.headerSavePill,
-              { backgroundColor: theme.primary },
-            ]}
-            onPress={handleSubmit}
-            disabled={isSaving || isUploadingAnyImage}
-            activeOpacity={0.8}
-          >
-            {isSaving || isUploadingAnyImage ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            ) : (
-              <>
-                <MaterialIcons name="check" size={16} color="#FFFFFF" />
-                <Text style={styles.headerSavePillText}>Save</Text>
-              </>
-            )}
-          </TouchableOpacity>
+          <View style={[styles.headerStepPill, { backgroundColor: theme.accentLight }]}>
+            <Text style={[styles.headerStepPillText, { color: theme.accent }]}>
+              EDITING
+            </Text>
+          </View>
         </View>
 
-        {/* Section Navigation Tabs (Click any to jump!) */}
+        {/* Compact, tappable step navigation */}
         <View
           style={[
             styles.stepTabsWrapper,
-            { borderBottomColor: isDark ? "#1F2F27" : "#E5E7EB" },
+            { backgroundColor: theme.surface, borderBottomColor: theme.border },
           ]}
         >
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.stepTabsScroll}
-          >
-            {STEPS.map((step) => {
-              const isSelected = currentStep === step.id;
-              return (
-                <TouchableOpacity
-                  key={step.id}
-                  style={[
-                    styles.stepTabChip,
-                    {
-                      backgroundColor: isSelected
-                        ? theme.primary
-                        : theme.surface,
-                      borderColor: isSelected
-                        ? theme.primary
-                        : theme.border,
-                    },
-                  ]}
-                  onPress={() => handleStepJump(step.id)}
-                  activeOpacity={0.8}
-                >
-                  <MaterialIcons
-                    name={step.icon as any}
-                    size={15}
-                    color={
-                      isSelected
-                        ? "#FFFFFF"
-                        : theme.textSecondary
-                    }
-                  />
-                  <Text
-                    style={[
-                      styles.stepTabChipText,
-                      {
-                        color: isSelected
-                          ? "#FFFFFF"
-                          : theme.textSecondary,
-                        fontFamily: isSelected
-                          ? typography.fonts.bold
-                          : typography.fonts.medium,
-                      },
-                    ]}
-                  >
-                    {step.id}. {step.title}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-
-          {/* Micro Progress Bar */}
-          <View
-            style={[
-              styles.progressTrack,
-              { backgroundColor: isDark ? "#1F2F27" : "#E5E7EB" },
-            ]}
-          >
+          <View style={styles.stepProgressHeading}>
+            <View>
+              <Text style={[styles.stepProgressEyebrow, { color: theme.accent }]}>
+                STEP {String(currentStep).padStart(2, "0")} OF {String(STEPS.length).padStart(2, "0")}
+              </Text>
+              <Text style={[styles.stepProgressTitle, { color: theme.text }]}>
+                {STEPS[currentStep - 1].title}
+              </Text>
+            </View>
+            <Text style={[styles.stepProgressPercent, { color: theme.textSecondary }]}>
+              {Math.round((currentStep / STEPS.length) * 100)}%
+            </Text>
+          </View>
+          <View style={[styles.progressTrack, { backgroundColor: theme.surfaceVariant }]}>
             <View
               style={[
                 styles.progressFill,
                 {
-                  backgroundColor: theme.primary,
+                  backgroundColor: theme.accent,
                   width: `${(currentStep / STEPS.length) * 100}%`,
                 },
               ]}
             />
+          </View>
+          <View style={styles.stepMarkersRow}>
+            {STEPS.map((step) => {
+              const isCompleted = currentStep > step.id;
+              const isSelected = currentStep === step.id;
+              return (
+                <TouchableOpacity
+                  key={step.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Go to step ${step.id}: ${step.title}`}
+                  accessibilityState={{ selected: isSelected }}
+                  style={styles.stepMarkerButton}
+                  onPress={() => handleStepJump(step.id)}
+                  activeOpacity={0.8}
+                >
+                  <View
+                    style={[
+                      styles.stepMarker,
+                      {
+                        backgroundColor:
+                          isSelected || isCompleted ? theme.accent : theme.surfaceVariant,
+                        borderColor:
+                          isSelected || isCompleted ? theme.accent : theme.border,
+                      },
+                    ]}
+                  >
+                    {isCompleted ? (
+                      <MaterialIcons name="check" size={13} color={theme.buttonText} />
+                    ) : (
+                      <Text
+                        style={[
+                          styles.stepMarkerText,
+                          { color: isSelected ? theme.buttonText : theme.textSecondary },
+                        ]}
+                      >
+                        {step.id}
+                      </Text>
+                    )}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         </View>
 
@@ -717,10 +715,10 @@ export default function EditPropertyScreen() {
                           styles.categoryCard,
                           {
                             backgroundColor: isSelected
-                              ? isDark ? theme.primarySubtle : theme.infoLight
+                              ? theme.accentLight
                               : theme.surfaceMuted,
                             borderColor: isSelected
-                              ? theme.primary
+                              ? theme.accent
                               : theme.border,
                           },
                         ]}
@@ -735,25 +733,34 @@ export default function EditPropertyScreen() {
                           size={24}
                           color={
                             isSelected
-                              ? theme.primary
+                              ? theme.accent
                               : theme.textSecondary
                           }
                         />
-                        <Text
-                          style={[
-                            styles.categoryLabel,
-                            {
-                              color: isSelected
-                                ? theme.primary
-                                : theme.textSecondary,
-                              fontFamily: isSelected
-                                ? typography.fonts.bold
-                                : typography.fonts.medium,
-                            },
-                          ]}
-                        >
-                          {cat.label}
-                        </Text>
+                        <View style={styles.categoryCopy}>
+                          <Text
+                            style={[
+                              styles.categoryLabel,
+                              {
+                                color: isSelected ? theme.text : theme.textSecondary,
+                                fontFamily: isSelected
+                                  ? typography.fonts.bold
+                                  : typography.fonts.medium,
+                              },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {cat.label}
+                          </Text>
+                          {cat.detail ? (
+                            <Text
+                              style={[styles.categoryDetail, { color: theme.textSecondary }]}
+                              numberOfLines={1}
+                            >
+                              {cat.detail}
+                            </Text>
+                          ) : null}
+                        </View>
                       </TouchableOpacity>
                     );
                   })}
@@ -819,7 +826,7 @@ export default function EditPropertyScreen() {
                         style={[
                           styles.suggestionChip,
                           {
-                            backgroundColor: isDark ? theme.primarySubtle : theme.infoLight,
+                            backgroundColor: theme.accentLight,
                             borderColor: theme.border,
                           },
                         ]}
@@ -888,7 +895,7 @@ export default function EditPropertyScreen() {
                       { color: theme.textSecondary },
                     ]}
                   >
-                    Tap to add standard student lodge highlights:
+                    Tap to add confirmed unit features:
                   </Text>
                   <View style={styles.rulesChipsGrid}>
                     {QUICK_RULE_SUGGESTIONS.map((rule) => (
@@ -897,7 +904,7 @@ export default function EditPropertyScreen() {
                         style={[
                           styles.rulePill,
                           {
-                            backgroundColor: isDark ? theme.primarySubtle : theme.infoLight,
+                            backgroundColor: theme.accentLight,
                             borderColor: theme.border,
                           },
                         ]}
@@ -937,11 +944,11 @@ export default function EditPropertyScreen() {
                     return (
                       <TouchableOpacity
                         key={building.id}
-                        style={[styles.campusChip, { backgroundColor: active ? theme.primary : theme.surfaceVariant, borderColor: active ? theme.primary : theme.border }]}
+                        style={[styles.campusChip, { backgroundColor: active ? theme.accent : theme.surfaceVariant, borderColor: active ? theme.accent : theme.border }]}
                         onPress={() => selectBuilding(building)}
                         activeOpacity={0.75}
                       >
-                        <Text style={[styles.campusChipText, { color: active ? "#FFFFFF" : theme.textSecondary, fontFamily: active ? typography.fonts.bold : typography.fonts.medium }]}>
+                        <Text style={[styles.campusChipText, { color: active ? theme.buttonText : theme.textSecondary, fontFamily: active ? typography.fonts.bold : typography.fonts.medium }]}>
                           {[building.name || building.address || "Building", areaName, `${building.unitCount ?? 0} units`].filter(Boolean).join(" · ")}
                         </Text>
                       </TouchableOpacity>
@@ -968,9 +975,9 @@ export default function EditPropertyScreen() {
                     <TouchableOpacity
                       onPress={() => setFormData((current) => ({ ...current, createBuilding: !current.createBuilding, buildingName: current.createBuilding ? "" : current.buildingName }))}
                       activeOpacity={0.75}
-                      style={[styles.campusChip, { alignSelf: "flex-start", backgroundColor: formData.createBuilding ? theme.primary : theme.surfaceVariant, borderColor: formData.createBuilding ? theme.primary : theme.border }]}
+                      style={[styles.campusChip, { alignSelf: "flex-start", backgroundColor: formData.createBuilding ? theme.accent : theme.surfaceVariant, borderColor: formData.createBuilding ? theme.accent : theme.border }]}
                     >
-                      <Text style={[styles.campusChipText, { color: formData.createBuilding ? "#FFFFFF" : theme.textSecondary, fontFamily: typography.fonts.medium }]}>
+                      <Text style={[styles.campusChipText, { color: formData.createBuilding ? theme.buttonText : theme.textSecondary, fontFamily: typography.fonts.medium }]}>
                         {formData.createBuilding ? "✓ Create parent from this listing" : "+ Create parent from this listing"}
                       </Text>
                     </TouchableOpacity>
@@ -1028,10 +1035,10 @@ export default function EditPropertyScreen() {
                           styles.campusChip,
                           {
                             backgroundColor: isSelected
-                              ? theme.primary
+                              ? theme.accent
                               : theme.surfaceVariant,
                             borderColor: isSelected
-                              ? theme.primary
+                              ? theme.accent
                               : theme.border,
                           },
                         ]}
@@ -1043,7 +1050,7 @@ export default function EditPropertyScreen() {
                             styles.campusChipText,
                             {
                               color: isSelected
-                                ? "#FFFFFF"
+                                ? theme.buttonText
                                 : theme.textSecondary,
                               fontFamily: isSelected
                                 ? typography.fonts.bold
@@ -1069,7 +1076,7 @@ export default function EditPropertyScreen() {
                 >
                   Choose one of the confirmed FUTMINNA areas
                 </Text>
-                <View style={styles.campusChipsContainer}>
+                <View style={[styles.campusChipsContainer, { marginBottom: 12 }]}>
                   {FUTMINNA_AREAS.filter((area) => area.campusGroup === CAMPUSES.find((campus) => campus.name === selectedCampus)?.group).map((area) => {
                     const isSelected = selectedArea === area.id;
                     return (
@@ -1078,8 +1085,8 @@ export default function EditPropertyScreen() {
                         style={[
                           styles.campusChip,
                           {
-                            backgroundColor: isSelected ? theme.primary : theme.surfaceVariant,
-                            borderColor: isSelected ? theme.primary : theme.border,
+                            backgroundColor: isSelected ? theme.accent : theme.surfaceVariant,
+                            borderColor: isSelected ? theme.accent : theme.border,
                           },
                         ]}
                         onPress={() => setSelectedArea(area.id)}
@@ -1090,7 +1097,7 @@ export default function EditPropertyScreen() {
                           style={[
                             styles.campusChipText,
                             {
-                              color: isSelected ? "#FFFFFF" : theme.textSecondary,
+                              color: isSelected ? theme.buttonText : theme.textSecondary,
                               fontFamily: isSelected ? typography.fonts.bold : typography.fonts.medium,
                             },
                           ]}
@@ -1230,7 +1237,7 @@ export default function EditPropertyScreen() {
                       { color: theme.text },
                     ]}
                   >
-                    Annual Rent per Academic Session (₦) *
+                    Annual rent (₦) *
                   </Text>
                   <View
                     style={[
@@ -1269,7 +1276,7 @@ export default function EditPropertyScreen() {
                       { color: theme.textSecondary },
                     ]}
                   >
-                    Payment status is tracked; inspection approval queues payout processing
+                    Kampus tracks payment and inspection before processing a payout.
                   </Text>
                 </View>
 
@@ -1281,7 +1288,7 @@ export default function EditPropertyScreen() {
                       { color: theme.text },
                     ]}
                   >
-                    Service / Caution Fee (₦) (Optional)
+                    Additional fee (₦, optional)
                   </Text>
                   <View
                     style={[
@@ -1316,6 +1323,9 @@ export default function EditPropertyScreen() {
                       keyboardType="numeric"
                     />
                   </View>
+                  <Text style={[styles.fieldExplainer, { color: theme.textSecondary }]}>
+                    Added to the amount due from the student at checkout.
+                  </Text>
                 </View>
 
                 {/* Steppers: Rooms & Capacity */}
@@ -1401,8 +1411,8 @@ export default function EditPropertyScreen() {
                   style={[
                     styles.payoutSummaryBox,
                     {
-                      backgroundColor: isDark ? "#102319" : "#F2F9F6",
-                      borderColor: isDark ? "#1C4331" : "#CFE8DC",
+                      backgroundColor: theme.surfaceVariant,
+                      borderColor: theme.border,
                     },
                   ]}
                 >
@@ -1413,7 +1423,7 @@ export default function EditPropertyScreen() {
                         { color: theme.textSecondary },
                       ]}
                     >
-                      Session Rent:
+                      Annual rent:
                     </Text>
                     <Text
                       style={[
@@ -1433,7 +1443,7 @@ export default function EditPropertyScreen() {
                           { color: theme.textSecondary },
                         ]}
                       >
-                        Service & Caution Fee:
+                        Additional fee:
                       </Text>
                       <Text
                         style={[
@@ -1449,7 +1459,7 @@ export default function EditPropertyScreen() {
                   <View
                     style={[
                       styles.summaryDivider,
-                      { backgroundColor: isDark ? "#1C4331" : "#CFE8DC" },
+                      { backgroundColor: theme.border },
                     ]}
                   />
 
@@ -1457,15 +1467,15 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.summaryTotalLabel,
-                        { color: isDark ? "#A7F3D0" : "#201B17" },
+                        { color: theme.text },
                       ]}
                     >
-                      Total Student Check-in Cost:
+                      Total due at checkout:
                     </Text>
                     <Text
                       style={[
                         styles.summaryTotalValue,
-                        { color: isDark ? "#A7F3D0" : "#201B17" },
+                        { color: theme.text },
                       ]}
                     >
                       {formatCurrency(totalCost)}
@@ -1509,8 +1519,8 @@ export default function EditPropertyScreen() {
                     </Text>
                   </View>
 
-                  <View style={styles.countBadgePill}>
-                    <Text style={styles.countBadgePillText}>
+                  <View style={[styles.countBadgePill, { backgroundColor: theme.accentLight }]}>
+                    <Text style={[styles.countBadgePillText, { color: theme.accentText }]}>
                       {selectedAmenities.length} Selected
                     </Text>
                   </View>
@@ -1540,7 +1550,7 @@ export default function EditPropertyScreen() {
                             styles.amenityTile,
                             {
                               backgroundColor: isSelected
-                                ? isDark ? theme.primarySubtle : theme.infoLight
+                                ? theme.accentLight
                               : theme.surfaceMuted,
                               borderColor: isSelected
                                 ? theme.primary
@@ -1597,7 +1607,7 @@ export default function EditPropertyScreen() {
                 ]}
               >
                 <View style={styles.photoHeaderRow}>
-                  <View>
+                  <View style={styles.photoHeaderCopy}>
                     <Text
                       style={[
                         styles.sectionHeaderLabel,
@@ -1609,7 +1619,7 @@ export default function EditPropertyScreen() {
                     <Text
                       style={[
                         styles.sectionSubLabel,
-                        { color: theme.textSecondary },
+                        { color: theme.textSecondary, marginBottom: 0 },
                       ]}
                     >
                       The primary photo is showcased on student search results
@@ -1619,7 +1629,7 @@ export default function EditPropertyScreen() {
                   <TouchableOpacity
                     style={[
                       styles.addPhotosBtn,
-                      { backgroundColor: theme.primary },
+                      { backgroundColor: theme.button },
                     ]}
                     onPress={addImages}
                     disabled={isPreparingImages}
@@ -1627,9 +1637,9 @@ export default function EditPropertyScreen() {
                     <MaterialIcons
                       name="add-photo-alternate"
                       size={18}
-                      color="#FFFFFF"
+                      color={theme.buttonText}
                     />
-                    <Text style={styles.addPhotosBtnText}>Add More</Text>
+                    <Text style={[styles.addPhotosBtnText, { color: theme.buttonText }]}>Add photos</Text>
                   </TouchableOpacity>
                 </View>
 
@@ -1687,7 +1697,7 @@ export default function EditPropertyScreen() {
                           styles.photoCard,
                           {
                             borderColor: img.isPrimary
-                              ? "#D49E35"
+                            ? theme.gold
                               : theme.border,
                           },
                         ]}
@@ -1701,7 +1711,7 @@ export default function EditPropertyScreen() {
                         {/* Top Action Pills */}
                         <View style={styles.photoTopRow}>
                           {img.isPrimary ? (
-                            <View style={styles.primaryCoverBadge}>
+                            <View style={[styles.primaryCoverBadge, { backgroundColor: theme.gold }]}>
                               <MaterialIcons
                                 name="star"
                                 size={12}
@@ -1756,7 +1766,7 @@ export default function EditPropertyScreen() {
             styles.stickyBottomBar,
             {
               backgroundColor: theme.surface,
-              borderTopColor: isDark ? "#1F2F27" : "#E5E7EB",
+              borderTopColor: theme.border,
               paddingBottom: Math.max(insets.bottom, 14),
             },
             shadows.card,
@@ -1767,7 +1777,7 @@ export default function EditPropertyScreen() {
             style={[
               styles.navSecondaryBtn,
               {
-                backgroundColor: isDark ? "#1B2820" : "#F3F4F6",
+                backgroundColor: theme.surfaceVariant,
                 borderColor: theme.border,
               },
             ]}
@@ -1789,53 +1799,30 @@ export default function EditPropertyScreen() {
             </Text>
           </TouchableOpacity>
 
-          {/* Primary Save Action */}
           <TouchableOpacity
             style={[
               styles.navPrimaryBtn,
-              { backgroundColor: theme.primary },
+              { backgroundColor: theme.button },
             ]}
-            onPress={handleSubmit}
+            onPress={currentStep === STEPS.length ? handleSubmit : () => handleStepJump(currentStep + 1)}
             disabled={isSaving || isUploadingAnyImage}
             activeOpacity={0.85}
           >
             {isSaving || isUploadingAnyImage ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <ActivityIndicator size="small" color={theme.buttonText} />
             ) : (
               <View style={styles.btnRow}>
-                <MaterialIcons name="check-circle" size={18} color="#FFFFFF" />
-                <Text style={styles.navPrimaryText}>Save Changes</Text>
+                <Text style={[styles.navPrimaryText, { color: theme.buttonText }]}>
+                  {currentStep === STEPS.length ? "Save changes" : "Continue"}
+                </Text>
+                <MaterialIcons
+                  name={currentStep === STEPS.length ? "check" : "arrow-forward"}
+                  size={18}
+                  color={theme.buttonText}
+                />
               </View>
             )}
           </TouchableOpacity>
-
-          {/* Next Button (if not on last step) */}
-          {currentStep < STEPS.length && (
-            <TouchableOpacity
-              style={[
-                styles.navNextBtn,
-                {
-                  backgroundColor: isDark ? "#1B2820" : "#F3F4F6",
-                  borderColor: theme.border,
-                },
-              ]}
-              onPress={() => handleStepJump(currentStep + 1)}
-            >
-              <Text
-                style={[
-                  styles.navNextText,
-                  { color: theme.textSecondary },
-                ]}
-              >
-                Next
-              </Text>
-              <MaterialIcons
-                name="chevron-right"
-                size={18}
-                color={theme.textSecondary}
-              />
-            </TouchableOpacity>
-          )}
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -1894,47 +1881,73 @@ const styles = StyleSheet.create({
     fontFamily: typography.fonts.regular,
     marginTop: 1,
   },
-  headerSavePill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: radius.pill,
-  },
-  headerSavePillText: {
-    color: "#FFFFFF",
-    fontSize: 12,
-    fontFamily: typography.fonts.bold,
-  },
-
   // Section Navigation Tabs
   stepTabsWrapper: {
     borderBottomWidth: 1,
-  },
-  stepTabsScroll: {
     paddingHorizontal: 16,
-    paddingVertical: 10,
-    gap: 8,
+    paddingTop: 12,
+    paddingBottom: 10,
   },
-  stepTabChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+  headerStepPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: radius.pill,
-    borderWidth: 1,
   },
-  stepTabChipText: {
+  headerStepPillText: {
+    fontSize: 9,
+    letterSpacing: 1,
+    fontFamily: typography.fonts.bold,
+  },
+  stepProgressHeading: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+  },
+  stepProgressEyebrow: {
+    fontSize: 9,
+    lineHeight: 14,
+    letterSpacing: 1.1,
+    fontFamily: typography.fonts.bold,
+  },
+  stepProgressTitle: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontFamily: typography.fonts.bold,
+  },
+  stepProgressPercent: {
     fontSize: 12,
+    fontFamily: typography.fonts.semiBold,
   },
   progressTrack: {
-    height: 2,
+    height: 4,
     width: "100%",
+    borderRadius: 2,
+    overflow: "hidden",
+    marginTop: 11,
   },
   progressFill: {
     height: "100%",
+    borderRadius: 2,
+  },
+  stepMarkersRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 9,
+  },
+  stepMarkerButton: {
+    padding: 2,
+  },
+  stepMarker: {
+    width: 27,
+    height: 27,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepMarkerText: {
+    fontSize: 11,
+    fontFamily: typography.fonts.bold,
   },
 
   // Scroll Content Area
@@ -1981,6 +1994,15 @@ const styles = StyleSheet.create({
   },
   categoryLabel: {
     fontSize: 12,
+    textAlign: "center",
+  },
+  categoryCopy: {
+    alignItems: "center",
+    gap: 3,
+    maxWidth: "100%",
+  },
+  categoryDetail: {
+    fontSize: 10,
     textAlign: "center",
   },
 
@@ -2224,12 +2246,16 @@ const styles = StyleSheet.create({
 
   // Photos
   photoHeaderRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
+    flexDirection: "column",
+    alignItems: "stretch",
+    gap: 10,
     marginBottom: 14,
   },
+  photoHeaderCopy: {
+    minWidth: 0,
+  },
   addPhotosBtn: {
+    alignSelf: "flex-end",
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
@@ -2238,7 +2264,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   addPhotosBtnText: {
-    color: "#FFFFFF",
     fontSize: 11,
     fontFamily: typography.fonts.bold,
   },
@@ -2371,7 +2396,6 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   navPrimaryText: {
-    color: "#FFFFFF",
     fontSize: 14,
     fontFamily: typography.fonts.bold,
   },

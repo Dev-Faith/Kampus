@@ -4,19 +4,20 @@ import {
   useUpdatePropertyMutation,
 } from "@/api/landlords.api";
 import { Badge, EmptyState } from "@/components/ui";
+import { getLandlordPalette } from "@/components/landlord/landlordPalette";
 import { radius, shadows, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
 import { formatCurrency } from "@/utils/formatters";
-import { accommodationCategoryLabel, FUTMINNA_AREAS } from "@/utils/constants";
+import { FUTMINNA_AREAS } from "@/utils/constants";
 import { useAppSelector } from "@/store/hooks";
 import { MaterialIcons } from "@expo/vector-icons";
+import Toast from "react-native-toast-message";
 import { skipToken } from "@reduxjs/toolkit/query";
 import { Image } from "expo-image";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Modal,
   RefreshControl,
@@ -30,6 +31,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function PropertiesScreen() {
   const { theme, isDark } = useTheme();
+  const palette = getLandlordPalette(isDark);
   const router = useRouter();
   const params = useLocalSearchParams<{ status?: string }>();
   const [refreshing, setRefreshing] = useState(false);
@@ -59,7 +61,11 @@ export default function PropertiesScreen() {
   // Quick Status Modal state
   const [statusModalVisible, setStatusModalVisible] = useState(false);
   const [optionsModalVisible, setOptionsModalVisible] = useState(false);
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [targetProperty, setTargetProperty] = useState<any | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
+  const [isDeletingProperty, setIsDeletingProperty] = useState(false);
+  const [pendingStatus, setPendingStatus] = useState<"available" | "booked" | "maintenance" | null>(null);
 
   const {
     data: propertiesData,
@@ -126,29 +132,28 @@ export default function PropertiesScreen() {
   );
 
   const handleDeleteProperty = (propertyId: string, propertyTitle: string) => {
-    Alert.alert(
-      "Delete Property",
-      `Are you sure you want to delete "${propertyTitle}"? Only listings without booking history can be deleted.`,
-      [
-        { text: "Cancel", onPress: () => {}, style: "cancel" },
-        {
-          text: "Delete Listing",
-          onPress: async () => {
-            try {
-              await deleteProperty(propertyId).unwrap();
-              Alert.alert("Success", "Property deleted successfully.");
-            } catch {
-              Alert.alert("Error", "Failed to delete property.");
-            }
-          },
-          style: "destructive",
-        },
-      ],
-    );
+    setDeleteTarget({ id: propertyId, title: propertyTitle });
+    setDeleteModalVisible(true);
+  };
+
+  const confirmDeleteProperty = async () => {
+    if (!deleteTarget || isDeletingProperty) return;
+    setIsDeletingProperty(true);
+    try {
+      await deleteProperty(deleteTarget.id).unwrap();
+      setDeleteModalVisible(false);
+      setDeleteTarget(null);
+      Toast.show({ type: "success", text1: "Listing deleted", text2: "The unit has been removed from your listings." });
+    } catch (error: any) {
+      Toast.show({ type: "error", text1: "Could not delete listing", text2: error?.data?.message || "Units with booking history cannot be deleted." });
+    } finally {
+      setIsDeletingProperty(false);
+    }
   };
 
   const handleOpenStatusPicker = (property: any) => {
     setTargetProperty(property);
+    setPendingStatus(null);
     setStatusModalVisible(true);
   };
 
@@ -160,21 +165,31 @@ export default function PropertiesScreen() {
   const handleUpdateStatus = async (
     newStatus: "available" | "booked" | "maintenance",
   ) => {
-    if (!targetProperty) return;
-    setStatusModalVisible(false);
+    if (!targetProperty || isUpdatingStatus) return;
+    if (normalizeStatus(targetProperty.status) === newStatus) {
+      setStatusModalVisible(false);
+      setTargetProperty(null);
+      return;
+    }
+    setPendingStatus(newStatus);
+    let didUpdate = false;
     try {
       await updateProperty({
         id: targetProperty.id,
         status: newStatus,
       }).unwrap();
-      Alert.alert(
-        "Status Live",
-        `Lodge marked as ${newStatus.toUpperCase()}. Students will see this live immediately.`,
-      );
+      didUpdate = true;
+      setStatusModalVisible(false);
+      Toast.show({
+        type: "success",
+        text1: "Listing updated",
+        text2: `Students will now see this unit as ${newStatus === "booked" ? "booked or occupied" : newStatus === "maintenance" ? "under maintenance" : "available"}.`,
+      });
     } catch (error: any) {
-      Alert.alert("Update Failed", error?.data?.message || "Could not update property status.");
+      Toast.show({ type: "error", text1: "Status not changed", text2: error?.data?.message || "Could not update unit availability." });
     } finally {
-      setTargetProperty(null);
+      setPendingStatus(null);
+      if (didUpdate) setTargetProperty(null);
     }
   };
 
@@ -184,37 +199,37 @@ export default function PropertiesScreen() {
       case "available":
         return {
           label: "Available",
-          color: isDark ? "#4ADE80" : "#15803D",
-          dotColor: isDark ? "#22C55E" : "#16A34A",
-          bg: isDark ? "#0A1F16" : "#FFFFFF",
-          border: isDark ? "#22C55E" : "#16A34A",
+          color: theme.success,
+          dotColor: theme.success,
+          bg: theme.successLight,
+          border: theme.success,
           icon: "check-circle",
         };
       case "booked":
         return {
           label: "Booked",
-          color: isDark ? "#FBBF24" : "#B45309",
-          dotColor: isDark ? "#F59E0B" : "#D97706",
-          bg: isDark ? "#241608" : "#FFFFFF",
-          border: isDark ? "#F59E0B" : "#D97706",
+          color: theme.accentText,
+          dotColor: theme.gold,
+          bg: theme.goldLight,
+          border: theme.gold,
           icon: "lock",
         };
       case "maintenance":
         return {
           label: "Maintenance",
-          color: isDark ? "#F87171" : "#B91C1C",
-          dotColor: isDark ? "#EF4444" : "#DC2626",
-          bg: isDark ? "#261010" : "#FFFFFF",
-          border: isDark ? "#EF4444" : "#DC2626",
+          color: theme.error,
+          dotColor: theme.error,
+          bg: theme.errorLight,
+          border: theme.error,
           icon: "build",
         };
       default:
         return {
           label: "Unlisted",
-          color: isDark ? "#94A3B8" : "#334155",
-          dotColor: isDark ? "#64748B" : "#64748B",
-          bg: isDark ? "#171E26" : "#FFFFFF",
-          border: isDark ? "#64748B" : "#94A3B8",
+          color: theme.textSecondary,
+          dotColor: theme.textTertiary,
+          bg: theme.surfaceVariant,
+          border: theme.border,
           icon: "help-outline",
         };
     }
@@ -228,7 +243,7 @@ export default function PropertiesScreen() {
         contentContainerStyle={styles.filterPillsScroll}
       >
         {[
-          { key: "all", label: "All Lodges", count: counts.all },
+          { key: "all", label: "All Units", count: counts.all },
           { key: "available", label: "Available", count: counts.available },
           { key: "booked", label: "Occupied", count: counts.booked },
           { key: "maintenance", label: "Offline", count: counts.maintenance },
@@ -241,11 +256,11 @@ export default function PropertiesScreen() {
                 styles.filterPill,
                 {
                   backgroundColor: isSelected
-                    ? theme.primary
+                    ? theme.accent
                     : isDark
                       ? theme.surfaceVariant
                       : theme.surface,
-                  borderColor: isSelected ? theme.primary : theme.border,
+                  borderColor: isSelected ? theme.accent : theme.border,
                 },
                 isSelected ? shadows.subtle : null,
               ]}
@@ -256,7 +271,7 @@ export default function PropertiesScreen() {
                 style={[
                   styles.filterPillLabel,
                   {
-                    color: isSelected ? "#FFFFFF" : theme.textSecondary,
+                    color: isSelected ? theme.buttonText : theme.textSecondary,
                     fontFamily: isSelected
                       ? typography.fonts.bold
                       : typography.fonts.medium,
@@ -281,7 +296,7 @@ export default function PropertiesScreen() {
                   style={[
                     styles.filterPillCountText,
                     {
-                      color: isSelected ? "#FFFFFF" : theme.textSecondary,
+                      color: isSelected ? theme.buttonText : theme.textSecondary,
                       fontFamily: typography.fonts.bold,
                     },
                   ]}
@@ -300,9 +315,20 @@ export default function PropertiesScreen() {
     const thumbnailUrl =
       property.primaryImage?.url || property.images?.[0]?.url;
     const badgeConfig = getStatusBadgeConfig(property.status);
-    const categoryLabel = accommodationCategoryLabel(property.category);
     const imageCount = property.images?.length || 1;
     const confirmedCount = property.confirmedBookings || 0;
+    const campusArea = FUTMINNA_AREAS.find(
+      (area) => area.id === property.campusArea,
+    )?.name;
+    const propertyIdentity = [property.building?.name, property.unitLabel]
+      .filter(Boolean)
+      .join(" · ");
+    const locality = [campusArea, property.city, property.state]
+      .filter(Boolean)
+      .join(", ");
+    const locationLabel = [propertyIdentity || property.address, locality]
+      .filter(Boolean)
+      .join("\n");
 
     return (
       <View
@@ -348,34 +374,6 @@ export default function PropertiesScreen() {
             </View>
           )}
 
-          {/* Top Left: Category Badge */}
-          <View style={styles.categoryBadgeOverlay}>
-            <Text style={styles.categoryBadgeText}>{categoryLabel}</Text>
-          </View>
-
-          {/* Top Right: Status Pill (Interactive!) */}
-          <TouchableOpacity
-            style={[
-              styles.statusPillOverlay,
-              {
-                backgroundColor: badgeConfig.bg,
-                borderColor: badgeConfig.border,
-              },
-            ]}
-            onPress={() => handleOpenStatusPicker(property)}
-            activeOpacity={0.8}
-          >
-            <View
-              style={[
-                styles.statusDot,
-                { backgroundColor: badgeConfig.dotColor || badgeConfig.color },
-              ]}
-            />
-            <Text style={[styles.statusPillText, { color: badgeConfig.color }]}>
-              {badgeConfig.label} ▾
-            </Text>
-          </TouchableOpacity>
-
           {/* Bottom Right: Photo Count */}
           {imageCount > 1 && (
             <View style={styles.photoCountBadge}>
@@ -396,10 +394,41 @@ export default function PropertiesScreen() {
                   fontFamily: typography.fonts.bold,
                 },
               ]}
-              numberOfLines={1}
+              numberOfLines={2}
             >
               {property.title}
             </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={`Change listing status, currently ${badgeConfig.label}`}
+              style={[
+                styles.statusPillInline,
+                {
+                  backgroundColor: badgeConfig.bg,
+                  borderColor: badgeConfig.border,
+                },
+              ]}
+              onPress={() => handleOpenStatusPicker(property)}
+              activeOpacity={0.8}
+            >
+              <View
+                style={[
+                  styles.statusDot,
+                  { backgroundColor: badgeConfig.dotColor || badgeConfig.color },
+                ]}
+              />
+              <Text
+                style={[styles.statusPillText, { color: badgeConfig.color }]}
+                numberOfLines={1}
+              >
+                {badgeConfig.label}
+              </Text>
+              <MaterialIcons
+                name="keyboard-arrow-down"
+                size={16}
+                color={badgeConfig.color}
+              />
+            </TouchableOpacity>
           </View>
 
           {/* Location & Campus proximity */}
@@ -407,7 +436,8 @@ export default function PropertiesScreen() {
             <MaterialIcons
               name="location-on"
               size={15}
-              color={theme.primary}
+              color={theme.accent}
+              style={styles.locationIcon}
             />
             <Text
               style={[
@@ -417,16 +447,9 @@ export default function PropertiesScreen() {
                   fontFamily: typography.fonts.regular,
                 },
               ]}
-              numberOfLines={1}
+              numberOfLines={2}
             >
-              {[
-                property.building?.name,
-                property.unitLabel,
-                FUTMINNA_AREAS.find((area) => area.id === property.campusArea)?.name,
-                property.address,
-                property.city,
-                property.state,
-              ].filter(Boolean).join(", ")}
+              {locationLabel}
             </Text>
           </View>
 
@@ -435,7 +458,7 @@ export default function PropertiesScreen() {
             style={[
               styles.financialMetricsBar,
               {
-                backgroundColor: isDark ? "#121A16" : "#F7F5F0",
+              backgroundColor: theme.surfaceVariant,
                 borderColor: theme.border,
               },
             ]}
@@ -447,7 +470,7 @@ export default function PropertiesScreen() {
                   { color: theme.textSecondary },
                 ]}
               >
-                ANNUAL RENT
+                PER SESSION
               </Text>
               <Text
                 style={[
@@ -459,15 +482,6 @@ export default function PropertiesScreen() {
                 ]}
               >
                 {formatCurrency(Number(property.rent || 0))}
-                <Text
-                  style={[
-                    styles.metricPerYear,
-                    { color: theme.textSecondary },
-                  ]}
-                >
-                  {" "}
-                  / session
-                </Text>
               </Text>
             </View>
 
@@ -480,27 +494,25 @@ export default function PropertiesScreen() {
                   { color: theme.textSecondary },
                 ]}
               >
-                OCCUPANCY
+                KAMPUS BOOKINGS
               </Text>
               <View style={styles.occupancyValueRow}>
                 <MaterialIcons
-                  name={confirmedCount > 0 ? "how-to-reg" : "meeting-room"}
+                  name={confirmedCount > 0 ? "event-available" : "event-note"}
                   size={15}
-                  color={confirmedCount > 0 ? "#16A34A" : theme.textSecondary}
+                  color={confirmedCount > 0 ? theme.success : theme.textSecondary}
                 />
                 <Text
                   style={[
                     styles.occupancyText,
                     {
                       color:
-                        confirmedCount > 0 ? "#16A34A" : theme.textSecondary,
+                        confirmedCount > 0 ? theme.success : theme.textSecondary,
                       fontFamily: typography.fonts.bold,
                     },
                   ]}
                 >
-                  {confirmedCount > 0
-                    ? `${confirmedCount} Booked`
-                    : "Vacant (0)"}
+                  {`${confirmedCount} confirmed`}
                 </Text>
               </View>
             </View>
@@ -512,8 +524,8 @@ export default function PropertiesScreen() {
               style={[
                 styles.primaryEditBtn,
                 {
-                  backgroundColor: isDark ? theme.primarySubtle : theme.infoLight,
-                  borderColor: theme.primary,
+                  backgroundColor: palette.forest,
+                  borderColor: palette.forest,
                 },
               ]}
               onPress={() => {
@@ -524,14 +536,14 @@ export default function PropertiesScreen() {
               }}
               activeOpacity={0.8}
             >
-              <MaterialIcons name="edit" size={16} color={theme.primary} />
+              <MaterialIcons name="edit" size={16} color={palette.forestText} />
               <Text
                 style={[
                   styles.primaryEditBtnText,
-                  { color: theme.primary },
+                  { color: palette.forestText },
                 ]}
               >
-                Edit Lodge
+                Edit Unit
               </Text>
             </TouchableOpacity>
 
@@ -585,16 +597,16 @@ export default function PropertiesScreen() {
       icon="apartment"
       title={
         selectedFilter === "all"
-          ? "No lodges listed yet"
-          : `No ${selectedFilter} lodges`
+          ? "No units listed yet"
+          : `No ${selectedFilter} units`
       }
       description={
         selectedFilter === "all"
-          ? "Add your first student lodge or hostel to start receiving student booking requests."
-          : `You currently have no properties marked as "${selectedFilter}". Adjust your filter or change property statuses.`
+          ? "List a rentable room or flat to start receiving student requests."
+          : `You currently have no units marked as "${selectedFilter}". Adjust the filter or update a unit's availability.`
       }
       action={{
-        title: selectedFilter === "all" ? "List Your First Property" : "Show All Properties",
+        title: selectedFilter === "all" ? "List Your First Unit" : "Show All Units",
         onPress: () => {
           if (selectedFilter === "all") {
             router.push("/(landlord)/properties/create" as any);
@@ -628,7 +640,7 @@ export default function PropertiesScreen() {
               { color: theme.text, fontFamily: typography.fonts.bold },
             ]}
           >
-            My Lodges
+            My Units
           </Text>
           <Text
             style={[
@@ -650,7 +662,7 @@ export default function PropertiesScreen() {
           activeOpacity={0.85}
         >
           <MaterialIcons name="add" size={18} color={theme.buttonText} />
-          <Text style={[styles.addPropertyHeaderBtnText, { color: theme.buttonText }]}>Add Lodge</Text>
+          <Text style={[styles.addPropertyHeaderBtnText, { color: theme.buttonText }]}>Add Unit</Text>
         </TouchableOpacity>
       </View>
 
@@ -709,142 +721,122 @@ export default function PropertiesScreen() {
           <View
             style={[
               styles.modalCard,
-              { backgroundColor: theme.surface },
+              { backgroundColor: theme.surface, borderColor: theme.border },
               shadows.modal,
             ]}
           >
-            <Text
-              style={[
-                styles.modalHeading,
-                { color: theme.text, fontFamily: typography.fonts.bold },
-              ]}
-            >
-              Update Lodge Status
+            <View style={styles.modalHeaderRow}>
+              <View
+                style={[
+                  styles.modalHeaderIcon,
+                  { backgroundColor: theme.accentLight },
+                ]}
+              >
+                <MaterialIcons name="tune" size={21} color={theme.accent} />
+              </View>
+              <View style={styles.modalHeaderCopy}>
+                <Text style={[styles.modalHeading, { color: theme.text }]}>
+                  Listing status
+                </Text>
+                <Text
+                  style={[styles.modalDesc, { color: theme.textSecondary }]}
+                  numberOfLines={2}
+                >
+                  {targetProperty?.title || "Choose how students see this unit"}
+                </Text>
+              </View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Close status options"
+                style={styles.modalIconButton}
+                onPress={() => setStatusModalVisible(false)}
+                hitSlop={8}
+              >
+                <MaterialIcons name="close" size={20} color={theme.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={[styles.modalSectionLabel, { color: theme.textTertiary }]}>
+              CHOOSE AVAILABILITY
             </Text>
-            <Text
-              style={[
-                styles.modalDesc,
-                { color: theme.textSecondary, fontFamily: typography.fonts.regular },
-              ]}
-            >
-              Change availability for “{targetProperty?.title}”. Students will see this live.
-            </Text>
-
-            <TouchableOpacity
-              style={[
-                styles.statusOptionBtn,
-                {
-                  backgroundColor: isDark ? theme.primarySubtle : theme.infoLight,
-                  borderColor: isDark ? "#22C55E" : "#16A34A",
-                },
-              ]}
-              onPress={() => handleUpdateStatus("available")}
-              activeOpacity={0.8}
-            >
-              <MaterialIcons
-                name="check-circle"
-                size={22}
-                color={isDark ? "#4ADE80" : "#15803D"}
-              />
-              <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text
+            {[
+              {
+                value: "available" as const,
+                title: "Available",
+                description: "Students can request this unit.",
+              },
+              {
+                value: "booked" as const,
+                title: "Booked or occupied",
+                description: "This unit is taken for the session.",
+              },
+              {
+                value: "maintenance" as const,
+                title: "Under maintenance",
+                description: "Hide it while repairs are underway.",
+              },
+            ].map((option) => {
+              const statusConfig = getStatusBadgeConfig(option.value);
+              const isSelected = (pendingStatus ?? normalizeStatus(targetProperty?.status)) === option.value;
+              return (
+                <TouchableOpacity
+                  key={option.value}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isSelected }}
                   style={[
-                    styles.statusOptionTitle,
-                    { color: isDark ? "#4ADE80" : "#15803D" },
+                    styles.statusOptionBtn,
+                    {
+                      backgroundColor: isSelected ? theme.accentLight : theme.surface,
+                      borderColor: isSelected ? theme.accent : theme.border,
+                    },
                   ]}
+                  onPress={() => handleUpdateStatus(option.value)}
+                  disabled={isUpdatingStatus}
+                  activeOpacity={0.8}
                 >
-                  Mark as Available
-                </Text>
-                <Text
-                  style={[
-                    styles.statusOptionSub,
-                    { color: theme.textSecondary },
-                  ]}
-                >
-                  Open for new student bookings and inquiries
-                </Text>
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.statusOptionBtn,
-                {
-                  backgroundColor: isDark ? "#38250F" : "#FFFBEB",
-                  borderColor: isDark ? "#F59E0B" : "#D97706",
-                },
-              ]}
-              onPress={() => handleUpdateStatus("booked")}
-              activeOpacity={0.8}
-            >
-              <MaterialIcons
-                name="lock"
-                size={22}
-                color={isDark ? "#FBBF24" : "#B45309"}
-              />
-              <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text
-                  style={[
-                    styles.statusOptionTitle,
-                    { color: isDark ? "#FBBF24" : "#B45309" },
-                  ]}
-                >
-                  Mark as Booked / Occupied
-                </Text>
-                <Text
-                  style={[
-                    styles.statusOptionSub,
-                    { color: theme.textSecondary },
-                  ]}
-                >
-                  Lodge is fully occupied for this session
-                </Text>
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.statusOptionBtn,
-                {
-                  backgroundColor: isDark ? "#381E1E" : "#FEE2E2",
-                  borderColor: isDark ? "#EF4444" : "#DC2626",
-                },
-              ]}
-              onPress={() => handleUpdateStatus("maintenance")}
-              activeOpacity={0.8}
-            >
-              <MaterialIcons
-                name="build"
-                size={22}
-                color={isDark ? "#F87171" : "#B91C1C"}
-              />
-              <View style={{ flex: 1, marginLeft: 10 }}>
-                <Text
-                  style={[
-                    styles.statusOptionTitle,
-                    { color: isDark ? "#F87171" : "#B91C1C" },
-                  ]}
-                >
-                  Under Maintenance / Offline
-                </Text>
-                <Text
-                  style={[
-                    styles.statusOptionSub,
-                    { color: theme.textSecondary },
-                  ]}
-                >
-                  Unavailable for booking while repairs are ongoing
-                </Text>
-              </View>
-            </TouchableOpacity>
+                  <View
+                    style={[
+                      styles.statusOptionIcon,
+                      { backgroundColor: statusConfig.bg },
+                    ]}
+                  >
+                    <MaterialIcons
+                      name={statusConfig.icon as any}
+                      size={19}
+                      color={statusConfig.color}
+                    />
+                  </View>
+                  <View style={styles.statusOptionCopy}>
+                    <Text style={[styles.statusOptionTitle, { color: theme.text }]}>
+                      {option.title}
+                    </Text>
+                    <Text
+                      style={[styles.statusOptionSub, { color: theme.textSecondary }]}
+                      numberOfLines={1}
+                    >
+                      {option.description}
+                    </Text>
+                  </View>
+                  {isUpdatingStatus && pendingStatus === option.value ? (
+                    <ActivityIndicator size="small" color={theme.accent} />
+                  ) : isSelected && (
+                    <View style={[styles.currentStatusPill, { backgroundColor: theme.accent }]}>
+                      <Text style={[styles.currentStatusText, { color: theme.buttonText }]}>Current</Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              );
+            })}
 
             <TouchableOpacity
               style={[styles.modalCloseBtn, { borderColor: theme.border }]}
-              onPress={() => setStatusModalVisible(false)}
+              onPress={() => {
+                if (isUpdatingStatus) return;
+                setStatusModalVisible(false);
+                setTargetProperty(null);
+              }}
             >
-              <Text style={[styles.modalCloseBtnText, { color: theme.text }]}>
-                Cancel
-              </Text>
+              <Text style={[styles.modalCloseBtnText, { color: theme.text }]}>Done</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -861,32 +853,35 @@ export default function PropertiesScreen() {
           <View
             style={[
               styles.modalCard,
-              { backgroundColor: theme.surface },
+              { backgroundColor: theme.surface, borderColor: theme.border },
               shadows.modal,
             ]}
           >
-            <Text
-              style={[
-                styles.modalHeading,
-                { color: theme.text, fontFamily: typography.fonts.bold },
-              ]}
-            >
-              Lodge Options
-            </Text>
-            <Text
-              style={[
-                styles.modalDesc,
-                { color: theme.textSecondary, fontFamily: typography.fonts.regular },
-              ]}
-            >
-              {targetProperty?.title}
-            </Text>
+            <View style={styles.modalHeaderRow}>
+              <View style={[styles.modalHeaderIcon, { backgroundColor: theme.accentLight }]}>
+                <MaterialIcons name="apartment" size={21} color={theme.accent} />
+              </View>
+              <View style={styles.modalHeaderCopy}>
+                <Text style={[styles.modalHeading, { color: theme.text }]}>Manage listing</Text>
+                <Text style={[styles.modalDesc, { color: theme.textSecondary }]} numberOfLines={1}>
+                  {targetProperty?.title || "Choose an action"}
+                </Text>
+              </View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Close listing actions"
+                style={styles.modalIconButton}
+                onPress={() => setOptionsModalVisible(false)}
+              >
+                <MaterialIcons name="close" size={20} color={theme.textSecondary} />
+              </TouchableOpacity>
+            </View>
 
             {/* Preview Detail */}
             <TouchableOpacity
               style={[
                 styles.menuOptionBtn,
-                { backgroundColor: theme.surfaceVariant, borderColor: theme.border },
+                { backgroundColor: theme.surface, borderColor: theme.border },
               ]}
               onPress={() => {
                 setOptionsModalVisible(false);
@@ -897,22 +892,21 @@ export default function PropertiesScreen() {
               }}
               activeOpacity={0.8}
             >
-              <MaterialIcons name="visibility" size={20} color={theme.primary} />
-              <Text
-                style={[
-                  styles.menuOptionBtnText,
-                  { color: theme.text, fontFamily: typography.fonts.semiBold },
-                ]}
-              >
-                View Live Student Page
-              </Text>
+              <View style={[styles.menuOptionIcon, { backgroundColor: theme.accentLight }]}>
+                <MaterialIcons name="visibility" size={18} color={theme.accent} />
+              </View>
+              <View style={styles.menuOptionCopy}>
+                <Text style={[styles.menuOptionBtnText, { color: theme.text }]}>Preview listing</Text>
+                <Text style={[styles.menuOptionSubtext, { color: theme.textSecondary }]}>See the student-facing page</Text>
+              </View>
+              <MaterialIcons name="chevron-right" size={19} color={theme.textTertiary} />
             </TouchableOpacity>
 
             {/* Edit */}
             <TouchableOpacity
               style={[
                 styles.menuOptionBtn,
-                { backgroundColor: theme.surfaceVariant, borderColor: theme.border },
+                { backgroundColor: theme.surface, borderColor: theme.border },
               ]}
               onPress={() => {
                 setOptionsModalVisible(false);
@@ -923,22 +917,21 @@ export default function PropertiesScreen() {
               }}
               activeOpacity={0.8}
             >
-              <MaterialIcons name="edit" size={20} color={theme.text} />
-              <Text
-                style={[
-                  styles.menuOptionBtnText,
-                  { color: theme.text, fontFamily: typography.fonts.semiBold },
-                ]}
-              >
-                Edit Lodge Specs & Photos
-              </Text>
+              <View style={[styles.menuOptionIcon, { backgroundColor: theme.surfaceVariant }]}>
+                <MaterialIcons name="edit" size={18} color={theme.textSecondary} />
+              </View>
+              <View style={styles.menuOptionCopy}>
+                <Text style={[styles.menuOptionBtnText, { color: theme.text }]}>Edit unit details</Text>
+                <Text style={[styles.menuOptionSubtext, { color: theme.textSecondary }]}>Update rent, amenities, or photos</Text>
+              </View>
+              <MaterialIcons name="chevron-right" size={19} color={theme.textTertiary} />
             </TouchableOpacity>
 
             {/* Delete Property */}
             <TouchableOpacity
               style={[
                 styles.menuOptionBtn,
-                { backgroundColor: isDark ? "#381E1E" : "#FEE2E2", borderColor: "#FCA5A5" },
+                { backgroundColor: theme.surface, borderColor: theme.border },
               ]}
               onPress={() => {
                 const id = targetProperty?.id;
@@ -950,15 +943,14 @@ export default function PropertiesScreen() {
               }}
               activeOpacity={0.8}
             >
-              <MaterialIcons name="delete-forever" size={20} color="#DC2626" />
-              <Text
-                style={[
-                  styles.menuOptionBtnText,
-                  { color: "#DC2626", fontFamily: typography.fonts.bold },
-                ]}
-              >
-                Delete This Property
-              </Text>
+              <View style={[styles.menuOptionIcon, { backgroundColor: theme.errorLight }]}>
+                <MaterialIcons name="delete-outline" size={18} color={theme.error} />
+              </View>
+              <View style={styles.menuOptionCopy}>
+                <Text style={[styles.menuOptionBtnText, { color: theme.error }]}>Delete listing</Text>
+                <Text style={[styles.menuOptionSubtext, { color: theme.textSecondary }]}>Only possible without booking history</Text>
+              </View>
+              <MaterialIcons name="chevron-right" size={19} color={theme.textTertiary} />
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -966,9 +958,72 @@ export default function PropertiesScreen() {
               onPress={() => setOptionsModalVisible(false)}
             >
               <Text style={[styles.modalCloseBtnText, { color: theme.text }]}>
-                Close
+                Done
               </Text>
             </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={deleteModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isDeletingProperty) setDeleteModalVisible(false);
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: theme.surface, borderColor: theme.border }, shadows.modal]}>
+            <View style={styles.modalHeaderRow}>
+              <View style={[styles.modalHeaderIcon, { backgroundColor: theme.errorLight }]}>
+                <MaterialIcons name="delete-outline" size={21} color={theme.error} />
+              </View>
+              <View style={styles.modalHeaderCopy}>
+                <Text style={[styles.modalHeading, { color: theme.text }]}>Delete listing?</Text>
+                <Text style={[styles.modalDesc, { color: theme.textSecondary }]} numberOfLines={1}>
+                  {deleteTarget?.title || "This property"}
+                </Text>
+              </View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Close delete confirmation"
+                style={styles.modalIconButton}
+                onPress={() => !isDeletingProperty && setDeleteModalVisible(false)}
+                disabled={isDeletingProperty}
+              >
+                <MaterialIcons name="close" size={20} color={theme.textSecondary} />
+              </TouchableOpacity>
+            </View>
+            <View style={[styles.deleteNotice, { backgroundColor: theme.surfaceVariant }]}>
+              <MaterialIcons name="info-outline" size={17} color={theme.textSecondary} />
+              <Text style={[styles.deleteNoticeText, { color: theme.textSecondary }]}>
+                You can delete a listing only when it has no booking history. This action cannot be undone.
+              </Text>
+            </View>
+            <View style={styles.modalActionsRow}>
+              <TouchableOpacity
+                style={[styles.modalCancelBtn, { borderColor: theme.border, backgroundColor: theme.surface }]}
+                onPress={() => setDeleteModalVisible(false)}
+                disabled={isDeletingProperty}
+              >
+                <Text style={[styles.modalCancelBtnText, { color: theme.text }]}>Keep listing</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.deleteConfirmBtn, { backgroundColor: theme.error }, isDeletingProperty && { opacity: 0.72 }]}
+                onPress={confirmDeleteProperty}
+                disabled={isDeletingProperty}
+              >
+                {isDeletingProperty ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <MaterialIcons name="delete-outline" size={17} color="#FFFFFF" />
+                    <Text style={styles.deleteConfirmText}>Delete listing</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Modal>
@@ -1082,44 +1137,16 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: typography.fonts.medium,
   },
-  categoryBadgeOverlay: {
-    position: "absolute",
-    top: 12,
-    left: 12,
-    backgroundColor: "rgba(10, 24, 18, 0.92)",
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 7,
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.18)",
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3,
-    elevation: 3,
-  },
-  categoryBadgeText: {
-    color: "#FFFFFF",
-    fontSize: 10,
-    fontFamily: typography.fonts.bold,
-    letterSpacing: 0.5,
-  },
-  statusPillOverlay: {
-    position: "absolute",
-    top: 12,
-    right: 12,
+  statusPillInline: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 11,
-    paddingVertical: 5.5,
+    justifyContent: "center",
+    paddingHorizontal: 9,
+    paddingVertical: 7,
     borderRadius: radius.pill,
-    borderWidth: 1.5,
-    gap: 6,
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 4,
+    borderWidth: 1,
+    gap: 5,
+    maxWidth: 122,
   },
   statusDot: {
     width: 7,
@@ -1127,9 +1154,8 @@ const styles = StyleSheet.create({
     borderRadius: 3.5,
   },
   statusPillText: {
-    fontSize: 12,
+    fontSize: 11,
     fontFamily: typography.fonts.bold,
-    letterSpacing: 0.2,
   },
   photoCountBadge: {
     position: "absolute",
@@ -1161,19 +1187,28 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   titleRow: {
-    marginBottom: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 6,
   },
   propertyTitle: {
-    fontSize: 17,
+    flex: 1,
+    fontSize: 18,
+    lineHeight: 24,
   },
   locationRow: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
+    alignItems: "flex-start",
+    gap: 6,
     marginBottom: 12,
+  },
+  locationIcon: {
+    marginTop: 1,
   },
   propertyLocation: {
     fontSize: 12,
+    lineHeight: 17,
     flex: 1,
   },
 
@@ -1197,10 +1232,6 @@ const styles = StyleSheet.create({
   metricBigRent: {
     fontSize: 17,
     letterSpacing: -0.3,
-  },
-  metricPerYear: {
-    fontSize: 11,
-    fontFamily: typography.fonts.regular,
   },
   metricDivider: {
     width: 1,
@@ -1231,9 +1262,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderRadius: radius.md,
-    borderWidth: 1,
+    borderWidth: 0,
     gap: 6,
   },
   primaryEditBtnText: {
@@ -1266,53 +1297,131 @@ const styles = StyleSheet.create({
   // Modals
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.6)",
+    backgroundColor: "rgba(14, 20, 16, 0.58)",
     justifyContent: "center",
     alignItems: "center",
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingVertical: 28,
   },
   modalCard: {
     width: "100%",
+    maxWidth: 480,
     borderRadius: radius.xl,
+    borderWidth: 1,
     padding: 20,
   },
+  modalHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginBottom: 18,
+  },
+  modalHeaderIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalHeaderCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  modalIconButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   modalHeading: {
-    fontSize: 18,
-    marginBottom: 4,
+    fontSize: 19,
+    lineHeight: 24,
+    fontFamily: typography.fonts.bold,
+    marginBottom: 2,
   },
   modalDesc: {
     fontSize: 13,
     lineHeight: 18,
-    marginBottom: 16,
+  },
+  modalSectionLabel: {
+    fontSize: 9,
+    fontFamily: typography.fonts.bold,
+    letterSpacing: 1.1,
+    marginBottom: 8,
   },
   statusOptionBtn: {
     flexDirection: "row",
     alignItems: "center",
-    padding: 14,
-    borderRadius: radius.md,
+    gap: 10,
+    minHeight: 68,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: 18,
     borderWidth: 1,
-    marginBottom: 10,
+    marginBottom: 8,
+  },
+  statusOptionIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  statusOptionCopy: {
+    flex: 1,
+    minWidth: 0,
   },
   statusOptionTitle: {
-    fontSize: 14,
+    fontSize: 13,
     fontFamily: typography.fonts.bold,
   },
   statusOptionSub: {
-    fontSize: 11,
+    fontSize: 10,
+    lineHeight: 14,
     fontFamily: typography.fonts.regular,
     marginTop: 2,
+  },
+  currentStatusPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+  },
+  currentStatusText: {
+    fontSize: 9,
+    fontFamily: typography.fonts.bold,
   },
   menuOptionBtn: {
     flexDirection: "row",
     alignItems: "center",
-    padding: 14,
-    borderRadius: radius.md,
+    minHeight: 68,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    borderRadius: radius.lg,
     borderWidth: 1,
-    marginBottom: 10,
-    gap: 12,
+    marginBottom: 8,
+    gap: 10,
+  },
+  menuOptionIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  menuOptionCopy: {
+    flex: 1,
+    minWidth: 0,
   },
   menuOptionBtnText: {
-    fontSize: 14,
+    fontSize: 13,
+    fontFamily: typography.fonts.semiBold,
+  },
+  menuOptionSubtext: {
+    fontSize: 10,
+    lineHeight: 14,
+    marginTop: 2,
+    fontFamily: typography.fonts.regular,
   },
   modalCloseBtn: {
     paddingVertical: 12,
@@ -1324,5 +1433,51 @@ const styles = StyleSheet.create({
   modalCloseBtnText: {
     fontSize: 14,
     fontFamily: typography.fonts.semiBold,
+  },
+  deleteNotice: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 9,
+    padding: 12,
+    borderRadius: radius.md,
+    marginBottom: 16,
+  },
+  deleteNoticeText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
+    fontFamily: typography.fonts.regular,
+  },
+  modalActionsRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  modalCancelBtn: {
+    flex: 1,
+    minHeight: 48,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+  },
+  modalCancelBtnText: {
+    fontSize: 13,
+    fontFamily: typography.fonts.semiBold,
+  },
+  deleteConfirmBtn: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: 6,
+    paddingHorizontal: 10,
+  },
+  deleteConfirmText: {
+    fontSize: 13,
+    color: "#FFFFFF",
+    fontFamily: typography.fonts.bold,
   },
 });
