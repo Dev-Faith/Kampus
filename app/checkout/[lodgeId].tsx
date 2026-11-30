@@ -1,14 +1,25 @@
-import { useCompleteTestPaymentMutation, useCreateBookingMutation, useInitializePaymentMutation } from "@/api/bookings.api";
+import {
+  useCompleteTestPaymentMutation,
+  useCreateBookingMutation,
+  useInitializePaymentMutation,
+} from "@/api/bookings.api";
 import { useGetLodgeByIdQuery } from "@/api/lodges.api";
+import {
+  BookingCard,
+  BookingTopBar,
+  PriceRow,
+  PropertyThumb,
+  StoryStep,
+  getBookingPalette,
+} from "@/components/booking/BookingPrimitives";
+import { EscrowExplainerModal } from "@/components";
+import { typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAppDispatch } from "@/store/hooks";
 import { addBooking, setCurrentBooking } from "@/store/slices/bookingsSlice";
 import { formatCurrency } from "@/utils/formatters";
-import { EscrowExplainerModal } from "@/components";
-import { Button } from "@/components/ui";
 import { MaterialIcons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
 import {
@@ -16,11 +27,11 @@ import {
   Alert,
   Linking,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -76,8 +87,10 @@ export default function CheckoutScreen() {
   }>();
   const router = useRouter();
   const dispatch = useAppDispatch();
-  const [createBooking, { isLoading: isCreatingBooking }] = useCreateBookingMutation();
-  const [initializePayment, { isLoading: isInitializingPayment }] = useInitializePaymentMutation();
+  const [createBooking, { isLoading: isCreatingBooking }] =
+    useCreateBookingMutation();
+  const [initializePayment, { isLoading: isInitializingPayment }] =
+    useInitializePaymentMutation();
   const [completeTestPayment] = useCompleteTestPaymentMutation();
   const isLoading = isCreatingBooking || isInitializingPayment;
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -103,9 +116,9 @@ export default function CheckoutScreen() {
     skip: !lodgeId,
   });
 
-  const { isDark, toggleTheme, theme } = useTheme();
-
-  const dynamicStyles = useMemo(() => createDynamicStyles(theme), [theme]);
+  const { theme, isDark } = useTheme();
+  const palette = getBookingPalette(isDark);
+  const [minimumDate] = useState(() => new Date());
 
   const serviceFee = useMemo(() => {
     if (!lodge) {
@@ -158,7 +171,8 @@ export default function CheckoutScreen() {
         raw?.data?.id ??
         raw?.id;
 
-      let paymentUrl: string | null = raw?.paymentUrl ?? raw?.data?.paymentUrl ?? null;
+      let paymentUrl: string | null =
+        raw?.paymentUrl ?? raw?.data?.paymentUrl ?? null;
 
       if (bookingData && bookingId) {
         dispatch(addBooking(bookingData));
@@ -178,15 +192,24 @@ export default function CheckoutScreen() {
                   text: "Simulate payment",
                   onPress: async () => {
                     try {
-                      await completeTestPayment(payment.paymentReference).unwrap();
+                      await completeTestPayment(
+                        payment.paymentReference,
+                      ).unwrap();
                       router.replace(`/booking/${bookingId}`);
                     } catch (error: any) {
-                      Alert.alert("Could not simulate payment", error?.data?.message || "Please try again from the booking.");
+                      Alert.alert(
+                        "Could not simulate payment",
+                        error?.data?.message ||
+                          "Please try again from the booking.",
+                      );
                       router.replace(`/booking/${bookingId}`);
                     }
                   },
                 },
-                { text: "Pay later", onPress: () => router.replace(`/booking/${bookingId}`) },
+                {
+                  text: "Pay later",
+                  onPress: () => router.replace(`/booking/${bookingId}`),
+                },
               ],
             );
             return;
@@ -196,7 +219,12 @@ export default function CheckoutScreen() {
             Alert.alert(
               "Booking saved",
               "Your reservation was created, but checkout could not start. Open the booking to try again.",
-              [{ text: "View booking", onPress: () => router.replace(`/booking/${bookingId}`) }],
+              [
+                {
+                  text: "View booking",
+                  onPress: () => router.replace(`/booking/${bookingId}`),
+                },
+              ],
             );
             return;
           }
@@ -248,374 +276,377 @@ export default function CheckoutScreen() {
     }
   };
 
-  if (!lodgeId) {
+  if (!lodgeId)
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.centerState}>
-          <MaterialIcons name="error-outline" size={48} color="#F44336" />
-          <Text style={styles.stateTitle}>Missing lodge</Text>
-          <Text style={styles.stateSubtitle}>
-            No lodge was selected for checkout.
+      <SafeAreaView
+        edges={["top"]}
+        style={[s.screen, { backgroundColor: theme.background }]}
+      >
+        <View style={s.centerState}>
+          <MaterialIcons name="location-off" size={44} color={theme.accent} />
+          <Text style={[s.stateTitle, { color: theme.text }]}>
+            No room selected
           </Text>
-          <TouchableOpacity
-            style={styles.primaryButton}
+          <Text style={[s.stateSubtitle, { color: theme.textSecondary }]}>
+            Return to the listing and choose a room to continue.
+          </Text>
+          <Pressable
             onPress={() => router.back()}
+            style={[s.primaryButton, { backgroundColor: palette.forest }]}
           >
-            <Text style={styles.primaryButtonText}>Go back</Text>
-          </TouchableOpacity>
+            <Text style={[s.primaryButtonText, { color: palette.forestText }]}>
+              Go back
+            </Text>
+          </Pressable>
         </View>
       </SafeAreaView>
     );
-  }
-
-  if (lodgeLoading) {
+  if (lodgeLoading)
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.centerState}>
-          <ActivityIndicator size="large" color="#201B17" />
-          <Text style={styles.stateTitle}>Loading checkout</Text>
+      <SafeAreaView
+        edges={["top"]}
+        style={[s.screen, { backgroundColor: theme.background }]}
+      >
+        <View style={s.centerState}>
+          <ActivityIndicator color={theme.accent} />
+          <Text style={[s.stateTitle, { color: theme.text }]}>
+            Preparing your booking
+          </Text>
         </View>
       </SafeAreaView>
     );
-  }
-
-  if (error || !lodge) {
+  if (error || !lodge)
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.centerState}>
-          <MaterialIcons name="error-outline" size={48} color="#F44336" />
-          <Text style={styles.stateTitle}>Unable to load lodge</Text>
-          <TouchableOpacity
-            style={styles.primaryButton}
+      <SafeAreaView
+        edges={["top"]}
+        style={[s.screen, { backgroundColor: theme.background }]}
+      >
+        <View style={s.centerState}>
+          <MaterialIcons name="cloud-off" size={44} color={theme.accent} />
+          <Text style={[s.stateTitle, { color: theme.text }]}>
+            We couldn’t load this room
+          </Text>
+          <Text style={[s.stateSubtitle, { color: theme.textSecondary }]}>
+            Check your connection and return to the listing to try again.
+          </Text>
+          <Pressable
             onPress={() => router.back()}
+            style={[s.primaryButton, { backgroundColor: palette.forest }]}
           >
-            <Text style={styles.primaryButtonText}>Go back</Text>
-          </TouchableOpacity>
+            <Text style={[s.primaryButtonText, { color: palette.forestText }]}>
+              Go back
+            </Text>
+          </Pressable>
         </View>
       </SafeAreaView>
     );
-  }
 
   const primaryImage =
     lodge.images?.find((image) => image.isPrimary) || lodge.images?.[0];
-
+  const place = [
+    lodge.building?.name,
+    lodge.unitLabel,
+    lodge.campusArea,
+    lodge.city,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <SafeAreaView
-      style={[styles.container, dynamicStyles.container]}
       edges={["top"]}
+      style={[s.screen, { backgroundColor: theme.background }]}
     >
+      <BookingTopBar
+        title="Review your booking"
+        subtitle="One last look before your reservation is created."
+        onBack={() => router.back()}
+      />
       <ScrollView
-        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
+        contentContainerStyle={s.content}
       >
-        <View style={styles.topBar}>
-          <TouchableOpacity
-            style={[styles.iconButton, dynamicStyles.iconButton]}
-            onPress={() => router.back()}
-          >
-            <MaterialIcons name="chevron-left" size={26} color={theme.text} />
-          </TouchableOpacity>
-          <Text style={[styles.headerTitle, dynamicStyles.headerTitle]}>
-            Checkout
-          </Text>
-          <View style={styles.iconButtonSpacer} />
-        </View>
-
-        <View style={[styles.heroCard, dynamicStyles.heroCard]}>
-          {primaryImage ? (
-            <Image
-              source={primaryImage.url}
-              style={styles.heroImage}
-              contentFit="cover"
-            />
-          ) : (
-            <View style={[styles.heroImage, styles.heroPlaceholder]}>
-              <MaterialIcons
-                name="image-not-supported"
-                size={40}
-                color="#bbb"
-              />
-            </View>
-          )}
-          <View style={[styles.heroMeta]}>
-            <Text style={[styles.lodgeTitle, dynamicStyles.lodgeTitle]}>
+        <View
+          style={[
+            s.hero,
+            {
+              backgroundColor: palette.forest,
+              borderColor: palette.forestBorder,
+            },
+          ]}
+        >
+          <View style={[s.heroOrbit, { borderColor: palette.forestBorder }]} />
+          <PropertyThumb uri={primaryImage?.url} size={70} />
+          <View style={s.heroText}>
+            <Text style={[s.heroKicker, { color: palette.forestAccent }]}>
+              YOUR ROOM
+            </Text>
+            <Text
+              numberOfLines={3}
+              style={[s.heroTitle, { color: palette.forestText }]}
+            >
               {lodge.title}
             </Text>
-            <Text style={[styles.locationText, dynamicStyles.locationText]}>
-              {lodge.city}, {lodge.state}
-            </Text>
-          </View>
-        </View>
-
-        <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
-            Booking summary
-          </Text>
-          <View style={styles.summaryRow}>
-            <Text style={[styles.summaryLabel, dynamicStyles.summaryLabel]}>
-              Rent
-            </Text>
-            <Text style={[styles.summaryValue, dynamicStyles.summaryValue]}>
-              {formatCurrency(lodge.rent)}
-            </Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <TouchableOpacity
-              style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-              onPress={() => setShowEscrowExplainer(true)}
-              activeOpacity={0.7}
+            <Text
+              numberOfLines={2}
+              style={[s.heroPlace, { color: palette.forestMuted }]}
             >
-              <Text style={[styles.summaryLabel, dynamicStyles.summaryLabel]}>
-                Payment & Inspection Tracking
-              </Text>
-              <MaterialIcons
-                name="info-outline"
-                size={14}
-                color={theme.primary}
-              />
-            </TouchableOpacity>
-            <Text style={[styles.summaryValue, dynamicStyles.summaryValue]}>
-              {formatCurrency(serviceFee)}
-            </Text>
-          </View>
-          <View style={styles.divider} />
-          <View style={styles.summaryRow}>
-            <Text style={[styles.totalLabel, dynamicStyles.totalLabel]}>
-              Total
-            </Text>
-            <Text style={[styles.totalValue, dynamicStyles.totalValue]}>
-              {formatCurrency(totalAmount)}
+              {place || `${lodge.city}, ${lodge.state}`}
             </Text>
           </View>
         </View>
 
-        <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
-            Move-in date
-          </Text>
-          <TouchableOpacity
-            style={[styles.datePickerButton, dynamicStyles.datePickerButton]}
-            onPress={() => setShowDatePicker(true)}
-            activeOpacity={0.8}
-          >
-            <MaterialIcons name="event" size={20} color={theme.text} />
-            <View style={styles.dateTextGroup}>
-              <Text style={[styles.dateLabel, dynamicStyles.dateLabel]}>
-                Select a date
+        <BookingCard>
+          <View style={s.sectionHead}>
+            <View style={[s.number, { backgroundColor: theme.accentLight }]}>
+              <Text style={[s.numberText, { color: theme.accent }]}>01</Text>
+            </View>
+            <View>
+              <Text style={[s.sectionTitle, { color: theme.text }]}>
+                Choose your move-in date
               </Text>
-              <Text style={[styles.dateValue, dynamicStyles.dateValue]}>
+              <Text style={[s.sectionCopy, { color: theme.textSecondary }]}>
+                Your 3-day inspection window begins here.
+              </Text>
+            </View>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Choose move-in date"
+            onPress={() => setShowDatePicker(true)}
+            style={({ pressed }) => [
+              s.dateButton,
+              {
+                backgroundColor: theme.surfaceVariant,
+                borderColor: theme.border,
+                opacity: pressed ? 0.7 : 1,
+              },
+            ]}
+          >
+            <View
+              style={[s.dateIcon, { backgroundColor: theme.accentBlueLight }]}
+            >
+              <MaterialIcons name="event" size={20} color={theme.accentBlue} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[s.dateLabel, { color: theme.textSecondary }]}>
+                MOVE-IN DATE
+              </Text>
+              <Text style={[s.dateValue, { color: theme.text }]}>
                 {formatDateLabel(selectedDate)}
               </Text>
             </View>
-            <MaterialIcons name="chevron-right" size={20} color={theme.text} />
-          </TouchableOpacity>
-          {showDatePicker && (
-            <View style={styles.pickerWrapper}>
+            <MaterialIcons
+              name="expand-more"
+              size={21}
+              color={theme.textSecondary}
+            />
+          </Pressable>
+          {showDatePicker ? (
+            <View>
               <DateTimePicker
                 value={selectedDate}
                 mode="date"
                 display={Platform.OS === "ios" ? "inline" : "default"}
-                minimumDate={new Date()}
+                minimumDate={minimumDate}
                 onChange={handleDateChange}
               />
-              {Platform.OS === "ios" && (
-                <TouchableOpacity
-                  style={[
-                    styles.pickerDoneButton,
-                    dynamicStyles.pickerDoneButton,
-                  ]}
+              {Platform.OS === "ios" ? (
+                <Pressable
+                  accessibilityRole="button"
                   onPress={() => setShowDatePicker(false)}
+                  style={[s.done, { backgroundColor: palette.forest }]}
                 >
-                  <Text
-                    style={[
-                      styles.pickerDoneText,
-                      dynamicStyles.pickerDoneText,
-                    ]}
-                  >
+                  <Text style={[s.doneText, { color: palette.forestText }]}>
                     Done
                   </Text>
-                </TouchableOpacity>
-              )}
+                </Pressable>
+              ) : null}
             </View>
-          )}
-        </View>
+          ) : null}
+        </BookingCard>
 
-        <View style={[styles.sectionCard, dynamicStyles.sectionCard]}>
-          <Text style={[styles.sectionTitle, dynamicStyles.sectionTitle]}>
-            Special requests
-          </Text>
+        <BookingCard>
+          <View style={s.sectionHead}>
+            <View style={[s.number, { backgroundColor: theme.accentLight }]}>
+              <Text style={[s.numberText, { color: theme.accent }]}>02</Text>
+            </View>
+            <View>
+              <Text style={[s.sectionTitle, { color: theme.text }]}>
+                A note for your host
+              </Text>
+              <Text style={[s.sectionCopy, { color: theme.textSecondary }]}>
+                Optional — add an arrival detail or question.
+              </Text>
+            </View>
+          </View>
           <TextInput
+            accessibilityLabel="Message to landlord"
             value={specialRequests}
             onChangeText={setSpecialRequests}
-            placeholder="Anything the landlord should know?"
-            placeholderTextColor="#999"
-            style={[styles.textArea, dynamicStyles.textArea]}
+            placeholder="For example: I expect to arrive in the afternoon."
+            placeholderTextColor={theme.inputPlaceholder}
             multiline
-            numberOfLines={5}
+            maxLength={500}
             textAlignVertical="top"
+            style={[
+              s.textArea,
+              {
+                color: theme.text,
+                backgroundColor: theme.surfaceVariant,
+                borderColor: theme.border,
+              },
+            ]}
           />
-        </View>
+          <Text style={[s.counter, { color: theme.textSecondary }]}>
+            {specialRequests.length}/500
+          </Text>
+        </BookingCard>
 
-        {/* Kampus Escrow Protection Guarantee Card */}
+        <BookingCard>
+          <View style={s.summaryHead}>
+            <View>
+              <Text style={[s.summaryKicker, { color: theme.accent }]}>
+                BOOKING SUMMARY
+              </Text>
+              <Text style={[s.summaryTitle, { color: theme.text }]}>
+                What you’ll pay
+              </Text>
+            </View>
+            <MaterialIcons name="receipt-long" size={25} color={theme.accent} />
+          </View>
+          <PriceRow label="Annual rent" value={formatCurrency(lodge.rent)} />
+          <PriceRow
+            label="Kampus service fee"
+            value={formatCurrency(serviceFee)}
+            action={() => setShowEscrowExplainer(true)}
+          />
+          <View style={[s.divider, { backgroundColor: theme.border }]} />
+          <PriceRow
+            total
+            label="Total booking amount"
+            value={formatCurrency(totalAmount)}
+          />
+          <Text style={[s.summaryFoot, { color: theme.textSecondary }]}>
+            Payment happens after the reservation is created. You can return to
+            your booking if checkout is interrupted.
+          </Text>
+        </BookingCard>
+
         <View
           style={[
-            styles.sectionCard,
-            dynamicStyles.sectionCard,
+            s.protection,
             {
-              backgroundColor: isDark ? "#1E293B" : "#F0FDF4",
-              borderColor: isDark ? "#334155" : "#BBF7D0",
-              borderWidth: 1.5,
+              backgroundColor: palette.forest,
+              borderColor: palette.forestBorder,
             },
           ]}
         >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 }}>
-            <View
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 18,
-                backgroundColor: isDark ? "#0F172A" : "#DCFCE7",
-                justifyContent: "center",
-                alignItems: "center",
-              }}
-            >
-              <MaterialIcons
-                name="verified-user"
-                size={22}
-                color={isDark ? "#4ADE80" : "#16A34A"}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
+          <View style={s.protectionTop}>
+            <View>
               <Text
-                style={{
-                  fontSize: 16,
-                  fontFamily: "Atkinson-Bold",
-                  color: isDark ? "#F1F5F9" : "#14532D",
-                }}
+                style={[s.protectionKicker, { color: palette.forestAccent }]}
               >
-                Payment & Inspection Tracking
+                WHAT HAPPENS NEXT
               </Text>
-              <Text
-                style={{
-                  fontSize: 12,
-                  fontFamily: "Atkinson-Regular",
-                  color: isDark ? "#94A3B8" : "#166534",
-                }}
-              >
-                Zero-risk student housing protection
+              <Text style={[s.protectionTitle, { color: palette.forestText }]}>
+                A clear path to your keys.
               </Text>
             </View>
-            <TouchableOpacity
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="How payment and inspection work"
               onPress={() => setShowEscrowExplainer(true)}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 2,
-                paddingHorizontal: 8,
-                paddingVertical: 4,
-                borderRadius: 12,
-                backgroundColor: isDark ? "#0F172A" : "#DCFCE7",
-                borderWidth: 1,
-                borderColor: isDark ? "#1E293B" : "#BBF7D0",
-              }}
-              activeOpacity={0.7}
+              style={[s.info, { borderColor: palette.forestBorder }]}
             >
-              <Text
-                style={{
-                  fontSize: 11,
-                  fontFamily: "Atkinson-Bold",
-                  color: isDark ? "#4ADE80" : "#16A34A",
-                }}
-              >
-                How it works
-              </Text>
               <MaterialIcons
-                name="chevron-right"
-                size={14}
-                color={isDark ? "#4ADE80" : "#16A34A"}
+                name="info-outline"
+                size={18}
+                color={palette.forestAccent}
               />
-            </TouchableOpacity>
+            </Pressable>
           </View>
-
-          <View style={{ gap: 10, marginTop: 4 }}>
-            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
-              <MaterialIcons
-                name="lock"
-                size={18}
-                color={isDark ? "#4ADE80" : "#16A34A"}
-                style={{ marginTop: 2 }}
-              />
-              <Text
-                style={{
-                  flex: 1,
-                  fontSize: 13,
-                  fontFamily: "Atkinson-Regular",
-                  color: isDark ? "#CBD5E1" : "#1F2937",
-                  lineHeight: 18,
-                }}
-              >
-                <Text style={{ fontFamily: "Atkinson-Bold" }}>Payment status: </Text>
-                Kampus records payment after the provider confirms it. Kampus receives the payment and manages the landlord payout. Flutterwave does not hold it in escrow.
-              </Text>
-            </View>
-
-            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
-              <MaterialIcons
-                name="verified"
-                size={18}
-                color={isDark ? "#4ADE80" : "#16A34A"}
-                style={{ marginTop: 2 }}
-              />
-              <Text
-                style={{
-                  flex: 1,
-                  fontSize: 13,
-                  fontFamily: "Atkinson-Regular",
-                  color: isDark ? "#CBD5E1" : "#1F2937",
-                  lineHeight: 18,
-                }}
-              >
-                <Text style={{ fontFamily: "Atkinson-Bold" }}>Inspection Window: </Text>
-                You have a full inspection window after your move-in date to confirm the lodge matches all listing photos and amenities.
-              </Text>
-            </View>
-
-            <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
-              <MaterialIcons
-                name="replay"
-                size={18}
-                color={isDark ? "#4ADE80" : "#16A34A"}
-                style={{ marginTop: 2 }}
-              />
-              <Text
-                style={{
-                  flex: 1,
-                  fontSize: 13,
-                  fontFamily: "Atkinson-Regular",
-                  color: isDark ? "#CBD5E1" : "#1F2937",
-                  lineHeight: 18,
-                }}
-              >
-                <Text style={{ fontFamily: "Atkinson-Bold" }}>Dispute review: </Text>
-                If the property is unavailable or misrepresented, open a dispute from your booking. Approved refunds are processed by the payment provider and may take time to complete.
-              </Text>
-            </View>
-          </View>
+          <StoryStep
+            inverse
+            number="STEP 01"
+            icon="lock-outline"
+            title="Pay through Flutterwave"
+            copy="Kampus records the provider-confirmed payment against your booking."
+          />
+          <StoryStep
+            inverse
+            number="STEP 02"
+            icon="visibility"
+            title="Inspect the room"
+            copy="Check the room and collect the keys within your inspection window."
+          />
+          <StoryStep
+            inverse
+            last
+            number="STEP 03"
+            icon="vpn-key"
+            title="Share your private code"
+            copy="Only share the code after the room and keys are in your hands."
+          />
+          <Text
+            style={[
+              s.providerNote,
+              {
+                color: palette.forestMuted,
+                borderTopColor: palette.forestBorder,
+              },
+            ]}
+          >
+            Flutterwave processes the payment. Kampus manages the landlord
+            payout and dispute review.
+          </Text>
         </View>
       </ScrollView>
-
-      <View style={[styles.footer, dynamicStyles.footer]}>
-        <Button
-          title="Continue to Checkout"
-          variant="primary"
-          size="lg"
-          loading={isLoading}
+      <View
+        style={[
+          s.footer,
+          { backgroundColor: theme.surface, borderTopColor: theme.border },
+        ]}
+      >
+        <View style={s.footerPrice}>
+          <Text style={[s.footerLabel, { color: theme.textSecondary }]}>
+            TOTAL
+          </Text>
+          <Text style={[s.footerValue, { color: theme.text }]}>
+            {formatCurrency(totalAmount)}
+          </Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Reserve and continue to payment"
+          accessibilityState={{ disabled: isLoading, busy: isLoading }}
           disabled={isLoading}
           onPress={handleConfirmBooking}
-          fullWidth
-        />
+          style={({ pressed }) => [
+            s.cta,
+            {
+              backgroundColor: palette.forest,
+              opacity: isLoading ? 0.55 : pressed ? 0.78 : 1,
+            },
+          ]}
+        >
+          {isLoading ? (
+            <ActivityIndicator color={palette.forestText} />
+          ) : (
+            <>
+              <Text style={[s.ctaText, { color: palette.forestText }]}>
+                Reserve & continue
+              </Text>
+              <MaterialIcons
+                name="arrow-forward"
+                size={18}
+                color={palette.forestText}
+              />
+            </>
+          )}
+        </Pressable>
       </View>
-
       <EscrowExplainerModal
         visible={showEscrowExplainer}
         onClose={() => setShowEscrowExplainer(false)}
@@ -623,259 +654,237 @@ export default function CheckoutScreen() {
     </SafeAreaView>
   );
 }
-
-const createDynamicStyles = (theme: any) =>
-  StyleSheet.create({
-    container: { backgroundColor: theme.surfaceBackground },
-    iconButton: { backgroundColor: theme.surface, borderColor: theme.border },
-    headerTitle: { color: theme.text },
-    heroCard: { backgroundColor: theme.surface, borderColor: theme.border },
-    heroPlaceholder: { backgroundColor: theme.surfaceBackground },
-    lodgeTitle: { color: theme.text },
-    locationText: { color: theme.textSecondary },
-    sectionCard: { backgroundColor: theme.surface, borderColor: theme.border },
-    sectionTitle: { color: theme.text },
-    summaryLabel: { color: theme.textSecondary },
-    summaryValue: { color: theme.text },
-    divider: { backgroundColor: theme.border },
-    totalLabel: { color: theme.text },
-    totalValue: { color: theme.text },
-    datePickerButton: {
-      borderColor: theme.border,
-      backgroundColor: theme.surfaceBackground,
-    },
-    dateLabel: { color: theme.textSecondary },
-    dateValue: { color: theme.text },
-    pickerDoneButton: { backgroundColor: theme.primary },
-    pickerDoneText: { color: theme.buttonText },
-    textArea: {
-      borderColor: theme.border,
-      color: theme.text,
-      backgroundColor: theme.surfaceBackground,
-    },
-    nextStepText: { color: theme.textSecondary },
-    footer: { backgroundColor: theme.surface, borderTopColor: theme.border },
-    primaryButton: { backgroundColor: theme.primary },
-    primaryButtonText: { color: theme.buttonText },
-    stateTitle: { color: theme.text },
-    stateSubtitle: { color: theme.textSecondary },
-    contactSection: {
-      backgroundColor: theme.surface,
-      borderColor: theme.border,
-    },
-  });
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F8F8F5",
-  },
-  content: {
+const s = StyleSheet.create({
+  screen: { flex: 1 },
+  content: { padding: 16, paddingBottom: 112, gap: 12 },
+  hero: {
+    minHeight: 116,
     padding: 16,
-    paddingBottom: 120,
-    gap: 16,
-  },
-  topBar: {
+    borderRadius: 22,
+    borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-  },
-  iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "#E8E5DF",
-  },
-  iconButtonSpacer: {
-    width: 40,
-    height: 40,
-  },
-  headerTitle: {
-    fontSize: 22,
-    fontFamily: "Atkinson-Bold",
-    color: "#201B17",
-  },
-  heroCard: {
-    borderRadius: 24,
-    overflow: "hidden",
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: "#ECE8DE",
-  },
-  heroImage: {
-    width: "100%",
-    height: 200,
-  },
-  heroPlaceholder: {
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#F1F1EC",
-  },
-  heroMeta: {
-    padding: 16,
-  },
-  lodgeTitle: {
-    fontSize: 20,
-    fontFamily: "Atkinson-Bold",
-    color: "#201B17",
-    marginBottom: 6,
-  },
-  locationText: {
-    fontSize: 14,
-    color: "#666",
-    fontFamily: "Atkinson-Regular",
-  },
-  sectionCard: {
-    backgroundColor: "#fff",
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "#ECE8DE",
-    padding: 16,
     gap: 12,
+    overflow: "hidden",
+  },
+  heroOrbit: {
+    position: "absolute",
+    width: 190,
+    height: 190,
+    borderRadius: 95,
+    borderWidth: 1,
+    right: -55,
+    top: -85,
+  },
+  heroText: { flex: 1, minWidth: 0, gap: 3 },
+  heroKicker: {
+    fontFamily: typography.fonts.bold,
+    fontSize: 9,
+    letterSpacing: 1.5,
+  },
+  heroTitle: {
+    fontFamily: typography.fonts.extraBold,
+    fontSize: 17,
+    lineHeight: 22,
+  },
+  heroPlace: {
+    fontFamily: typography.fonts.regular,
+    fontSize: 10,
+    lineHeight: 15,
+  },
+  sectionHead: { flexDirection: "row", alignItems: "center", gap: 10 },
+  number: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  numberText: {
+    fontFamily: typography.fonts.bold,
+    fontSize: 10,
+    letterSpacing: 1,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontFamily: "Atkinson-Bold",
-    color: "#201B17",
-  },
-  summaryRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  summaryLabel: {
+    fontFamily: typography.fonts.bold,
     fontSize: 14,
-    color: "#666",
-    fontFamily: "Atkinson-Regular",
+    lineHeight: 19,
   },
-  summaryValue: {
-    fontSize: 14,
-    color: "#201B17",
-    fontFamily: "Atkinson-Bold",
+  sectionCopy: {
+    fontFamily: typography.fonts.regular,
+    fontSize: 10,
+    lineHeight: 15,
   },
-  divider: {
-    height: 1,
-    backgroundColor: "#E8E5DF",
-  },
-  totalLabel: {
-    fontSize: 15,
-    color: "#201B17",
-    fontFamily: "Atkinson-Bold",
-  },
-  totalValue: {
-    fontSize: 18,
-    color: "#201B17",
-    fontFamily: "Atkinson-Bold",
-  },
-  datePickerButton: {
+  dateButton: {
+    minHeight: 60,
+    borderRadius: 15,
+    borderWidth: 1,
+    padding: 10,
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#E8E5DF",
-    padding: 14,
-    backgroundColor: "#F4F2ED",
-  },
-  dateTextGroup: {
-    flex: 1,
-  },
-  dateLabel: {
-    fontSize: 12,
-    color: "#777",
-    fontFamily: "Atkinson-Regular",
-    marginBottom: 4,
-  },
-  dateValue: {
-    fontSize: 15,
-    color: "#201B17",
-    fontFamily: "Atkinson-Bold",
-  },
-  pickerWrapper: {
-    marginTop: 8,
-  },
-  pickerDoneButton: {
-    marginTop: 12,
-    alignSelf: "flex-end",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: "#201B17",
-  },
-  pickerDoneText: {
-    color: "#fff",
-    fontFamily: "Atkinson-Bold",
-  },
-  textArea: {
-    minHeight: 120,
-    borderWidth: 1,
-    borderColor: "#E8E5DF",
-    borderRadius: 16,
-    padding: 14,
-    color: "#201B17",
-    fontSize: 14,
-    fontFamily: "Atkinson-Regular",
-    backgroundColor: "#F4F2ED",
-  },
-  nextStepRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
     gap: 10,
   },
-  nextStepText: {
-    flex: 1,
-    fontSize: 14,
-    lineHeight: 20,
-    color: "#444",
-    fontFamily: "Atkinson-Regular",
+  dateIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dateLabel: {
+    fontFamily: typography.fonts.bold,
+    fontSize: 8,
+    letterSpacing: 1.2,
+  },
+  dateValue: {
+    fontFamily: typography.fonts.semiBold,
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 2,
+  },
+  done: {
+    alignSelf: "flex-end",
+    paddingHorizontal: 15,
+    paddingVertical: 9,
+    borderRadius: 11,
+  },
+  doneText: {
+    fontFamily: typography.fonts.bold,
+    fontSize: 11,
+  },
+  textArea: {
+    minHeight: 88,
+    borderWidth: 1,
+    borderRadius: 15,
+    padding: 12,
+    fontFamily: typography.fonts.regular,
+    fontSize: 12,
+    lineHeight: 19,
+  },
+  counter: {
+    fontFamily: typography.fonts.medium,
+    fontSize: 9,
+    textAlign: "right",
+    marginTop: -8,
+  },
+  summaryHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  summaryKicker: {
+    fontFamily: typography.fonts.bold,
+    fontSize: 8,
+    letterSpacing: 1.5,
+  },
+  summaryTitle: {
+    fontFamily: typography.fonts.extraBold,
+    fontSize: 18,
+    letterSpacing: -0.5,
+    marginTop: 4,
+  },
+  divider: { height: 1 },
+  summaryFoot: {
+    fontFamily: typography.fonts.regular,
+    fontSize: 10,
+    lineHeight: 15,
+  },
+  protection: {
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 16,
+    gap: 6,
+    overflow: "hidden",
+  },
+  protectionTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    marginBottom: 5,
+  },
+  protectionKicker: {
+    fontFamily: typography.fonts.bold,
+    fontSize: 9,
+    letterSpacing: 1.5,
+  },
+  protectionTitle: {
+    fontFamily: typography.fonts.extraBold,
+    fontSize: 18,
+    marginTop: 5,
+  },
+  info: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  providerNote: {
+    fontFamily: typography.fonts.regular,
+    fontSize: 9,
+    lineHeight: 14,
+    paddingTop: 7,
+    borderTopWidth: 1,
   },
   footer: {
     position: "absolute",
     left: 0,
     right: 0,
     bottom: 0,
-    padding: 16,
-    paddingBottom: 24,
-    backgroundColor: "rgba(248, 248, 246, 0.96)",
+    minHeight: 84,
     borderTopWidth: 1,
-    borderTopColor: "#E8E5DF",
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 22,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 13,
   },
-  primaryButton: {
-    backgroundColor: "#201B17",
-    borderRadius: 16,
+  footerPrice: { minWidth: 88 },
+  footerLabel: {
+    fontFamily: typography.fonts.bold,
+    fontSize: 7,
+    letterSpacing: 1.2,
+  },
+  footerValue: {
+    fontFamily: typography.fonts.extraBold,
+    fontSize: 15,
+    marginTop: 3,
+  },
+  cta: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 15,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 15,
+    gap: 9,
   },
-  primaryButtonDisabled: {
-    opacity: 0.7,
-  },
-  primaryButtonText: {
-    color: "#fff",
-    fontSize: 16,
-    fontFamily: "Atkinson-Bold",
+  ctaText: {
+    fontFamily: typography.fonts.bold,
+    fontSize: 12,
   },
   centerState: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 24,
+    padding: 24,
     gap: 12,
   },
-  stateTitle: {
-    fontSize: 18,
-    fontFamily: "Atkinson-Bold",
-    color: "#201B17",
+  stateTitle: { fontFamily: typography.fonts.bold, fontSize: 18 },
+  stateSubtitle: {
+    fontFamily: typography.fonts.regular,
+    fontSize: 12,
     textAlign: "center",
   },
-  stateSubtitle: {
-    fontSize: 14,
-    color: "#666",
-    fontFamily: "Atkinson-Regular",
-    textAlign: "center",
+  primaryButton: {
+    paddingHorizontal: 22,
+    paddingVertical: 14,
+    borderRadius: 16,
+  },
+  primaryButtonText: {
+    fontFamily: typography.fonts.bold,
+    fontSize: 12,
   },
 });

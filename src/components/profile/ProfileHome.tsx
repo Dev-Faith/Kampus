@@ -12,15 +12,18 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { MaterialIcons } from "@expo/vector-icons";
+import Toast from "react-native-toast-message";
 import { useTheme } from "@/contexts/ThemeContext";
 import { typography } from "@/constants/theme";
 import type { Theme } from "@/constants/colors";
 import { Sheet } from "@/components/ui/Sheet";
 import { DoorwayIllustration } from "@/components/property/DoorwayIllustration";
 import { AppUpdatesRow } from "@/updates/UpdateNotice";
+import { pickProfilePhoto } from "@/services/profile-photo";
 import { AccountRow } from "./AccountRow";
 
 type SheetName =
+  | "photo"
   | "booking"
   | "hosting"
   | "privacy"
@@ -36,6 +39,7 @@ export type ProfileHomeProps = {
   email: string;
   phone: string;
   photo?: string | null;
+  photoBusy: boolean;
   department: string;
   matricNumber: string;
   university: string;
@@ -50,6 +54,7 @@ export type ProfileHomeProps = {
   signingOut: boolean;
   onRefresh: () => void;
   onEdit: () => void;
+  onPhotoSelected: (photoUri: string) => Promise<void>;
   onSaved: () => void;
   onBookings: () => void;
   onRoommates: () => void;
@@ -67,6 +72,8 @@ export function ProfileHome(p: ProfileHomeProps) {
   const s = useMemo(() => styles(theme), [theme]);
   const [sheet, setSheet] = useState<SheetName>(null);
   const [failedPhoto, setFailedPhoto] = useState<string>();
+  const [photoPicking, setPhotoPicking] = useState(false);
+  const photoBusy = p.photoBusy || photoPicking;
   const initials =
     p.fullName
       .split(" ")
@@ -76,7 +83,24 @@ export function ProfileHome(p: ProfileHomeProps) {
       .join("")
       .toUpperCase() || "K";
   const close = () => {
-    if (!p.signingOut) setSheet(null);
+    if (!p.signingOut && !photoBusy) setSheet(null);
+  };
+  const choosePhoto = async (source: "gallery" | "camera") => {
+    if (photoBusy) return;
+    setSheet(null);
+    setPhotoPicking(true);
+    try {
+      const uri = await pickProfilePhoto(source);
+      if (uri) await p.onPhotoSelected(uri);
+    } catch {
+      Toast.show({
+        type: "error",
+        text1: "Couldn’t choose that photo",
+        text2: "Try another photo or use the other option.",
+      });
+    } finally {
+      setPhotoPicking(false);
+    }
   };
   const primary = (label: string, action: () => void, busy = false) => (
     <Pressable
@@ -141,6 +165,7 @@ export function ProfileHome(p: ProfileHomeProps) {
   const sheetLabel = (
     {
       booking: "Booking guide",
+      photo: "Profile photo",
       hosting: "Hosting with Kampus",
       privacy: "Privacy and account details",
       guidelines: "Using Kampus",
@@ -220,8 +245,11 @@ export function ProfileHome(p: ProfileHomeProps) {
               <View style={s.identityTop}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Edit profile photo"
-                  onPress={p.onEdit}
+                  accessibilityLabel="Choose profile photo"
+                  accessibilityHint="Opens camera and gallery options"
+                  accessibilityState={{ disabled: photoBusy, busy: photoBusy }}
+                  disabled={photoBusy}
+                  onPress={() => setSheet("photo")}
                   style={({ pressed }) => [s.avatarRing, pressed && s.pressed]}
                 >
                   {!!p.photo && failedPhoto !== p.photo ? (
@@ -237,11 +265,15 @@ export function ProfileHome(p: ProfileHomeProps) {
                     </View>
                   )}
                   <View style={s.camera}>
-                    <MaterialIcons
-                      name="photo-camera"
-                      size={14}
-                      color="#213B2D"
-                    />
+                    {photoBusy ? (
+                      <ActivityIndicator size="small" color="#213B2D" />
+                    ) : (
+                      <MaterialIcons
+                        name="photo-camera"
+                        size={14}
+                        color="#213B2D"
+                      />
+                    )}
                   </View>
                 </Pressable>
                 <View style={s.identityRole}>
@@ -555,10 +587,44 @@ export function ProfileHome(p: ProfileHomeProps) {
         onClose={close}
         label={sheetLabel}
         closeButton
-        compact={sheet === "logout" || sheet === "hosting"}
+        compact={sheet === "logout" || sheet === "hosting" || sheet === "photo"}
+        fitContent={sheet === "photo"}
       >
         <ScrollView contentContainerStyle={s.sheetContent}>
-          {sheet === "booking" ? (
+          {sheet === "photo" ? (
+            <>
+              <View style={s.sheetIcon}>
+                <MaterialIcons
+                  name="photo-camera"
+                  size={29}
+                  color={theme.accent}
+                />
+              </View>
+              <Text style={s.sheetEyebrow}>PROFILE PHOTO</Text>
+              <Text style={s.sheetTitle}>Choose your photo.</Text>
+              <Text style={s.body}>
+                Pick a photo from your gallery or take one now. It will appear
+                on your Kampus profile.
+              </Text>
+              <View style={s.photoOptions}>
+                <AccountRow
+                  title="Choose from gallery"
+                  description="Select a photo already on your device"
+                  icon="photo-library"
+                  onPress={() => void choosePhoto("gallery")}
+                  busy={photoBusy}
+                />
+                <AccountRow
+                  title="Take a photo"
+                  description="Use your camera"
+                  icon="photo-camera"
+                  onPress={() => void choosePhoto("camera")}
+                  busy={photoBusy}
+                  last
+                />
+              </View>
+            </>
+          ) : sheet === "booking" ? (
             <>
               <View style={s.guideArt}>
                 <DoorwayIllustration small />
@@ -1314,6 +1380,14 @@ const styles = (t: Theme) =>
       flex: 1,
     },
     sheetContent: { padding: 24, paddingTop: 8, paddingBottom: 30, gap: 19 },
+    photoOptions: {
+      marginTop: 12,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: t.borderLight,
+      backgroundColor: t.surface,
+      overflow: "hidden",
+    },
     sheetIcon: {
       width: 58,
       height: 63,

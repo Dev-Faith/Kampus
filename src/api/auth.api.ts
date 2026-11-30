@@ -17,7 +17,8 @@ import { createApi } from "@reduxjs/toolkit/query/react";
 import { baseQueryWithReauth } from "./baseQuery";
 
 type CompleteProfileMutationRequest = {
-  profileData: ProfileSetupRequest;
+  profileData: Pick<ProfileSetupRequest, "fullName" | "email"> &
+    Partial<Omit<ProfileSetupRequest, "fullName" | "email">>;
   accessToken?: string;
 };
 

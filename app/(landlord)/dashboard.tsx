@@ -4,6 +4,7 @@ import {
 } from "@/api/landlords.api";
 import { radius, shadows, typography } from "@/constants/theme";
 import { useTheme } from "@/contexts/ThemeContext";
+import { getLandlordPalette } from "@/components/landlord/landlordPalette";
 import { useAppSelector } from "@/store/hooks";
 import { useNotificationInbox } from "@/hooks/useNotificationInbox";
 import { formatCurrency } from "@/utils/formatters";
@@ -26,6 +27,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function LandlordDashboardScreen() {
   const { theme, isDark } = useTheme();
+  const palette = getLandlordPalette(isDark);
   const router = useRouter();
   const { data: notifications } = useNotificationInbox();
   const [isBalanceHidden, setIsBalanceHidden] = useState(false);
@@ -195,7 +197,7 @@ export default function LandlordDashboardScreen() {
                 {landlordName}
               </Text>
               {(profile as any)?.isVerified === true && (
-                <MaterialIcons name="verified" size={20} color="#D49E35" />
+                <MaterialIcons name="verified" size={20} color={theme.gold} />
               )}
             </View>
           </View>
@@ -249,14 +251,24 @@ export default function LandlordDashboardScreen() {
           style={[
             styles.heroCard,
             {
-              backgroundColor: theme.surface,
-              borderColor: theme.border,
+              backgroundColor: palette.forest,
+              borderColor: palette.forestBorder,
             },
           ]}
         >
+          <View
+            pointerEvents="none"
+            style={[styles.heroOrbit, { borderColor: palette.forestBorder }]}
+          />
           <View style={styles.heroTopRow}>
+            <View style={styles.heroEyebrowWrap}>
+              <View style={[styles.heroLiveDot, { backgroundColor: theme.success }]} />
+              <Text style={[styles.heroEyebrow, { color: palette.forestMuted }]}>
+                HOST OVERVIEW
+              </Text>
+            </View>
             <TouchableOpacity
-              style={[styles.eyeBtn, { backgroundColor: theme.surfaceVariant }]}
+              style={[styles.eyeBtn, { backgroundColor: "rgba(255,255,255,0.09)" }]}
               onPress={() => setIsBalanceHidden(!isBalanceHidden)}
               hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
               activeOpacity={0.7}
@@ -264,51 +276,51 @@ export default function LandlordDashboardScreen() {
               <MaterialIcons
                 name={isBalanceHidden ? "visibility-off" : "visibility"}
                 size={18}
-                color={theme.textSecondary}
+                color={palette.forestMuted}
               />
-              <Text style={[styles.eyeBtnText, { color: theme.textSecondary }]}>
+              <Text style={[styles.eyeBtnText, { color: palette.forestMuted }]}>
                 {isBalanceHidden ? "Show" : "Hide"}
               </Text>
             </TouchableOpacity>
           </View>
 
           <View style={styles.heroMainBalanceSection}>
-            <Text style={[styles.heroLabel, { color: theme.textSecondary }]}>Total earnings</Text>
-            <Text style={[styles.heroAmountText, { color: theme.text }]}>
+            <Text style={[styles.heroLabel, { color: palette.forestMuted }]}>Total earnings</Text>
+            <Text style={[styles.heroAmountText, { color: palette.forestText }]}>
               {isBalanceHidden
                 ? "₦ • • • • • •"
                 : formatCurrency(revenueValue)}
             </Text>
-            <Text style={[styles.heroSubtitle, { color: theme.textSecondary }]}>
+            <Text style={[styles.heroSubtitle, { color: palette.forestMuted }]}>
               {confirmedBookingsCount} confirmed booking{confirmedBookingsCount === 1 ? "" : "s"}
             </Text>
           </View>
 
           <View style={styles.heroActionsRow}>
             <TouchableOpacity
-              style={[styles.heroAddLodgeBtn, { backgroundColor: theme.primary }]}
+              style={[styles.heroAddLodgeBtn, { backgroundColor: palette.forestText }]}
               onPress={() => router.push("/(landlord)/properties/create" as any)}
               activeOpacity={0.85}
             >
-              <MaterialIcons name="add" size={18} color={theme.buttonText} />
-              <Text style={[styles.heroAddLodgeText, { color: theme.buttonText }]}>Add property</Text>
+              <MaterialIcons name="add" size={18} color={palette.forest} />
+              <Text style={[styles.heroAddLodgeText, { color: palette.forest }]}>Add property</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.heroPayoutSettingsBtn, { borderColor: theme.border }]}
+              style={[styles.heroPayoutSettingsBtn, { borderColor: palette.forestBorder }]}
               onPress={() => router.push("/(landlord)/profile")}
               activeOpacity={0.8}
             >
               <MaterialIcons
                 name="account-balance"
                 size={16}
-                color={theme.text}
+                color={palette.forestText}
               />
-              <Text style={[styles.heroPayoutSettingsText, { color: theme.text }]}>Payout details</Text>
+              <Text style={[styles.heroPayoutSettingsText, { color: palette.forestText }]}>Payout details</Text>
               <MaterialIcons
                 name="chevron-right"
                 size={16}
-                color={theme.textSecondary}
+                color={palette.forestMuted}
               />
             </TouchableOpacity>
           </View>

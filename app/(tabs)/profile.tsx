@@ -3,15 +3,22 @@ import { Alert } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import Constants from "expo-constants";
 import { skipToken } from "@reduxjs/toolkit/query/react";
-import { useGetCurrentUserQuery } from "@/api/auth.api";
+import {
+  authApi,
+  useCompleteProfileMutation as useSaveStudentProfile,
+  useGetCurrentUserQuery,
+} from "@/api/auth.api";
+import { useCompleteProfileMutation as useSaveLandlordProfile } from "@/api/landlords.api";
 import { useGetBookingsQuery } from "@/api/bookings.api";
 import { useGetSavedLodgesQuery } from "@/api/lodges.api";
 import { ProfileHome } from "@/components/profile/ProfileHome";
 import { clearAuthTokenCache } from "@/services/authTokenCache";
 import { BiometricService } from "@/services/biometric.service";
+import { CloudinaryService } from "@/services/cloudinary.service";
 import { StorageService } from "@/services/storage.service";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { logout, setUserRole } from "@/store/slices/authSlice";
+import { logout, setUser, setUserRole } from "@/store/slices/authSlice";
+import Toast from "react-native-toast-message";
 
 export default function Profile() {
   const router = useRouter();
@@ -26,7 +33,10 @@ export default function Profile() {
   const signedIn = Boolean(isSessionRestored && isAuthenticated && accessToken);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [saveStudentProfile] = useSaveStudentProfile();
+  const [saveLandlordProfile] = useSaveLandlordProfile();
   // Scope this cache to the current user, including on shared devices.
   const profileQuery = useGetCurrentUserQuery(
     signedIn && storedUser?.id ? { userId: storedUser.id } : skipToken,
@@ -151,6 +161,76 @@ export default function Profile() {
     } else if (signedIn) await signOut(true);
     else await chooseAccount("landlord", false);
   };
+  const saveProfilePhoto = async (photoUri: string) => {
+    const name = user?.fullName?.trim();
+    const email = user?.email?.trim();
+    if (!user || !name || !email) {
+      Alert.alert(
+        "Complete your profile first",
+        "Add your name and email before saving a profile photo.",
+        [
+          { text: "Not now", style: "cancel" },
+          {
+            text: "Complete profile",
+            onPress: () =>
+              router.push({
+                pathname: isHostAccount
+                  ? "/(auth)/landlord-profile-setup"
+                  : "/(auth)/profile-setup",
+                params: { mode: "edit" },
+              }),
+          },
+        ],
+      );
+      return;
+    }
+
+    setPhotoBusy(true);
+    try {
+      const photoUrl = await CloudinaryService.uploadFromUriWithProgress(
+        photoUri,
+        `kampus/${isHostAccount ? "landlord" : "student"}-profiles`,
+      );
+      const profileData = {
+        fullName: name,
+        email,
+        phone: user.phone || undefined,
+        profilePicture: photoUrl,
+      };
+      if (isHostAccount) {
+        await saveLandlordProfile({ profileData }).unwrap();
+      } else {
+        await saveStudentProfile({ profileData }).unwrap();
+      }
+
+      const updatedUser = { ...user, profilePicture: photoUrl };
+      dispatch(
+        authApi.util.updateQueryData(
+          "getCurrentUser",
+          { userId: user.id },
+          (current) => {
+            current.profilePicture = photoUrl;
+          },
+        ),
+      );
+      dispatch(setUser(updatedUser));
+      await StorageService.setUser(updatedUser);
+      Toast.show({
+        type: "success",
+        text1: "Profile photo updated",
+        text2: "Your new photo is now on your Kampus profile.",
+      });
+      void profileQuery.refetch();
+    } catch {
+      Toast.show({
+        type: "error",
+        text1: "Photo not saved",
+        text2: "Check your connection and try again.",
+      });
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
 
   return (
     <ProfileHome
@@ -163,6 +243,7 @@ export default function Profile() {
       email={user?.email?.trim() || ""}
       phone={user?.phone?.trim() || ""}
       photo={user?.profilePicture}
+      photoBusy={photoBusy}
       department={department}
       matricNumber={matricNumber}
       university={university}
@@ -184,6 +265,7 @@ export default function Profile() {
           params: { mode: "edit" },
         })
       }
+      onPhotoSelected={saveProfilePhoto}
       onSaved={() => router.push("/saved-lodges")}
       onBookings={() => router.push("/(tabs)/bookings")}
       onRoommates={() => router.push("/roommates")}
