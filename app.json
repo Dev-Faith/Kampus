@@ -34,6 +34,14 @@
         }
       ],
       [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "-keep class androidx.work.impl.WorkDatabase_Impl { public <init>(); }\n-keep class * extends androidx.room.RoomDatabase { public <init>(); }\n-keep class androidx.work.** { *; }"
+          }
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/img/logo.png",
