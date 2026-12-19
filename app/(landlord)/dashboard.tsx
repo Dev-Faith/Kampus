@@ -285,7 +285,7 @@ export default function LandlordDashboardScreen() {
           </View>
 
           <View style={styles.heroMainBalanceSection}>
-            <Text style={[styles.heroLabel, { color: palette.forestMuted }]}>Total earnings</Text>
+            <Text style={[styles.heroLabel, { color: palette.forestMuted }]}>Net paid out</Text>
             <Text style={[styles.heroAmountText, { color: palette.forestText }]}>
               {isBalanceHidden
                 ? "₦ • • • • • •"
@@ -326,7 +326,22 @@ export default function LandlordDashboardScreen() {
           </View>
         </View>
 
-        {/* ===================== ACTION REQUIRED: BANK ACCOUNT ALERT ===================== */}
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          {[
+            ["Held", stats?.heldEarnings ?? 0],
+            ["Ready to withdraw", stats?.readyToWithdraw ?? 0],
+            ["Paid out", stats?.paidOut ?? revenueValue],
+          ].map(([label, amount]) => (
+            <View key={String(label)} style={{ flex: 1, minWidth: 0, borderRadius: 16, padding: 12, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border }}>
+              <Text numberOfLines={1} style={{ color: theme.textSecondary, fontSize: 11 }}>{label}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: theme.text, fontSize: 15, fontWeight: "700", marginTop: 5 }}>
+                {isBalanceHidden ? "₦ • • •" : formatCurrency(Number(amount))}
+              </Text>
+            </View>
+          ))}
+        </View>
+
+        {/* Payout verification is needed only when the host requests a withdrawal. */}
         {!isBankSetupComplete && (
           <TouchableOpacity
             style={[
@@ -353,7 +368,7 @@ export default function LandlordDashboardScreen() {
                   { color: theme.text },
                 ]}
               >
-                Add Payout Bank Account
+                Set up payouts when you’re ready
               </Text>
               <Text
                 style={[
@@ -362,7 +377,7 @@ export default function LandlordDashboardScreen() {
                 ]}
                 numberOfLines={1}
               >
-                Required to receive rent payouts.
+                Bank details and BVN are requested when you start a withdrawal.
               </Text>
             </View>
             <View style={[styles.noticePillAction, { backgroundColor: theme.primary }]}>
@@ -764,10 +779,10 @@ export default function LandlordDashboardScreen() {
             const msg = encodeURIComponent(
               "Hello Kampus Landlord Support, I am a registered landlord and need assistance with my property listings or payout status.",
             );
-            Linking.openURL(`https://wa.me/234800526787?text=${msg}`).catch(() => {
+            Linking.openURL(`https://wa.me/2348147896105?text=${msg}`).catch(() => {
               Alert.alert(
                 "Kampus Landlord Support",
-                "Contact our dedicated Landlord Support Desk via WhatsApp at +234 800 KAMPUS.",
+                "WhatsApp: +234 814 789 6105\nEmail: host-support@kampus.homes",
                 [{ text: "OK" }],
               );
             });

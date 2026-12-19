@@ -5,6 +5,7 @@ import {
   useInitializeInspectionExtensionMutation,
   useInitializePaymentMutation,
   useInitiateDisputeMutation,
+  useSubmitLandlordReviewMutation,
 } from "@/api/bookings.api";
 import {
   BookingCard,
@@ -64,6 +65,8 @@ export default function BookingDetailScreen() {
   const [showDispute, setShowDispute] = useState(false);
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [description, setDescription] = useState("");
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
   const [cancelBooking, { isLoading: isCancelling }] =
     useCancelBookingMutation();
   const [initializePayment, { isLoading: isInitializingPayment }] =
@@ -74,6 +77,8 @@ export default function BookingDetailScreen() {
     useCompleteTestPaymentMutation();
   const [initiateDispute, { isLoading: isInitiatingDispute }] =
     useInitiateDisputeMutation();
+  const [submitLandlordReview, { isLoading: isSubmittingReview }] =
+    useSubmitLandlordReviewMutation();
   const query = useGetBookingByIdQuery(id || "", { skip: !id });
   const booking: any =
     (query.data as any)?.data ?? (query.data as any)?.booking ?? query.data;
@@ -470,7 +475,7 @@ export default function BookingDetailScreen() {
                   <Text
                     style={[s.nextAmountHint, { color: theme.textTertiary }]}
                   >
-                    Rent and service fee
+                    Rent and booking fees
                   </Text>
                 </View>
                 <Text style={[s.nextAmountValue, { color: theme.text }]}>
@@ -703,7 +708,11 @@ export default function BookingDetailScreen() {
           </View>
           <PriceRow label="Annual rent" value={formatCurrency(booking.rent)} />
           <PriceRow
-            label="Kampus service fee"
+            label={`Agent fee (${booking.agentFeePercent ?? 0}%)`}
+            value={formatCurrency(booking.agentFee ?? 0)}
+          />
+          <PriceRow
+            label="Kampus protection fee (3% of rent)"
             value={formatCurrency(booking.serviceFee)}
           />
           <View style={[s.divider, { backgroundColor: theme.border }]} />
@@ -721,6 +730,61 @@ export default function BookingDetailScreen() {
             </View>
           ) : null}
         </BookingCard>
+
+        {(booking.canReview || booking.landlordReview) && (
+          <BookingCard>
+            <Text style={[s.eyebrow, { color: theme.accent }]}>YOUR HOST REVIEW</Text>
+            {booking.landlordReview ? (
+              <>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 8 }}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <MaterialIcons key={star} name={star <= booking.landlordReview.rating ? "star" : "star-border"} size={20} color={theme.gold} />
+                  ))}
+                  <Text style={[s.requestText, { color: theme.text }]}>{booking.landlordReview.rating}/5</Text>
+                </View>
+                {booking.landlordReview.comment ? <Text style={[s.requestText, { color: theme.text, marginTop: 8 }]}>{booking.landlordReview.comment}</Text> : null}
+                <Text style={[s.statusCopy, { color: theme.textSecondary, marginTop: 8 }]}>Verified review from your Kampus booking.</Text>
+              </>
+            ) : (
+              <>
+                <Text style={[s.statusCopy, { color: theme.textSecondary, marginTop: 6 }]}>Share your experience, including any mismatch or issue. Your review is separate from any support dispute.</Text>
+                <View style={{ flexDirection: "row", gap: 8, marginVertical: 12 }}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <Pressable key={star} accessibilityRole="button" accessibilityLabel={`${star} star${star === 1 ? "" : "s"}`} onPress={() => setReviewRating(star)}>
+                      <MaterialIcons name={star <= reviewRating ? "star" : "star-border"} size={30} color={theme.gold} />
+                    </Pressable>
+                  ))}
+                </View>
+                <TextInput
+                  value={reviewComment}
+                  onChangeText={setReviewComment}
+                  placeholder="Add a comment (optional)"
+                  placeholderTextColor={theme.textTertiary}
+                  maxLength={2000}
+                  multiline
+                  style={{ minHeight: 90, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.border, color: theme.text, backgroundColor: theme.surfaceVariant, textAlignVertical: "top" }}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={isSubmittingReview}
+                  onPress={async () => {
+                    try {
+                      await submitLandlordReview({ bookingId: booking.id, rating: reviewRating, comment: reviewComment.trim() || undefined }).unwrap();
+                      setReviewComment("");
+                      await query.refetch();
+                      Toast.show({ type: "success", text1: "Review submitted", text2: "Thanks for sharing your experience." });
+                    } catch (error: any) {
+                      Toast.show({ type: "error", text1: "Could not submit review", text2: error?.data?.message || "Please try again." });
+                    }
+                  }}
+                  style={{ marginTop: 12, minHeight: 48, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: isSubmittingReview ? theme.textTertiary : theme.primary }}
+                >
+                  <Text style={{ color: theme.buttonText, fontWeight: "700" }}>{isSubmittingReview ? "Submitting…" : "Submit review"}</Text>
+                </Pressable>
+              </>
+            )}
+          </BookingCard>
+        )}
 
         {booking.specialRequests ? (
           <BookingCard>

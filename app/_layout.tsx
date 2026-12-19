@@ -58,10 +58,7 @@ function RootLayoutContent() {
   const isCompleteLandlordProfile = Boolean(
     user &&
     (user as any).fullName &&
-    (user as any).bankName &&
-    (user as any).bankAccountName &&
-    (user as any).bankAccountNumber &&
-    (user as any).bvn,
+    (user as any).phone,
   );
 
   const hasRoleReadyProfile =

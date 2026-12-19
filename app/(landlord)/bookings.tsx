@@ -323,6 +323,8 @@ export default function BookingsScreen() {
     const tenantPhone = booking.tenantPhone ?? "N/A";
     const specialRequests = booking.specialRequests ?? null;
     const estimatedRent = booking.estimatedRent ?? 0;
+    const hostPayout = booking.hostPayout;
+    const expectedPayout = hostPayout?.payoutAmount ?? estimatedRent;
     const unit = propertyById.get(booking.lodgeId);
     const unitTitle = booking.lodgeTitle ?? booking.lodge?.title ?? unit?.title ?? "Accommodation unit";
     const unitImage = unit?.primaryImage?.url ?? unit?.images?.[0]?.url;
@@ -490,12 +492,38 @@ export default function BookingsScreen() {
         <View style={[styles.priceBox, { backgroundColor: theme.surfaceVariant }]}>
           <View style={styles.priceRow}>
             <Text style={[styles.priceLabel, { color: theme.textSecondary }]}>
-              Base Rent
+              Rent amount
             </Text>
             <Text style={[styles.priceValue, { color: theme.text }]}>
               {formatCurrency(estimatedRent)}
             </Text>
           </View>
+
+          {hostPayout && (
+            <View style={styles.priceRow}>
+              <Text style={[styles.priceLabel, { color: theme.textSecondary }]}>
+                Disclosed agent fee
+              </Text>
+              <Text style={[styles.priceValue, { color: theme.textSecondary }]}>
+                {formatCurrency(Math.max(0, hostPayout.grossAmount - estimatedRent))}
+              </Text>
+            </View>
+          )}
+
+          {hostPayout && (
+            <View style={styles.priceRow}>
+              <Text style={[styles.priceLabel, { color: theme.textSecondary }]}>
+                {hostPayout.feePercent > 0
+                  ? `Host success fee (${hostPayout.feePercent}%)`
+                  : "Host success fee"}
+              </Text>
+              <Text style={[styles.priceValue, { color: theme.textSecondary }]}>
+                {hostPayout.feePercent > 0
+                  ? `− ${formatCurrency(hostPayout.hostSuccessFee)}`
+                  : "Not applied"}
+              </Text>
+            </View>
+          )}
 
           <View style={styles.priceRow}>
             <Text style={[styles.priceLabel, { color: theme.textSecondary }]}>
@@ -513,7 +541,7 @@ export default function BookingsScreen() {
                 { color: theme.text, fontFamily: typography.fonts.bold },
               ]}
             >
-              Total Payable to Landlord
+              Expected host payout
             </Text>
             <Text
               style={[
@@ -521,9 +549,14 @@ export default function BookingsScreen() {
                 { color: theme.primary, fontFamily: typography.fonts.extraBold },
               ]}
             >
-              {formatCurrency(estimatedRent)}
+              {formatCurrency(expectedPayout)}
             </Text>
           </View>
+          {hostPayout?.estimated && hostPayout.feePercent > 0 && (
+            <Text style={[styles.priceLabel, { color: theme.textSecondary, marginTop: 6 }]}>
+              The fee is recorded only if the bank transfer succeeds.
+            </Text>
+          )}
         </View>
 
         {bookingStatus === "pending" && !canAccept && (
@@ -689,11 +722,14 @@ export default function BookingsScreen() {
                     { color: theme.success },
                   ]}
                 >
-                  ✓ Tenant inspection confirmed. Payout of{" "}
+                  ✓ Tenant inspection confirmed. {escrowStatus === "RELEASED" ? "Host payout" : "Expected host payout"} of{" "}
                   <Text style={{ fontFamily: typography.fonts.bold }}>
-                    {formatCurrency(estimatedRent)}
+                    {formatCurrency(expectedPayout)}
                   </Text>{" "}
-                  {escrowStatus === "RELEASED" ? "has been confirmed by Flutterwave." : "is pending settlement and transfer confirmation."}
+                  {hostPayout?.feePercent
+                    ? `after the ${hostPayout.feePercent}% Kampus host success fee `
+                    : "with no host success fee "}
+                  {escrowStatus === "RELEASED" ? "was confirmed by Flutterwave." : "is pending settlement and transfer confirmation."}
                 </Text>
               </View>
             ) : (
@@ -707,7 +743,14 @@ export default function BookingsScreen() {
                   <Text style={{ fontFamily: typography.fonts.bold }}>
                     {formatCurrency(estimatedRent)}
                   </Text>{" "}
-                  is confirmed in Kampus. After the student inspects the lodge and receives the keys, enter the code they share with you to record move-in approval.
+                  rent payment is confirmed. After inspection is approved and settlement clears, expected host payout is{" "}
+                  <Text style={{ fontFamily: typography.fonts.bold }}>
+                    {formatCurrency(expectedPayout)}
+                  </Text>{" "}
+                  {hostPayout?.feePercent
+                    ? `after the ${hostPayout.feePercent}% host success fee. `
+                    : "with no host success fee. "}
+                  Enter the code the student shares with you to record move-in approval.
                 </Text>
 
                 <View style={styles.escrowDeadlineRow}>

@@ -48,8 +48,21 @@ export interface Booking {
   moveInDate: string;
   specialRequests?: string;
   rent: number;
+  agentFeePercent?: number;
+  agentFee?: number;
   serviceFee: number;
   totalAmount: number;
+  canReview?: boolean;
+  landlordReview?: { id: string; rating: number; comment?: string | null; createdAt: string } | null;
+  hostPayout?: {
+    grossAmount: number;
+    hostSuccessFee: number;
+    payoutAmount: number;
+    feePercent: number;
+    transferFee: number | null;
+    transferStatus: string | null;
+    estimated: boolean;
+  };
   escrow: EscrowTransaction;
   inspectionExtension?: {
     status: "PENDING" | "PAID" | "FAILED" | "REFUND_PENDING" | "REFUND_FAILED" | "REFUNDED" | null;

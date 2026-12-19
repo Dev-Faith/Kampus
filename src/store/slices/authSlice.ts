@@ -26,10 +26,7 @@ const hasCompletedProfile = (
     const landlordUser = user as any;
     return Boolean(
       landlordUser.fullName &&
-      landlordUser.bankName &&
-      landlordUser.bankAccountName &&
-      landlordUser.bankAccountNumber &&
-      landlordUser.bvn,
+      landlordUser.phone,
     );
   }
 

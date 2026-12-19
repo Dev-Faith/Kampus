@@ -61,7 +61,7 @@ export default function SignupScreen() {
     if (isLoading || !available) return;
     setError("");
     if (!role) {
-      setError("Choose a student or landlord account to continue.");
+      setError("Choose a student or Agent / Landlord account to continue.");
       return;
     }
     try {
@@ -228,7 +228,7 @@ export default function SignupScreen() {
           disabled={!available}
           loading={isLoading}
         />
-        <AuthNotice message="We'll email a six-digit code. Student and landlord accounts need separate emails and phone numbers." />
+        <AuthNotice message="We'll email a six-digit code. Student and Agent / Landlord accounts need separate emails and phone numbers." />
       </AuthCard>
       <AuthLink
         label="Already a member? Sign in"

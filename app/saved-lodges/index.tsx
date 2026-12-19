@@ -251,7 +251,7 @@ export default function SavedLodgesScreen() {
                   ]}
                   numberOfLines={1}
                 >
-                  {lodge.landlord?.fullName || "Verified Landlord"}
+                  {lodge.landlord?.fullName || "Verified host"}
                 </Text>
                 {lodge.landlord?.verified && (
                   <Badge label="Verified" variant="verified" size="sm" />

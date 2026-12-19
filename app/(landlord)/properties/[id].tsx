@@ -138,7 +138,7 @@ export default function EditPropertyScreen() {
     city: "",
     state: "",
     rent: "",
-    serviceFee: "",
+    agentFeePercent: "0",
     numberOfRooms: "",
     capacity: "1",
   });
@@ -177,7 +177,7 @@ export default function EditPropertyScreen() {
       city: property.city ?? "",
       state: property.state ?? "",
       rent: property.rent ? String(property.rent) : "",
-      serviceFee: property.serviceFee ? String(property.serviceFee) : "",
+      agentFeePercent: String(property.agentFeePercent ?? 0),
       numberOfRooms: property.numberOfRooms != null ? String(property.numberOfRooms) : "",
       capacity: property.capacity ? String(property.capacity) : "1",
     });
@@ -416,6 +416,12 @@ export default function EditPropertyScreen() {
       setCurrentStep(3);
       return false;
     }
+    const agentFeePercent = Number(formData.agentFeePercent || 0);
+    if (!Number.isFinite(agentFeePercent) || agentFeePercent < 0 || agentFeePercent > 10) {
+      Alert.alert("Invalid agent fee", "Set the agent fee between 0% and 10% of rent.");
+      setCurrentStep(3);
+      return false;
+    }
     return true;
   };
 
@@ -470,7 +476,7 @@ export default function EditPropertyScreen() {
         city: formData.city.trim(),
         state: formData.state.trim(),
         rent: Number(formData.rent),
-        serviceFee: formData.serviceFee ? Number(formData.serviceFee) : undefined,
+        agentFeePercent: Number(formData.agentFeePercent || 0),
         ...(formData.numberOfRooms.trim()
           ? { numberOfRooms: Number(formData.numberOfRooms) }
           : {}),
@@ -519,8 +525,10 @@ export default function EditPropertyScreen() {
   }
 
   const parsedRent = Number(formData.rent) || 0;
-  const parsedService = Number(formData.serviceFee) || 0;
-  const totalCost = parsedRent + parsedService;
+  const parsedAgentFeePercent = Math.min(10, Math.max(0, Number(formData.agentFeePercent) || 0));
+  const parsedAgentFee = Math.round(parsedRent * parsedAgentFeePercent) / 100;
+  const protectionFee = Math.round(parsedRent * 3) / 100;
+  const totalCost = parsedRent + parsedAgentFee + protectionFee;
 
   return (
     <SafeAreaView
@@ -1280,7 +1288,7 @@ export default function EditPropertyScreen() {
                   </Text>
                 </View>
 
-                {/* Service / Caution Fee */}
+                {/* Agent fee */}
                 <View style={styles.formGroup}>
                   <Text
                     style={[
@@ -1288,43 +1296,19 @@ export default function EditPropertyScreen() {
                       { color: theme.text },
                     ]}
                   >
-                    Additional fee (₦, optional)
+                    Your agent fee (%)
                   </Text>
-                  <View
-                    style={[
-                      styles.currencyInputContainer,
-                      {
-                        backgroundColor: theme.surfaceMuted,
-                        borderColor: theme.border,
-                      },
-                    ]}
-                  >
-                    <View style={styles.currencyPrefix}>
-                      <Text
-                        style={[
-                          styles.currencySymbol,
-                          { color: theme.textSecondary },
-                        ]}
-                      >
-                        ₦
-                      </Text>
-                    </View>
-                    <TextInput
-                      style={[
-                        styles.currencyTextInput,
-                        { color: theme.text },
-                      ]}
-                      placeholder="e.g. 25,000"
-                      placeholderTextColor={theme.textTertiary}
-                      value={formatNumberInput(formData.serviceFee)}
-                      onChangeText={(text) =>
-                        handleNumberChange("serviceFee", text)
-                      }
-                      keyboardType="numeric"
-                    />
-                  </View>
+                  <TextInput
+                    style={[styles.textInput, { backgroundColor: theme.surfaceMuted, borderColor: theme.border, color: theme.text }]}
+                    placeholder="0"
+                    placeholderTextColor={theme.textTertiary}
+                    value={formData.agentFeePercent}
+                    onChangeText={(text) => handleNumberChange("agentFeePercent", text.replace(/[^0-9.]/g, ""))}
+                    keyboardType="decimal-pad"
+                    maxLength={4}
+                  />
                   <Text style={[styles.fieldExplainer, { color: theme.textSecondary }]}>
-                    Added to the amount due from the student at checkout.
+                    Optional, capped at 10% of rent. Students see this fee before booking.
                   </Text>
                 </View>
 
@@ -1435,7 +1419,7 @@ export default function EditPropertyScreen() {
                     </Text>
                   </View>
 
-                  {parsedService > 0 && (
+                  {parsedAgentFee > 0 && (
                     <View style={styles.summaryItemRow}>
                       <Text
                         style={[
@@ -1443,7 +1427,7 @@ export default function EditPropertyScreen() {
                           { color: theme.textSecondary },
                         ]}
                       >
-                        Additional fee:
+                        Agent fee ({parsedAgentFeePercent}%):
                       </Text>
                       <Text
                         style={[
@@ -1451,10 +1435,15 @@ export default function EditPropertyScreen() {
                           { color: theme.text },
                         ]}
                       >
-                        {formatCurrency(parsedService)}
+                        {formatCurrency(parsedAgentFee)}
                       </Text>
                     </View>
                   )}
+
+                  <View style={styles.summaryItemRow}>
+                    <Text style={[styles.summaryItemLabel, { color: theme.textSecondary }]}>Kampus protection fee (3%):</Text>
+                    <Text style={[styles.summaryItemValue, { color: theme.text }]}>{formatCurrency(protectionFee)}</Text>
+                  </View>
 
                   <View
                     style={[

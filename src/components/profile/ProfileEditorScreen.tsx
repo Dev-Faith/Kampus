@@ -307,8 +307,8 @@ function ProfileEditorForm({
   } = form;
   const busy = status !== "idle";
   const editing = mode === "edit" || initial?.profileStatus === "COMPLETED";
-  const needsBank =
-    kind === "landlord" && initial?.profileStatus !== "COMPLETED";
+  // Bank and identity details are collected when a host configures withdrawals.
+  const needsBank = false;
   const needsPassword = Boolean(
     initial && !initial.hasPassword && auth.loginMethod !== "password",
   );
@@ -781,7 +781,7 @@ function ProfileEditorForm({
                   <View style={s.flex}>
                     <Text style={s.sectionTitle}>Business details</Text>
                     <Text style={s.sectionDescription}>
-                      Optional for individual landlords.
+                      Optional for individual Agent / Landlords.
                     </Text>
                   </View>
                   <MaterialIcons
@@ -792,7 +792,7 @@ function ProfileEditorForm({
                 </Pressable>
                 {businessOpen && (
                   <View style={s.card}>
-                    {field("businessName", "Business name", {
+                    {field("businessName", "Agency, business, or lodge name", {
                       optional: true,
                       maxLength: 255,
                       placeholder: "Your business or lodge name",
@@ -811,7 +811,7 @@ function ProfileEditorForm({
                     {sectionHead(
                       "02",
                       "Payout details",
-                      "Required to finish your landlord profile.",
+                      "Add these details only when you’re ready to request a payout.",
                     )}
                     <View style={s.card}>
                       {field("bankName", "Bank name", {
@@ -861,8 +861,8 @@ function ProfileEditorForm({
                       color={theme.accentBlue}
                     />
                     <Text style={[s.body, s.flex]}>
-                      Bank and payout settings are managed separately in your
-                      landlord profile.
+                      Bank details and BVN are requested when you set up a
+                      withdrawal. You can list units without them.
                     </Text>
                   </View>
                 )}

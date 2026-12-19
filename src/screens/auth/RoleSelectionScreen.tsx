@@ -36,10 +36,10 @@ export default function RoleSelectionScreen() {
         <AuthNotice
           message={
             role === "landlord"
-              ? "List individual rooms or flats, manage student reservations, and track your bookings."
+                ? "List rooms or flats, manage student reservations, and track your bookings as an Agent / Landlord."
               : role === "student"
                 ? "Explore rooms around campus, save your favourites, and connect with potential roommates."
-                : "Student and landlord accounts are separate. Choose the one you need today."
+                : "Student and Agent / Landlord accounts are separate. Choose the one you need today."
           }
         />
         <AuthAction

@@ -611,8 +611,10 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
   if (url.includes("/bookings") && method === "POST") {
     const lodge = lodgesSeed.find((item) => item.id === body?.lodgeId);
     const rent = lodge?.rent ?? 0;
-    const serviceFee =
-      lodge?.serviceFee ?? Math.max(15000, Math.round(rent * 0.05));
+    const agentFeePercent = Number(lodge?.agentFeePercent ?? 0);
+    const agentFee = Math.round(rent * agentFeePercent) / 100;
+    const serviceFee = Math.round(rent * 3) / 100;
+    const totalAmount = rent + agentFee + serviceFee;
     const bookingId = "booking_" + Date.now();
     const escrowId = "escrow_" + Date.now();
 
@@ -636,12 +638,14 @@ export const mockApiHandler = (request: MockRequest): MockResponse | null => {
       moveInDate: body?.moveInDate,
       specialRequests: body?.specialRequests,
       rent,
+      agentFeePercent,
+      agentFee,
       serviceFee,
-      totalAmount: rent + serviceFee,
+      totalAmount,
       escrow: {
         id: escrowId,
         bookingId,
-        amount: rent + serviceFee,
+        amount: totalAmount,
         status: "held",
         studentId: MOCK_STUDENT.id,
         landlordId: lodge?.landlordId ?? "landlord_unknown",

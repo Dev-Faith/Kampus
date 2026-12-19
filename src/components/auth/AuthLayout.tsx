@@ -415,7 +415,7 @@ export function AccountChoice({
               key={role}
               accessibilityRole="radio"
               accessibilityLabel={
-                role === "student" ? "Student account" : "Landlord account"
+                role === "student" ? "Student account" : "Agent / Landlord account"
               }
               accessibilityState={{ checked: selected, disabled: !!disabled }}
               disabled={disabled}
@@ -446,7 +446,7 @@ export function AccountChoice({
                 ) : null}
               </View>
               <Text style={[s.roleLabel, { color: theme.text }]}>
-                {role === "student" ? "Student" : "Landlord"}
+                {role === "student" ? "Student" : "Agent / Landlord"}
               </Text>
               {detailed ? (
                 <Text style={[s.hint, { color: theme.textSecondary }]}>

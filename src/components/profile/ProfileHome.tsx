@@ -552,7 +552,7 @@ export function ProfileHome(p: ProfileHomeProps) {
             <Text style={s.rowDescription}>
               {p.isHostAccount
                 ? "Open your landlord dashboard"
-                : "Explore hosting with a landlord account."}
+                : "Explore hosting with a separate Agent / Landlord account."}
             </Text>
           </View>
           <MaterialIcons name="north-east" size={19} color={theme.accent} />
@@ -706,7 +706,7 @@ export function ProfileHome(p: ProfileHomeProps) {
               <Text style={s.body}>
                 {p.isHostAccount
                   ? "Return to your landlord dashboard to manage your units, bookings and payout details."
-                  : "List rooms and flats, speak with students, and manage bookings from a separate landlord account."}
+                  : "List rooms and flats, speak with students, and manage bookings from a separate Agent / Landlord account."}
               </Text>
               {p.signedIn && !p.isHostAccount && (
                 <View style={s.guideNote}>
@@ -717,14 +717,14 @@ export function ProfileHome(p: ProfileHomeProps) {
                   />
                   <Text style={[s.body, s.flex]}>
                     Continuing signs you out of your student account. You can
-                    then sign in with your landlord account.
+                    then sign in with your Agent / Landlord account.
                   </Text>
                 </View>
               )}
               {primary(
                 p.isHostAccount
                   ? "Open landlord dashboard"
-                  : "Continue to landlord sign in",
+                  : "Continue to Agent / Landlord sign in",
                 () => {
                   setSheet(null);
                   p.onHostLogin();
@@ -733,14 +733,14 @@ export function ProfileHome(p: ProfileHomeProps) {
               {!p.signedIn && (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Create landlord account"
+                  accessibilityLabel="Create Agent / Landlord account"
                   onPress={() => {
                     setSheet(null);
                     p.onHostSignup();
                   }}
                   style={s.secondary}
                 >
-                  <Text style={s.secondaryText}>Create a landlord account</Text>
+                  <Text style={s.secondaryText}>Create an Agent / Landlord account</Text>
                 </Pressable>
               )}
             </>

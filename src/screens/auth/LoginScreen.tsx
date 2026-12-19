@@ -39,10 +39,7 @@ const isProfileComplete = (user: any, role: string | null): boolean => {
   if (role === "landlord") {
     return Boolean(
       user.fullName &&
-      user.bankName &&
-      user.bankAccountName &&
-      user.bankAccountNumber &&
-      user.bvn,
+      user.phone,
     );
   }
 

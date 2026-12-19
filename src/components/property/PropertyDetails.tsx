@@ -24,6 +24,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { typography } from "@/constants/theme";
 import type { Theme } from "@/constants/colors";
 import type { Lodge } from "@/types/lodge.types";
+import { useGetLandlordReviewsQuery } from "@/api/bookings.api";
 import { accommodationCategoryLabel, FUTMINNA_AREAS } from "@/utils/constants";
 import { formatCurrency } from "@/utils/formatters";
 import type { unitAvailability } from "@/utils/booking-state";
@@ -128,6 +129,10 @@ export function PropertyDetails(props: Props) {
     .filter(Boolean)
     .join(" · ");
   const landlord = lodge.landlord;
+  const { data: hostReviews = [] } = useGetLandlordReviewsQuery(
+    landlord?.id || "",
+    { skip: !landlord?.id },
+  );
   const hasPhone = !!landlord?.phone && landlord.phone !== "N/A";
   const hasEmail = !!landlord?.email && landlord.email !== "N/A";
   const feeKnown =
@@ -596,7 +601,7 @@ export function PropertyDetails(props: Props) {
                       color={theme.accentBlue}
                       size={15}
                     />
-                    <Text style={s.caption}>Verified landlord</Text>
+                    <Text style={s.caption}>Verified host</Text>
                   </>
                 ) : (
                   <Text style={s.caption}>Listed on Kampus</Text>
@@ -629,6 +634,23 @@ export function PropertyDetails(props: Props) {
             <MaterialIcons name="arrow-forward" size={18} color={theme.text} />
           </Pressable>
         </View>
+        {hostReviews.length > 0 && (
+          <View style={s.hostCard}>
+            <Text style={s.eyebrow}>STUDENT REVIEWS</Text>
+            {hostReviews.slice(0, 5).map((review) => (
+              <View key={review.id} style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: theme.border }}>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+                  <Text style={s.hostName}>{review.studentName}</Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                    <MaterialIcons name="star" size={15} color={theme.gold} />
+                    <Text style={s.caption}>{review.rating}/5 · Verified booking</Text>
+                  </View>
+                </View>
+                {review.comment ? <Text style={[s.body, { marginTop: 7 }]}>{review.comment}</Text> : null}
+              </View>
+            ))}
+          </View>
+        )}
         <View style={s.endNote}>
           <MaterialIcons
             name="outlined-flag"
@@ -644,7 +666,7 @@ export function PropertyDetails(props: Props) {
       <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, 14) }]}>
         {isLandlord ? (
           <Text style={s.body}>
-            You’re viewing this unit with a landlord account.
+            You’re viewing this unit with an Agent / Landlord account.
           </Text>
         ) : (
           <>
@@ -827,7 +849,13 @@ export function PropertyDetails(props: Props) {
               <Text style={s.costAmount}>{formatCurrency(lodge.rent)}</Text>
             </View>
             <View style={s.costRow}>
-              <Text style={s.body}>Service fee</Text>
+              <Text style={s.body}>Agent fee ({lodge.agentFeePercent ?? 0}%)</Text>
+              <Text style={s.costAmount}>
+                {formatCurrency(Math.round(lodge.rent * (lodge.agentFeePercent ?? 0)) / 100)}
+              </Text>
+            </View>
+            <View style={s.costRow}>
+              <Text style={s.body}>Kampus protection fee (3% of rent)</Text>
               <Text style={s.costAmount}>
                 {feeKnown ? formatCurrency(lodge.serviceFee!) : "At checkout"}
               </Text>
@@ -836,7 +864,7 @@ export function PropertyDetails(props: Props) {
               <View style={s.totalRow}>
                 <Text style={s.hostName}>Booking total</Text>
                 <Text style={s.hostName}>
-                  {formatCurrency(lodge.rent + lodge.serviceFee!)}
+                  {formatCurrency(lodge.rent + lodge.serviceFee! + Math.round(lodge.rent * (lodge.agentFeePercent ?? 0)) / 100)}
                 </Text>
               </View>
             )}

@@ -84,6 +84,30 @@ export const bookingsApi = createApi({
       providesTags: (result, error, id) => [{ type: "Booking", id }],
     }),
 
+    getLandlordReviews: builder.query<
+      { id: string; rating: number; comment?: string | null; createdAt: string; studentName: string; verifiedBooking: boolean }[],
+      string
+    >({
+      query: (landlordId) => `/landlords/${landlordId}/reviews`,
+      transformResponse: (response: any) => response?.data?.data ?? response?.data ?? response ?? [],
+    }),
+
+    submitLandlordReview: builder.mutation<
+      any,
+      { bookingId: string; rating: number; comment?: string }
+    >({
+      query: ({ bookingId, ...body }) => ({
+        url: `/bookings/${bookingId}/review`,
+        method: "POST",
+        body,
+      }),
+      transformResponse: (response: any) => response?.data?.data ?? response?.data ?? response,
+      invalidatesTags: (result, error, { bookingId }) => [
+        { type: "Booking", id: bookingId },
+        "Bookings",
+      ],
+    }),
+
     cancelBooking: builder.mutation<void, string>({
       query: (bookingId) => ({
         url: `/bookings/${bookingId}/cancel`,
@@ -162,6 +186,8 @@ export const {
   useCreateBookingMutation,
   useGetBookingsQuery,
   useGetBookingByIdQuery,
+  useGetLandlordReviewsQuery,
+  useSubmitLandlordReviewMutation,
   useCancelBookingMutation,
   useGetEscrowTransactionQuery,
   useInitializePaymentMutation,

@@ -88,7 +88,7 @@ const LISTING_FIELD_LABELS: Record<string, string> = {
   state: "State",
   university: "University",
   rent: "Annual rent",
-  serviceFee: "Additional fee",
+  agentFeePercent: "Agent fee percentage",
   numberOfRooms: "Number of rooms",
   capacity: "Student capacity",
   amenities: "Amenities",
@@ -166,7 +166,7 @@ export default function CreatePropertyScreen() {
     city: CAMPUSES[0].city,
     state: CAMPUSES[0].state,
     rent: "",
-    serviceFee: "",
+    agentFeePercent: "0",
     numberOfRooms: "",
     capacity: "",
   });
@@ -232,11 +232,11 @@ export default function CreatePropertyScreen() {
         );
       case 3: {
         const rent = Number(formData.rent);
-        const serviceFee = formData.serviceFee.trim() ? Number(formData.serviceFee) : 0;
+        const agentFeePercent = Number(formData.agentFeePercent || 0);
         const rooms = Number(formData.numberOfRooms);
         const capacity = Number(formData.capacity);
         return rent > 0 && rent <= 9_999_999_999_999 &&
-          serviceFee >= 0 && serviceFee <= 9_999_999_999_999 &&
+          agentFeePercent >= 0 && agentFeePercent <= 10 &&
           Number.isInteger(rooms) && rooms >= 1 && rooms <= 1000 &&
           Number.isInteger(capacity) && capacity >= 1 && capacity <= 1000;
       }
@@ -463,9 +463,7 @@ export default function CreatePropertyScreen() {
         city: selectedBuilding?.city ?? formData.city.trim(),
         state: selectedBuilding?.state ?? formData.state.trim(),
         rent: Number(formData.rent),
-        serviceFee: formData.serviceFee.trim()
-          ? Number(formData.serviceFee)
-          : undefined,
+        agentFeePercent: Number(formData.agentFeePercent || 0),
         numberOfRooms: Number(formData.numberOfRooms),
         capacity: Number(formData.capacity),
         ...(selectedAmenities.length ? { amenities: selectedAmenities } : {}),
@@ -899,16 +897,20 @@ export default function CreatePropertyScreen() {
 
             <View style={styles.formGroup}>
               <Text style={[styles.fieldLabel, { color: theme.text }]}>
-                Additional fee (₦, optional)
+                Your agent fee (%)
               </Text>
               <TextInput
                 style={inputStyle}
-                placeholder="Leave blank if there is no additional fee"
-                value={formatNumberInput(formData.serviceFee)}
-                onChangeText={(text) => handleNumberChange("serviceFee", text)}
-                keyboardType="numeric"
+                placeholder="0"
+                value={formData.agentFeePercent}
+                onChangeText={(text) => handleNumberChange("agentFeePercent", text.replace(/[^0-9.]/g, ""))}
+                keyboardType="decimal-pad"
+                maxLength={4}
                 placeholderTextColor={isDark ? "#6E8276" : "#8A9991"}
               />
+              <Text style={[styles.microHelper, { color: theme.textSecondary }]}>
+                Optional, capped at 10% of rent. Students see this fee before booking.
+              </Text>
             </View>
 
             {/* Rooms and Capacity */}

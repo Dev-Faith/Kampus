@@ -25,6 +25,7 @@ export function landlordBookingDetail(
     estimatedRent: booking.rent,
     serviceFee: booking.serviceFee,
     totalPrice: booking.totalAmount,
+    hostPayout: booking.hostPayout,
     status: booking.status as BookingConfirmationRequest["status"],
     createdAt: booking.createdAt,
     escrow: booking.escrow,

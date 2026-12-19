@@ -50,6 +50,7 @@ export interface CreatePropertyRequest {
   numberOfRooms: number;
   capacity: number;
   rent: number;
+  agentFeePercent?: number;
   serviceFee?: number;
   amenities?: string[]; // Array of amenity IDs; optional when none apply
   images: {
@@ -81,6 +82,7 @@ export interface UpdatePropertyRequest {
   numberOfRooms?: number;
   capacity?: number;
   rent?: number;
+  agentFeePercent?: number;
   serviceFee?: number;
   amenities?: string[];
   images?: {
@@ -107,6 +109,9 @@ export interface LandlordStats {
   pendingConfirmations: number;
   confirmedBookings: number;
   revenue: number;
+  heldEarnings?: number;
+  readyToWithdraw?: number;
+  paidOut?: number;
   averageRating: number;
   reviewCount: number;
 }
@@ -157,7 +162,18 @@ export interface BookingConfirmationRequest {
   specialRequests: string | null;
   estimatedRent: number | null;
   serviceFee: number | null;
+  agentFeePercent?: number;
+  agentFee?: number;
   totalPrice: number | null;
+  hostPayout?: {
+    grossAmount: number;
+    hostSuccessFee: number;
+    payoutAmount: number;
+    feePercent: number;
+    transferFee: number | null;
+    transferStatus: string | null;
+    estimated: boolean;
+  };
   status: LandlordBookingStatus;
   createdAt: string;
   escrow?: EscrowTransaction | null;

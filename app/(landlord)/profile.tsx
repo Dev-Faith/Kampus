@@ -133,11 +133,11 @@ export default function LandlordProfileScreen() {
     toggleTheme();
   };
 
-  // Student and landlord accounts are separate, so switching requires a new sign-in.
+  // Student and Agent / Landlord accounts are separate, so switching requires a new sign-in.
   const handleSwitchToStudent = () => {
     Alert.alert(
       "Sign in with a student account?",
-      "Student and landlord accounts are separate. You’ll be signed out of this landlord account and taken to student sign-in. Your landlord profile and listings will remain saved. Use a student account or create one to continue.",
+      "Student and Agent / Landlord accounts are separate. You’ll be signed out of this account and taken to student sign-in. Your profile and listings will remain saved. Use a student account or create one to continue.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -194,10 +194,18 @@ export default function LandlordProfileScreen() {
       return;
     }
 
-    if (editedBankAccountNumber.trim().length !== 10) {
+    if (!/^\d{10}$/.test(editedBankAccountNumber.trim())) {
       Alert.alert(
         "Invalid Account Number",
         "Nigerian NUBAN account numbers must be exactly 10 digits.",
+      );
+      return;
+    }
+
+    if (!/^\d{11}$/.test(editedBvn.trim())) {
+      Alert.alert(
+        "BVN required for payout verification",
+        "Enter your 11-digit BVN here. It is requested only when you set up payouts, not to create your profile or list a unit.",
       );
       return;
     }
@@ -207,7 +215,7 @@ export default function LandlordProfileScreen() {
         bankName: editedBankName.trim(),
         bankAccountName: editedBankAccountName.trim(),
         bankAccountNumber: editedBankAccountNumber.trim(),
-        bvn: editedBvn ? editedBvn.trim() : undefined,
+        bvn: editedBvn.trim(),
       }).unwrap();
 
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -237,14 +245,19 @@ export default function LandlordProfileScreen() {
   };
 
   const handleContactSupport = () => {
-    Linking.openURL("https://wa.me/2348000000000?text=Hello%20Kampus%20Host%20Support").catch(() => {
-      Alert.alert("Support Desk", "Email our landlord concierge team at host-support@kampus.ng");
+    Linking.openURL("https://wa.me/2348147896105?text=Hello%20Kampus%20Host%20Support").catch(() => {
+      Linking.openURL("mailto:host-support@kampus.homes?subject=Kampus%20host%20support").catch(() => {
+        Alert.alert(
+          "Support Desk",
+          "WhatsApp: +234 814 789 6105\nEmail: host-support@kampus.homes",
+        );
+      });
     });
   };
 
   const handleLogout = async () => {
     Alert.alert(
-      "Log Out of Landlord Account",
+      "Log Out of Agent / Landlord Account",
       "Are you sure you want to log out? You will need to sign in again to manage your properties and payouts.",
       [
         { text: "Cancel", style: "cancel" },
@@ -386,7 +399,7 @@ export default function LandlordProfileScreen() {
                 {email}
               </Text>
               <Text style={[styles.accountStatus, { color: palette.forestAccent }]}>
-                {profile.isVerified ? "Verified landlord" : "Landlord account"}
+                {profile.isVerified ? "Verified host" : "Agent / Landlord account"}
               </Text>
             </View>
           </View>
@@ -450,7 +463,7 @@ export default function LandlordProfileScreen() {
               >
                 <MaterialIcons name="lock-outline" size={13} color={theme.primary} />
                 <Text style={[styles.editPillText, { color: theme.primary }]}>
-                  {bankName !== "Not set" ? "Edit Account" : "Setup Bank"}
+                  {bankName !== "Not set" ? "Edit payout account" : "Set up payouts"}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -461,7 +474,7 @@ export default function LandlordProfileScreen() {
                 { color: theme.textSecondary },
               ]}
             >
-              Bank details for property payouts
+              Add bank details and BVN when you’re ready to receive a payout.
             </Text>
           </View>
 
@@ -553,6 +566,26 @@ export default function LandlordProfileScreen() {
                   </Text>
                 </TouchableOpacity>
               )}
+            </View>
+          </View>
+
+          <View
+            style={[
+              styles.escrowNoticeCard,
+              {
+                backgroundColor: theme.surfaceVariant,
+                borderColor: theme.border,
+              },
+            ]}
+          >
+            <MaterialIcons name="info-outline" size={18} color={theme.primary} />
+            <View style={styles.escrowNoticeContent}>
+              <Text style={[styles.escrowNoticeTitle, { color: theme.text }]}>
+                2% host success fee on new reservations
+              </Text>
+              <Text style={[styles.escrowNoticeBody, { color: theme.textSecondary }]}>
+                Deducted from rent only after a bank transfer succeeds. For ₦100,000 rent, ₦2,000 is the fee and ₦98,000 is transferred. Reservations already in progress keep their original terms.
+              </Text>
             </View>
           </View>
         </View>
@@ -829,8 +862,8 @@ export default function LandlordProfileScreen() {
               style={styles.menuRow}
               onPress={() =>
                 Alert.alert(
-                  "Escrow Settlement Policy",
-                  "Kampus records provider-confirmed payments and inspection approval. Verification queues payout processing; fund custody and transfer timing depend on the configured payment provider.",
+                  "Payment & Payout Policy",
+                  "Kampus records provider-confirmed payments and inspection approval. For new reservations, the 2% host success fee is calculated on rent plus any disclosed agent fee and recorded when the host transfer is sent. The student’s 3% Kampus protection fee is calculated on rent only and is not part of your payout. Reservations already in progress keep their original terms.",
                 )
               }
               activeOpacity={0.7}
@@ -843,7 +876,7 @@ export default function LandlordProfileScreen() {
                     { color: theme.text },
                   ]}
                 >
-                  Landlord Terms & Payout Policy
+                  Agent / Landlord Terms & Payout Policy
                 </Text>
               </View>
               <MaterialIcons
@@ -868,7 +901,7 @@ export default function LandlordProfileScreen() {
           activeOpacity={0.8}
         >
           <MaterialIcons name="logout" size={18} color={theme.error} />
-          <Text style={styles.logoutBtnText}>Log Out of Landlord Account</Text>
+          <Text style={styles.logoutBtnText}>Log Out of Agent / Landlord Account</Text>
         </TouchableOpacity>
 
         <View style={styles.bottomSpacer} />
@@ -1092,7 +1125,7 @@ export default function LandlordProfileScreen() {
                       color: theme.text,
                     },
                   ]}
-                  placeholder="11-digit BVN (Optional for account verification)"
+                  placeholder="11-digit BVN (required for payout verification)"
                   placeholderTextColor={theme.textTertiary}
                   value={editedBvn}
                   onChangeText={setEditedBvn}
@@ -1106,7 +1139,7 @@ export default function LandlordProfileScreen() {
                     { color: theme.textSecondary },
                   ]}
                 >
-                  Your BVN is encrypted with 256-bit AES for name validation per
+                  Your BVN is used for host identity verification before payouts, not for account creation or unit listing. It is encrypted with 256-bit AES for name validation per
                   Central Bank of Nigeria standards and is never shared.
                 </Text>
               </View>

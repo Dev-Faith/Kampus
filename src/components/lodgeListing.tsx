@@ -320,7 +320,7 @@ export function LodgeListing({
                     </View>
                     <Text style={[styles.meta, { color: theme.textSecondary }]}>
                       {lodge.landlord?.isVerified
-                        ? "Verified landlord"
+                        ? "Verified host"
                         : "Annual rent"}
                       {demoMode ? " · Sample" : ""}
                     </Text>

@@ -127,7 +127,11 @@ export default function CheckoutScreen() {
     return lodge.serviceFee ?? 0;
   }, [lodge]);
 
-  const totalAmount = lodge ? lodge.rent + serviceFee : 0;
+  const agentFeePercent = lodge?.agentFeePercent ?? 0;
+  const agentFee = lodge
+    ? Math.round(lodge.rent * agentFeePercent) / 100
+    : 0;
+  const totalAmount = lodge ? lodge.rent + agentFee + serviceFee : 0;
 
   const handleDateChange = (_event: unknown, date?: Date) => {
     if (Platform.OS === "android") {
@@ -518,7 +522,11 @@ export default function CheckoutScreen() {
           </View>
           <PriceRow label="Annual rent" value={formatCurrency(lodge.rent)} />
           <PriceRow
-            label="Kampus service fee"
+            label={`Agent fee (${agentFeePercent}%)`}
+            value={formatCurrency(agentFee)}
+          />
+          <PriceRow
+            label="Kampus protection fee (3% of rent)"
             value={formatCurrency(serviceFee)}
             action={() => setShowEscrowExplainer(true)}
           />

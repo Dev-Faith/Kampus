@@ -61,6 +61,7 @@ export interface Lodge {
   latitude: number | null;
   longitude: number | null;
   rent: number;
+  agentFeePercent?: number;
   serviceFee?: number;
   numberOfRooms: number | null;
   capacity: number;
